@@ -1,0 +1,5 @@
+/var/
+/secrets/
+/config/
+/.kombinat-core/
+.env*

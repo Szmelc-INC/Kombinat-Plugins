@@ -1,0 +1,47 @@
+# Merges a pull request only when tools/automerge.sh says so: whole new plugins by the two
+# maintainers, with a green check. Everything else waits for a human. This workflow runs from
+# main, sees the pull request as API data only, and never checks out or runs its files.
+name: automerge
+on:
+  workflow_run:
+    workflows: [check]
+    types: [completed]
+permissions:
+  contents: write
+  pull-requests: write
+  actions: write # starts the check of main after a merge
+concurrency:
+  group: automerge-${{ github.event.workflow_run.head_sha }}
+jobs:
+  automerge:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Decide and merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          d=$(mktemp -d)
+          # The run's own pull_requests list is empty for forks: find the open one with this head.
+          number=$(gh api --paginate "repos/$REPO/pulls?state=open&base=main&per_page=100" --jq ".[] | select(.head.sha == \"$SHA\") | .number" | head -n 1)
+          if [[ -z $number ]]; then echo "No open pull request has this head." >>"$GITHUB_STEP_SUMMARY"; exit 0; fi
+          gh api "repos/$REPO/pulls/$number" >"$d/pr"
+          gh api --paginate "repos/$REPO/pulls/$number/files?per_page=100" --jq '.[]' | jq -s '[.[] | {filename, status}]' >"$d/files"
+          gh api "repos/$REPO/actions/runs/$RUN_ID" >"$d/run"
+          find modules -mindepth 1 -maxdepth 1 -type d -printf '%f\n' >"$d/main"
+          verdict=$(bash tools/automerge.sh "$d/pr" "$d/files" "$d/run" "$d/main")
+          echo "#$number: $verdict" >>"$GITHUB_STEP_SUMMARY"
+          echo "#$number: $verdict"
+          [[ $verdict == merge ]] || exit 0
+          gh api -X PUT "repos/$REPO/pulls/$number/merge" -f merge_method=merge -f sha="$SHA"
+          # A merge by this token starts no workflow, so check main explicitly.
+          gh workflow run check.yml --repo "$REPO" --ref main

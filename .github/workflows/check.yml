@@ -1,0 +1,42 @@
+name: check
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: Szmelc-INC/Kombinat
+          path: .kombinat-core
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: .kombinat-core/go.mod
+          cache: false
+      - name: PHP runtime with SQLite for plugin tests
+        run: |
+          if ! php -m 2>/dev/null | grep -qx pdo_sqlite || ! php -m | grep -qx sqlite3; then
+            sudo apt-get update && sudo apt-get install -y php-cli php-sqlite3
+          fi
+      - name: Build the core outside this checkout
+        run: |
+          mv .kombinat-core "$RUNNER_TEMP/core"
+          make -C "$RUNNER_TEMP/core" build
+      - name: Check every plugin
+        env:
+          KOMBINAT_REQUIRE_RUNTIMES: "1"
+        run: KOMBINAT_BIN="$RUNNER_TEMP/core/bin/kombinat" bash tools/check.sh

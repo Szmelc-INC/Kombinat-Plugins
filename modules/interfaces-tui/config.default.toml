@@ -1,0 +1,37 @@
+# Terminal interface — exhaustive defaults.
+# Every key the code reads appears here (AGENTS.md: no hidden state); the program reads the merged values from
+# GET /api/config when it starts. src/base/config.go mirrors these values; tests/interfaces-tui.sh checks that both agree.
+
+# boolean — whether the module is on before any `kombinat module enable` or `disable` ran.
+enabled = false
+
+[ui]
+# string — language: "en" or "pl".
+locale = "en"
+# string — the first place shown: home, inbox, work, modules, log or config.
+start_place = "home"
+# integer, 1 to 3600 — seconds between two looks at the event log.
+pulse_seconds = 2
+# integer, 10 to 1000 — events kept and shown.
+log_limit = 300
+# boolean — whether the mouse wheel and clicks work; off leaves text selection to the terminal.
+mouse = true
+
+# strings — "#rrggbb" colors; NO_COLOR and --no-color turn all of them off.
+[colors]
+# fill of the active place and of the selected row (white text on it).
+accent = "#105c5c"
+# accent used as text.
+accent_text = "#1f8a8a"
+# fill of a danger mark.
+danger = "#750f0f"
+# danger used as text.
+danger_text = "#b83a3a"
+# secondary text.
+silver = "#c0c0c0"
+# the one highlight: what waits for the human.
+highlight = "#7fffd4"
+# lines and borders.
+line = "#262626"
+# muted text.
+mute = "#7a7a7a"

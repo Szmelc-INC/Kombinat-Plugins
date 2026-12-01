@@ -1,0 +1,51 @@
+{
+  "name": "approvals",
+  "display_name": "Approvals",
+  "version": "0.1.0",
+  "description": "The approval queue: work asks for a read, write or exec permission, the human approves or rejects it with a reason, and one approval is good for one piece of work.",
+  "depends": [],
+  "provides": {
+    "api": [
+      "approvals.request",
+      "approvals.list",
+      "approvals.show",
+      "approvals.approve",
+      "approvals.reject",
+      "approvals.withdraw",
+      "approvals.claim"
+    ],
+    "events": [
+      "approvals.request",
+      "approvals.approve",
+      "approvals.reject",
+      "approvals.withdraw",
+      "approvals.claim"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "gate.tiers",
+      "request.default_requester",
+      "request.title_max_bytes",
+      "request.detail_max_bytes",
+      "request.max_pending",
+      "stamp.default_by",
+      "stamp.reason_max_bytes",
+      "stamp.reject_needs_reason",
+      "stamp.valid_minutes",
+      "list.default_limit",
+      "list.max_limit",
+      "storage.busy_timeout_ms"
+    ]
+  },
+  "entrypoints": {
+    "api": true,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": [
+    "en",
+    "pl"
+  ]
+}

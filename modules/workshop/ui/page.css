@@ -1,0 +1,5 @@
+/* Workshop page. */
+.workshop-edit textarea.code{width:100%;min-height:420px;white-space:pre;overflow:auto;tab-size:2}
+.workshop-edit pre.out{max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.rows .btn.grow{justify-content:flex-start;text-align:left}
+.rows .btn[aria-current]{border-color:var(--edge)}

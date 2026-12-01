@@ -1,0 +1,29 @@
+# Locales — exhaustive defaults.
+# Every key the code reads appears here (AGENTS.md: no hidden state); runtime values come from the core config store.
+# src/locales.php mirrors these values for standalone runs; tests/locales.sh checks that both agree.
+
+# boolean — whether the module is on before any `kombinat module enable` or `disable` ran.
+enabled = false
+
+[packs]
+# string — directory that holds the modules whose packs are read, absolute or relative to this module's directory.
+dir = ".."
+# integer, 1 to 16777216 — a pack file larger than this many bytes is a problem and is not read.
+max_bytes = 1048576
+
+[lookup]
+# string — the locale of a lookup that names none: two lowercase letters, or with a region (pt-BR).
+default = "en"
+# string — the locale used when the asked one has no text; also the source language of checks and drafts.
+fallback = "en"
+
+[draft]
+# array of strings — argv of the translator (no shell); it reads one text on stdin and prints the translation.
+# {source} and {target} become the locale codes, for example ["trans", "-b", "-no-ansi", "{source}:{target}"].
+# Empty turns drafts off. A translator such as trans sends the texts to an online service.
+command = []
+# integer, 1 to 600 — seconds one text may take.
+timeout_seconds = 6
+# integer, 1 to 3600 — a draft run starts no new text after this many seconds (the core kills runs at
+# runtime.timeout_seconds, 30 by default); the next run continues where this one stopped.
+budget_seconds = 20

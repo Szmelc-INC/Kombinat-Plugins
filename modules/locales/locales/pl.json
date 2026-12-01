@@ -1,0 +1,7 @@
+{
+  "module.locales.title": "Języki",
+  "module.locales.description": "Jedno wyszukiwanie tekstów we wszystkich paczkach językowych modułów, kontrola paczek oraz szkice tłumaczeń, z których tylko człowiek robi paczkę.",
+  "module.locales.check.ok": "Zgodne paczki: {packs}.",
+  "module.locales.check.failed": "Problemy: {count}, sprawdzone paczki: {packs}.",
+  "module.locales.draft.done": "Szkic dla {module} ({locale}): przetłumaczone {translated}, nieudane {failed}, pozostało {pending}."
+}

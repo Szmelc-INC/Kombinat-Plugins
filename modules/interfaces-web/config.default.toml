@@ -1,0 +1,25 @@
+# Web interface — exhaustive defaults.
+# Every key the code reads appears here (AGENTS.md: no hidden state); the web server reads the merged
+# values from GET /api/config when it starts, so a change needs a core restart and then a web server restart.
+
+# boolean — whether the module is on before any `kombinat module enable` or `disable` ran.
+enabled = false
+
+[server]
+# integer, 0 to 65535 — TCP port on 127.0.0.1 (the only bind address); 0 picks a free port. A busy port stops
+# the server, because a browser session belongs to one address.
+port = 2140
+# integer, 10 to 3600 — seconds a one-time login link works.
+login_seconds = 120
+# integer, 1 to 8760 — hours a browser session lasts.
+session_hours = 168
+
+[ui]
+# string — language before the human picks one: "en" or "pl".
+locale = "en"
+# string — theme before the human picks one: "dark" or "light".
+theme = "dark"
+# integer, 1 to 3600 — seconds between two looks at the event log.
+pulse_seconds = 3
+# integer, 10 to 1000 — events the page keeps and shows.
+log_limit = 300

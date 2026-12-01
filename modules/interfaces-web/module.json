@@ -1,0 +1,37 @@
+{
+  "name": "interfaces-web",
+  "display_name": "Web interface",
+  "version": "0.1.0",
+  "description": "The browser panel on 127.0.0.1: home, modules with their lifecycle and runs, the live event log, the merged config, and the pages modules bring.",
+  "depends": [],
+  "provides": {
+    "api": [],
+    "events": [
+      "interfaces-web.start",
+      "interfaces-web.link",
+      "interfaces-web.login",
+      "interfaces-web.logout"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "server.port",
+      "server.login_seconds",
+      "server.session_hours",
+      "ui.locale",
+      "ui.theme",
+      "ui.pulse_seconds",
+      "ui.log_limit"
+    ]
+  },
+  "entrypoints": {
+    "api": false,
+    "cli": true,
+    "ui": true,
+    "worker": false
+  },
+  "locales": [
+    "en",
+    "pl"
+  ]
+}

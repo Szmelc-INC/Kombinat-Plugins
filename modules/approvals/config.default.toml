@@ -1,0 +1,41 @@
+# Approvals — exhaustive defaults.
+# Every key the code reads appears here (AGENTS.md: no hidden state); runtime values come from the core config store.
+# src/approvals.php mirrors these values for standalone runs; tests/approvals.sh checks that both agree.
+
+# boolean — whether the module is on before any `kombinat module enable` or `disable` ran.
+enabled = false
+
+[gate]
+# array of strings — the tiers that wait for a human stamp: any of read, write, exec. A request in another
+# tier is approved at once by the stamp author "policy".
+tiers = ["write", "exec"]
+
+[request]
+# string — who asks when the request names nobody; a lowercase name (letters, digits, dot, hyphen), not verified.
+default_requester = "operator"
+# integer, 1 to 1000 — the longest title in bytes; a title is one line of text.
+title_max_bytes = 200
+# integer, 1 to 60000 — the longest detail (the exact command, prompt or diff to approve) in bytes.
+detail_max_bytes = 16384
+# integer, 1 to 10000 — how many requests one requester may have waiting.
+max_pending = 50
+
+[stamp]
+# string — who stamps when the request names nobody; a lowercase name, not verified (the core's log names the actor).
+default_by = "operator"
+# integer, 1 to 8192 — the longest reason in bytes.
+reason_max_bytes = 2000
+# boolean — whether a rejection must give a reason.
+reject_needs_reason = true
+# integer, 0 to 525600 — minutes an approval may be claimed after the stamp; 0 means no limit.
+valid_minutes = 1440
+
+[list]
+# integer, 1 to list.max_limit — how many requests `list` returns when the request sets no limit.
+default_limit = 200
+# integer, 1 to 10000 — the highest limit a `list` request may ask for.
+max_limit = 1000
+
+[storage]
+# integer, 0 to 60000 — how long a run waits in milliseconds for another run's write lock on the database.
+busy_timeout_ms = 5000

@@ -1,0 +1,4 @@
+/* Approvals page. */
+.reason{white-space:pre-wrap;overflow-wrap:anywhere}
+.rows .btn.grow{justify-content:flex-start;text-align:left}
+.rows .btn[aria-current]{border-color:var(--edge)}

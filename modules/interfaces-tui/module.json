@@ -1,0 +1,40 @@
+{
+  "name": "interfaces-tui",
+  "display_name": "Terminal interface",
+  "version": "0.1.1",
+  "description": "The Kombinat panel in a terminal: home, the approval inbox, tasks, modules with their lifecycle and docs, the live event log and the config, with a command palette.",
+  "depends": [],
+  "provides": {
+    "api": [],
+    "events": [
+      "interfaces-tui.start"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "ui.locale",
+      "ui.start_place",
+      "ui.pulse_seconds",
+      "ui.log_limit",
+      "ui.mouse",
+      "colors.accent",
+      "colors.accent_text",
+      "colors.danger",
+      "colors.danger_text",
+      "colors.silver",
+      "colors.highlight",
+      "colors.line",
+      "colors.mute"
+    ]
+  },
+  "entrypoints": {
+    "api": false,
+    "cli": true,
+    "ui": true,
+    "worker": false
+  },
+  "locales": [
+    "en",
+    "pl"
+  ]
+}

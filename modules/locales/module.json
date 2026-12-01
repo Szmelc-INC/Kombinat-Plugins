@@ -1,0 +1,40 @@
+{
+  "name": "locales",
+  "display_name": "Locales",
+  "version": "0.1.0",
+  "description": "One lookup over every module's language packs, a check that packs agree on keys and placeholders, and machine drafts that only a human turns into a pack.",
+  "depends": [],
+  "provides": {
+    "api": [
+      "locales.get",
+      "locales.pack",
+      "locales.list",
+      "locales.check",
+      "locales.draft"
+    ],
+    "events": [
+      "locales.drafted"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "packs.dir",
+      "packs.max_bytes",
+      "lookup.default",
+      "lookup.fallback",
+      "draft.command",
+      "draft.timeout_seconds",
+      "draft.budget_seconds"
+    ]
+  },
+  "entrypoints": {
+    "api": true,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": [
+    "en",
+    "pl"
+  ]
+}

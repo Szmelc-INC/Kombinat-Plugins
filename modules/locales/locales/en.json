@@ -1,0 +1,7 @@
+{
+  "module.locales.title": "Locales",
+  "module.locales.description": "One lookup over every module's language packs, a check of the packs, and machine drafts that only a human turns into a pack.",
+  "module.locales.check.ok": "{packs} packs agree.",
+  "module.locales.check.failed": "{count} problems in {packs} packs.",
+  "module.locales.draft.done": "Draft for {module} ({locale}): {translated} translated, {failed} failed, {pending} pending."
+}

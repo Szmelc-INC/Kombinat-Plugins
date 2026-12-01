@@ -1,0 +1,46 @@
+# Workshop — exhaustive defaults.
+# Every key the code reads appears here (AGENTS.md: no hidden state); runtime values come from the core config store.
+# src/base.php mirrors these values for standalone runs; tests/workshop.sh checks that both agree.
+
+# boolean — whether the module is on before any `kombinat module enable` or `disable` ran.
+enabled = false
+
+[repo]
+# string, OWNER/NAME — the GitHub repository plugins come from and contributions go to.
+slug = "Szmelc-INC/Kombinat-Plugins"
+# string — where git fetches and pushes instead of GitHub: empty for https://github.com/SLUG.git, else an https URL or an absolute path.
+url = ""
+# string — the branch plugins come from and pull requests target.
+branch = "main"
+# string — the directory of the repository that holds one directory per plugin.
+dir = "modules"
+
+[modules]
+# string, absolute path — where plugins are installed; empty for the directory next to this module.
+dir = ""
+
+[core]
+# string, absolute path — the kombinat binary that validates plugins; empty for bin/kombinat next to the modules directory.
+command = ""
+
+[tools]
+# string — the git program: a name on PATH or a path.
+git = "git"
+# string — the GitHub CLI program: a name on PATH or a path; only contribute and contributions use it.
+gh = "gh"
+# string, absolute path — a file with a GitHub token (keep it in secrets/); empty uses the login of gh.
+token_file = ""
+# boolean — whether gh gets the user's own session bus, so it can read a login kept in the keyring.
+find_session = true
+
+[limits]
+# integer, 5 to 600 — seconds all git, gh and core calls of one run may take; keep it under runtime.timeout_seconds of the core.
+budget_seconds = 25
+# integer, 1024 to 400000 — the largest file of a plugin in bytes.
+file_max_bytes = 262144
+# integer, 1024 to 33554432 — the largest plugin in bytes.
+plugin_max_bytes = 4194304
+# integer, 10 to 2000 — how many files a plugin may have.
+plugin_max_files = 300
+# integer, 1000 to 400000 — how many bytes of a diff are shown.
+diff_max_bytes = 200000

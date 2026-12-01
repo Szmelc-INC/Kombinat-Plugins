@@ -1,0 +1,72 @@
+{
+  "name": "workshop",
+  "display_name": "Workshop",
+  "version": "0.1.0",
+  "description": "The plugin manager: install, update and remove plugins from the plugins repository, create and edit your own, and contribute them as pull requests that a human reviews.",
+  "depends": [],
+  "provides": {
+    "api": [
+      "workshop.catalog",
+      "workshop.show",
+      "workshop.install",
+      "workshop.update",
+      "workshop.remove",
+      "workshop.create",
+      "workshop.fork",
+      "workshop.drafts",
+      "workshop.files",
+      "workshop.read",
+      "workshop.write",
+      "workshop.unlink",
+      "workshop.check",
+      "workshop.diff",
+      "workshop.rebase",
+      "workshop.apply",
+      "workshop.discard",
+      "workshop.contribute",
+      "workshop.contributions"
+    ],
+    "events": [
+      "workshop.install",
+      "workshop.update",
+      "workshop.remove",
+      "workshop.create",
+      "workshop.fork",
+      "workshop.write",
+      "workshop.unlink",
+      "workshop.rebase",
+      "workshop.apply",
+      "workshop.discard",
+      "workshop.contribute"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "repo.slug",
+      "repo.url",
+      "repo.branch",
+      "repo.dir",
+      "modules.dir",
+      "core.command",
+      "tools.git",
+      "tools.gh",
+      "tools.token_file",
+      "tools.find_session",
+      "limits.budget_seconds",
+      "limits.file_max_bytes",
+      "limits.plugin_max_bytes",
+      "limits.plugin_max_files",
+      "limits.diff_max_bytes"
+    ]
+  },
+  "entrypoints": {
+    "api": true,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": [
+    "en",
+    "pl"
+  ]
+}

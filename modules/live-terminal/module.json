@@ -1,0 +1,28 @@
+{
+  "name": "live-terminal",
+  "display_name": "Live terminal",
+  "version": "0.1.0",
+  "description": "The event log grouped by day with filters, one event with its whole payload and neighbours, and a live verbose feed of every event; reads the log through the module bus.",
+  "depends": [],
+  "provides": {
+    "api": [],
+    "events": [],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "view.limit",
+      "show.context",
+      "follow.seconds",
+      "follow.payload_bytes"
+    ]
+  },
+  "entrypoints": {
+    "api": false,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": ["en", "pl"],
+  "grants": ["events.read"],
+  "log_stdout": false
+}

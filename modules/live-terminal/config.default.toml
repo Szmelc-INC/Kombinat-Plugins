@@ -1,0 +1,21 @@
+# Live terminal — exhaustive defaults.
+# Every key the code reads appears here (AGENTS.md: no hidden state); runtime values come from the core config store.
+# src/cli/main.go mirrors the CLI values for standalone runs; tests/live-terminal.sh checks that both agree.
+
+# boolean — whether the module is on before any `kombinat module enable` or `disable` ran.
+enabled = false
+
+[view]
+# integer 1-1000 — events one `view` reads (the newest that match), shown oldest first.
+limit = 200
+
+[show]
+# integer 0-50 — events with the same subject shown before and after the one `show` prints.
+context = 5
+
+[follow]
+# integer 1-25 — seconds one `follow` run listens; keep it under runtime.timeout_seconds of the core.
+seconds = 20
+# integer 0-65536 — bytes of each payload `follow` prints in text output; 0 prints none.
+payload_bytes = 4000
+

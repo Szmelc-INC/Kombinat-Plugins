@@ -1,0 +1,8 @@
+/* Live terminal page: dense rows, failures in the danger color, payloads folded. */
+.lt-filters input[type="search"] { min-width: 9rem; }
+.lt-list { display: flex; flex-direction: column; gap: .25rem; max-height: 70vh; overflow: auto; }
+.lt-day h3 { margin: .75rem 0 .25rem; color: var(--mute, #c0c0c0); }
+.lt-line { font-size: .85rem; line-height: 1.4; word-break: break-word; }
+.lt-fail { border-left: 3px solid #b83a3a; padding-left: .4rem; }
+.lt-event > summary { cursor: pointer; list-style: none; }
+.lt-payload { margin: .25rem 0 .5rem 1.5rem; max-height: 24rem; overflow: auto; }

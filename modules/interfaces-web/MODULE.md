@@ -1,5 +1,5 @@
 # Web interface
-> The Kombinat panel in a browser: what failed lately, every module with its lifecycle and a run form, the live event log, the merged config, and the pages modules bring. Version 0.1.0; entrypoints: cli, ui.
+> The Kombinat panel in a browser: what failed lately, every module with its lifecycle and a run form, the live event log, the merged config, and the pages modules bring. Version 0.2.0; entrypoints: cli, ui.
 
 ## How it works
 - One Go process (`src/ui/main.go`, standard library only) serves embedded static files on `127.0.0.1:server.port` and talks to the core only through its HTTP API. It needs `KOMBINAT_ROOT`; on every call it reads the core's live port from `var/run/api.json` and its token from `secrets/token-web`, else `secrets/api_token`. With `token-web` the event log names the actor `web`.
@@ -7,8 +7,9 @@
 - Login: `kombinat module run interfaces-web -- link` prints a link with a one-time code in the URL fragment; the page trades it for a session. Codes and sessions are files named by a SHA-256 under `KOMBINAT_DATA`, so the disk never holds a usable one. The session sits in the browser's `localStorage`, which belongs to this exact address and port, and travels in a header the page sets itself. There is no cookie, so no other site or local port can make the browser send it, and no CSRF token is needed. The used code stays in the core's run event; it is worthless after one login or `server.login_seconds`.
 - Guard: foreign `Host` and `Origin` are refused, state changes need JSON, and the Content Security Policy allows only own files: no inline script or style, nothing from the network.
 - Proxy: a closed list of core routes (`GET /api/modules`, `/api/modules/NAME`, `/api/events`, `/api/config`, `POST /api/modules/NAME/` with `enable`, `disable`, `start`, `stop` or `run`). No browser header is forwarded, and the core token never reaches the browser.
-- Places: Home (failures, running modules, recent events), one tab per module page, Modules (table, contract, lifecycle, run form), Log (by day, filter, failures only), Config. One pulse reads new events for the whole page. `Ctrl K` opens the command palette, `?` lists the keys. English and Polish, dark and light.
+- Places: Home (failures, running modules, recent events), one tab per module page, Modules (table, contract, lifecycle, run form), Log (by day, filter, failures only), Config. One pulse reads new events for the whole page. `Ctrl K` opens the command palette. F1 (help with the documentation of every module), F2 (keys, each can be changed), F3 (settings of this browser) and F9 (the page of `ui.control_module`) open panels over the page, also while typing, so nothing typed is lost; the same key or Esc closes them. Changed keys and settings stay in `localStorage`. Modules that appear, change or go (`core.module.rescan`) need no reload: tabs follow, and a changed page loads anew when it is opened again. English and Polish, dark and light.
 - Module pages: a running module with `ui/page.js` gets a tab. The file is an ES module whose default export is `mount(element, ctx)`; it may return a cleanup function. `ctx` has `api(request)` (JSON to the module's own `api` entrypoint, answers its data), `cli(...args)` (the run result), `t(key, vars)` (the module's own texts), `h` (a DOM builder that only sets text), `panel`, `status`, `copyBox`, `toast`, `guarded`, `when`, `lang`, `refresh()` and `onEvents(fn)` (called after the module's own events). An optional `ui/page.css` is loaded with it. Only these files and the module's language packs are served. A page is module code the operator enabled: it runs in the panel with the panel's rights, so `ctx` is a convention, not a sandbox.
+- Documentation: `GET /doc/NAME` answers the `MODULE.md` of an installed module as text, for a session only.
 - Events: `interfaces-web.start`, `interfaces-web.link`, `interfaces-web.login`, `interfaces-web.logout`. Lifecycle calls and runs are logged by the core.
 - CLI (`src/cli/main.go`): `link`, `status`, `help`, `--json`. Exit codes: 0 done, 1 runtime error, 2 usage error.
 - Look: the shared Szmelc core (`src/ui/static/szmelc.css`, copied unchanged from [Deployments](https://github.com/Szmelc-INC/Deployments), MIT). Web UI: `panel · ■ · – · none · rule accent`.
@@ -23,6 +24,7 @@
 - `ui.theme` (string, default `"dark"`) — theme before the human picks one.
 - `ui.pulse_seconds` (integer, default `3`) — seconds between two looks at the log.
 - `ui.log_limit` (integer, default `300`) — events the page keeps.
+- `ui.control_module` (string, default `"control"`) — the module whose page F9 opens.
 
 ## Setup
 - Prerequisites: Go (the version in `go.mod`) to build; a browser from 2023 or newer.

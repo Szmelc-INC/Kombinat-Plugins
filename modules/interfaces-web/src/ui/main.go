@@ -142,6 +142,9 @@ func loadConfig(ctx context.Context, c *core) (cfg uiConfig, modules string, err
 			return cfg, "", fmt.Errorf("config %s: must be %d to %d", r.key, r.min, r.max)
 		}
 	}
+	if !moduleNameRe.MatchString(cfg.UI.Control) {
+		return cfg, "", errors.New("config ui.control_module: must be a module name")
+	}
 	modules = all.Core.Modules.Dir
 	if !filepath.IsAbs(modules) {
 		modules = filepath.Join(c.root, modules)

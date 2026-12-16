@@ -103,9 +103,18 @@ const FALLBACK = {
 
 // --- Small widgets.
 
+const toasts = document.getElementById('toasts');
+// placeToasts moves the messages into an open dialog, which covers the rest of the page, and
+// back; whoever opens, redraws or closes a dialog calls it.
+export function placeToasts() {
+  const home = document.querySelector('dialog[open]') ?? document.body;
+  if (toasts.parentNode !== home) home.append(toasts);
+}
+
 export function toast(msg, bad = false) {
   const el = h(bad ? 'div.toast.bad' : 'div.toast', {}, String(msg));
-  document.getElementById('toasts').append(el);
+  toasts.append(el);
+  placeToasts();
   setTimeout(() => el.remove(), bad ? 8000 : 3500);
 }
 

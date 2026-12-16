@@ -1,6 +1,6 @@
 # Web interface — exhaustive defaults.
 # Every key the code reads appears here (AGENTS.md: no hidden state); the web server reads the merged
-# values from GET /api/config when it starts, so a change needs a core restart and then a web server restart.
+# values from GET /api/config when it starts, so a change needs a restart of the web server.
 
 # boolean — whether the module is on before any `kombinat module enable` or `disable` ran.
 enabled = false
@@ -23,3 +23,5 @@ theme = "dark"
 pulse_seconds = 3
 # integer, 10 to 1000 — events the page keeps and shows.
 log_limit = 300
+# string, a module name — the module whose page F9 opens as a panel.
+control_module = "control"

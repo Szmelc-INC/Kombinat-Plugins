@@ -66,7 +66,10 @@ auth=(-H "Authorization: Bearer $session")
 if grep -rq "$session" "$data"; then fail "the session is stored in plain text"; fi
 [[ $(curl -s "${auth[@]}" "$url/api/modules" | jq '.data|length') == 2 ]] || fail "proxied modules"
 [[ $(curl -s "${auth[@]}" "$url/boot" | jq -c '.data.pages') == '["hello"]' ]] || fail "boot pages"
-for path in / /boot /api/modules /api/config /api/events; do
+[[ $(code "$url/doc/hello") == 401 ]] || fail "documentation needs a session"
+[[ $(curl -s "${auth[@]}" "$url/doc/hello" | jq -r .data.text) == "# Hello"* ]] || fail "documentation"
+for bad in nope ..%2fhello Hello; do [[ $(code "${auth[@]}" "$url/doc/$bad") == 404 ]] || fail "doc/$bad"; done
+for path in / /boot /doc/hello /api/modules /api/config /api/events; do
   if curl -s "${auth[@]}" "$url$path" | grep -qF "$(cat "$root/secrets/api_token")"; then fail "the core token leaked in $path"; fi
 done
 
@@ -84,6 +87,14 @@ actions=$("$bin" --json log --tail 50 | jq -r '[.[].action]|join(" ")')
 for a in interfaces-web.start interfaces-web.link interfaces-web.login; do
   [[ " $actions " == *" $a "* ]] || fail "no event $a in: $actions"
 done
+
+# A module placed under the running core and web server has its page at once.
+sed_name() { sed -i "s/hello\\./late./g; s/\"name\": \"hello\"/\"name\": \"late\"/; s/^name: hello$/name: late/" "$@"; }
+cp -R "$root/modules/hello" "$root/modules/late"
+sed_name "$root/modules/late/module.json" "$root/modules/late/SKILL.md" "$root"/modules/late/locales/*.json
+[[ $(post /api/modules/late/enable | jq -r .ok) == true ]] || fail "enable a module placed later"
+[[ $(curl -s "${auth[@]}" "$url/boot" | jq -c '.data.pages') == '["hello","late"]' ]] || fail "boot pages of a late module"
+[[ $(code "$url/m/late/page.js?v=7") == 200 ]] || fail "the page of a late module"
 
 # Logout, then the module off, then the core gone.
 post /logout >/dev/null

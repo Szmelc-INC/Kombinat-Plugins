@@ -91,6 +91,12 @@ export default async function mount(root, ctx) {
     if (p.state === 'available') actions.push(twice('install', act('install'), '.primary'));
     if (p.state === 'update') actions.push(twice('update', act('update'), '.primary'));
     if (['installed', 'update', 'own'].includes(p.state)) actions.push(twice('remove', act('remove')));
+    if (p.state !== 'available') {
+      actions.push(button('export', async () => {
+        const r = await api({ op: 'export', name });
+        toast(t('exported', { file: r.file }));
+      }));
+    }
     // A module that came with Kombinat is canonical here; sync sends it when the copy lags.
     if (['behind', 'missing'].includes(p.copy)) {
       actions.push(twice('sync', async () => {

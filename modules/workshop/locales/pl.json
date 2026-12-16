@@ -59,5 +59,7 @@
   "module.workshop.copy.ahead": "kopia nowsza",
   "module.workshop.copy.differs": "kopia inna przy tej samej wersji",
   "module.workshop.copy.missing": "brak kopii",
-  "module.workshop.sync": "Wyślij tę wersję"
+  "module.workshop.sync": "Wyślij tę wersję",
+  "module.workshop.export": "Eksportuj",
+  "module.workshop.exported": "Zapisano archiwum: {file}"
 }

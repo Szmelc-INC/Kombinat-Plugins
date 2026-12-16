@@ -36,6 +36,8 @@ const VERBS = [
     'contribute' => ['contribute', ['name'], ['title', 'body'], []],
     'contributions' => ['contributions', [], [], []],
     'sync' => ['sync', ['name'], [], []],
+    'export' => ['export', ['name'], [], []],
+    'import' => ['import', ['file'], [], []],
 ];
 // Verbs whose positional fields may all be left out.
 const BARE = ['sync'];
@@ -63,6 +65,9 @@ Own plugins (drafts):
   rebase NAME                        bring a fork onto the newest version
   apply NAME [--overwrite]           install a draft on this machine
   discard NAME                       move a draft to the trash
+Archives:
+  export NAME                        write a module as NAME-VERSION-TIME.tar.gz into the data directory
+  import FILE                        install a module from an archive (absolute path), off
 Sharing:
   contribute NAME [--title T] [--body T]   send a draft as a pull request; never merges
   contributions                      your pull requests
@@ -154,6 +159,9 @@ function cli_main(array $argv): int
     if ($verb === 'refresh') {
         $req['refresh'] = true;
     }
+    if ($verb === 'import' && !str_starts_with((string) $req['file'], '/')) {
+        return usage_error('import needs an absolute path, for example "$PWD/FILE"');
+    }
     if (($req['content'] ?? null) === '-') {
         $req['content'] = (string) stream_get_contents(STDIN);
     }
@@ -231,6 +239,9 @@ function render(string $op, array $d): string
         case 'rebase':
             return "Rebased {$d['name']}: " . count($d['changed']) . " files changed\n"
                 . implode('', array_map(static fn (string $p): string => "conflict, the draft's copy kept: $p\n", $d['conflicts']));
+        case 'export':
+            return clean("Exported {$d['name']} {$d['version']} to {$d['file']} ({$d['size']} bytes)\n"
+                . implode('', array_map(static fn (string $w): string => "warning: $w\n", $d['warnings'])));
         case 'sync':
             if (!isset($d['modules'])) {
                 return render('contribute', $d);
@@ -251,7 +262,7 @@ function render(string $op, array $d): string
             }
             return $d['contributions'] ? table($rows) : "No contributions.\n";
     }
-    $word = ['install' => 'Installed', 'update' => 'Updated', 'remove' => 'Removed', 'apply' => 'Applied', 'discard' => 'Discarded'][$op];
+    $word = ['install' => 'Installed', 'update' => 'Updated', 'remove' => 'Removed', 'apply' => 'Applied', 'discard' => 'Discarded', 'import' => 'Imported'][$op];
     return "$word {$d['name']}" . (isset($d['version']) ? " {$d['version']}" : '') . (isset($d['trash']) ? " (trash: {$d['trash']})" : '') . "\n$next";
 }
 

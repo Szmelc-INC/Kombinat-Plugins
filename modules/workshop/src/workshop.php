@@ -11,6 +11,7 @@ namespace Kombinat\Workshop;
 require __DIR__ . '/base.php';
 require __DIR__ . '/remote.php';
 require __DIR__ . '/scaffold.php';
+require __DIR__ . '/archive.php';
 
 // The operations with the fields each one takes; provides.api names them as workshop.<op>.
 const OPS = [
@@ -34,8 +35,10 @@ const OPS = [
     'contribute' => ['name', 'title', 'body'],
     'contributions' => [],
     'sync' => ['name'],
+    'export' => ['name'],
+    'import' => ['file'],
 ];
-const REQUIRED = ['name', 'path', 'content', 'title', 'description'];
+const REQUIRED = ['name', 'path', 'content', 'title', 'description', 'file'];
 // Fields of REQUIRED that one op may leave out.
 const MAY_OMIT = ['contribute' => ['title'], 'sync' => ['name']];
 // Text that looks like a credential never leaves this machine.
@@ -179,7 +182,7 @@ function state(string $name, ?string $remote, array $all): array
         $rec === null => 'bundled',
         $digest !== $rec['digest'] => 'modified',
         $remote !== null && $digest === $remote => 'installed',
-        $rec['source'] === 'draft' => 'own',
+        in_array($rec['source'], ['draft', 'archive'], true) => 'own',
         $remote === null => 'installed',
         default => 'update',
     }] + $out;
@@ -930,4 +933,56 @@ function op_sync(array $req): array
     } finally {
         to_trash(draft_dir($name));
     }
+}
+
+// ---- archives ----------------------------------------------------------------------
+
+// op_export writes a module of the modules directory, any module, as an archive into
+// KOMBINAT_DATA/exports. Its own data in KOMBINAT_DATA stays behind: it may be private.
+function op_export(array $req): array
+{
+    $name = $req['name'];
+    if (!exists_local($name) || is_link(local_dir($name))) {
+        fail('not_found', "$name is not a directory in the modules directory");
+    }
+    $files = read_tree(local_dir($name));
+    $ver = version(manifest($files));
+    $dir = data_dir() . '/exports';
+    if (!is_dir($dir)) {
+        mkdir($dir, 0700, true);
+    }
+    $file = "$dir/$name-" . ($ver ?: '0') . '-' . gmdate('Ymd-His') . '.tar.gz';
+    if (file_put_contents($file, pack_module($name, $files)) === false) {
+        fail('internal', "cannot write $file");
+    }
+    chmod($file, 0600);
+    emit('export', $name, "exported $name $ver", ['version' => $ver, 'file' => basename($file), 'files' => count($files)]);
+    return ['name' => $name, 'version' => $ver, 'file' => $file, 'size' => (int) filesize($file), 'warnings' => leaks($files)];
+}
+
+// op_import installs a module from an archive the way install does: checked first, off, and
+// recorded as the workshop's own, so remove can take it back to the trash.
+function op_import(array $req): array
+{
+    $file = $req['file'];
+    if (!is_string($file) || !str_starts_with($file, '/') || str_contains($file, "\0") || strlen($file) > 4096) {
+        fail('invalid', 'file must be an absolute path');
+    }
+    if (!is_file($file) || !is_readable($file)) {
+        fail('not_found', 'no readable archive at ' . printable(substr($file, 0, 200)));
+    }
+    $lim = config()['limits'];
+    if (filesize($file) > $lim['plugin_max_bytes'] + 2 * BLOCK * ($lim['plugin_max_files'] + 64) + 2 * BLOCK) {
+        fail('invalid', 'the archive goes over the plugin limits (limits.*)');
+    }
+    [$name, $files] = unpack_module((string) file_get_contents($file));
+    if (exists_local($name)) {
+        fail('conflict', "$name is already in the modules directory; remove it first");
+    }
+    need_depends($files);
+    need_valid(problems($name, $files));
+    $ver = version(manifest($files));
+    place($name, $files, ['source' => 'archive', 'commit' => '']);
+    emit('import', $name, "imported $name $ver", ['version' => $ver, 'file' => basename($file)]);
+    return ['name' => $name, 'version' => $ver, 'next' => NEXT];
 }

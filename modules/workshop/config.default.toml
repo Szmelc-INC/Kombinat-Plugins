@@ -44,3 +44,8 @@ plugin_max_bytes = 4194304
 plugin_max_files = 300
 # integer, 1000 to 400000 — how many bytes of a diff are shown.
 diff_max_bytes = 200000
+
+[gates]
+# array of strings — the actors (KOMBINAT_ACTOR) that may import a module archive: the humans' own interfaces.
+# Agents, other modules (module:NAME) and schedules are refused; a run by hand without the core is the human.
+import_actors = ["cli", "web", "tui"]

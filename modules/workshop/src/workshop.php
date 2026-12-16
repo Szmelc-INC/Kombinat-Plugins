@@ -964,6 +964,7 @@ function op_export(array $req): array
 // recorded as the workshop's own, so remove can take it back to the trash.
 function op_import(array $req): array
 {
+    need_actor(config()['gates']['import_actors'], 'import a module archive');
     $file = $req['file'];
     if (!is_string($file) || !str_starts_with($file, '/') || str_contains($file, "\0") || strlen($file) > 4096) {
         fail('invalid', 'file must be an absolute path');

@@ -6,7 +6,7 @@ namespace Kombinat\Workshop;
 
 const JSON_FLAGS = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR;
 // Exit code per failure kind, shared by the CLI and the api entrypoint.
-const EXIT_CODES = ['internal' => 1, 'invalid' => 2, 'not_found' => 3, 'conflict' => 4, 'config' => 5, 'remote' => 6];
+const EXIT_CODES = ['internal' => 1, 'invalid' => 2, 'not_found' => 3, 'conflict' => 4, 'config' => 5, 'remote' => 6, 'forbidden' => 7];
 const NAME_RE = '/^[a-z][a-z0-9]*(-[a-z0-9]+)*$/D';
 const NAME_MAX = 64;
 const SEGMENT_RE = '/^[A-Za-z0-9_.][A-Za-z0-9_.-]*$/D';
@@ -24,6 +24,7 @@ const DEFAULTS = [
     'core' => ['command' => ''],
     'tools' => ['git' => 'git', 'gh' => 'gh', 'token_file' => '', 'find_session' => true],
     'limits' => ['budget_seconds' => 25, 'file_max_bytes' => 262144, 'plugin_max_bytes' => 4194304, 'plugin_max_files' => 300, 'diff_max_bytes' => 200000],
+    'gates' => ['import_actors' => ['cli', 'web', 'tui']],
 ];
 
 final class Failure extends \RuntimeException
@@ -76,7 +77,7 @@ function config(): array
             $cfg[$k] = is_array($v) && is_array($cfg[$k] ?? null) ? array_replace($cfg[$k], $v) : $v;
         }
     }
-    foreach (['repo', 'modules', 'core', 'tools', 'limits'] as $t) {
+    foreach (['repo', 'modules', 'core', 'tools', 'limits', 'gates'] as $t) {
         if (!is_array($cfg[$t] ?? null)) {
             fail('config', "$t must be a table");
         }
@@ -99,6 +100,15 @@ function config(): array
     $str('tools', 'token_file', $abs, 'empty or an absolute path');
     if (!is_bool($cfg['tools']['find_session'] ?? null)) {
         fail('config', 'tools.find_session must be true or false');
+    }
+    $actors = $cfg['gates']['import_actors'] ?? null;
+    if (!is_array($actors) || !array_is_list($actors)) {
+        fail('config', 'gates.import_actors must be a list of actor names');
+    }
+    foreach ($actors as $a) {
+        if (!is_string($a) || !preg_match('/^[a-z][a-z0-9:-]{0,63}$/D', $a)) {
+            fail('config', 'gates.import_actors must be a list of actor names');
+        }
     }
     $ranges = [
         'budget_seconds' => [5, 600], 'file_max_bytes' => [1024, 400000], 'plugin_max_bytes' => [1024, 33554432],
@@ -428,4 +438,23 @@ function emit(string $op, string $name, string $summary, array $payload): void
     }
     $e = ['action' => "workshop.$op", 'subject' => "plugin/$name", 'summary' => $summary, 'payload' => ['plugin' => $name] + $payload];
     file_put_contents($file, json_encode($e, JSON_FLAGS | JSON_INVALID_UTF8_SUBSTITUTE) . "\n", FILE_APPEND | LOCK_EX);
+}
+
+// ---- actors ------------------------------------------------------------------
+
+// actor is who the core says asked for this run (KOMBINAT_ACTOR, DECISIONS.md 34); a run by
+// hand, without the core, has none.
+function actor(): string
+{
+    $a = getenv('KOMBINAT_ACTOR');
+    return is_string($a) ? $a : '';
+}
+
+// need_actor refuses unless the run is by hand or the core's actor is one of $allowed.
+function need_actor(array $allowed, string $what): void
+{
+    $a = actor();
+    if ($a !== '' && !in_array($a, $allowed, true)) {
+        fail('forbidden', "only " . implode(', ', $allowed) . " may $what; this run is by " . printable($a));
+    }
 }

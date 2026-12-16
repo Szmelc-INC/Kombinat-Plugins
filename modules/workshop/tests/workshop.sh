@@ -304,6 +304,13 @@ has "$err" "absolute path"
 expect 4 run import "$arch"
 has "$err" "already in the modules directory"
 mv "$root/modules/gamma" "$root/gamma.shipped"
+# only the humans' interfaces import (R38): an agent token, another module or a schedule is refused
+mkdir -p "$root/sa"
+for who in agent-1 module:tasks core:schedule; do
+  expect 7 env KOMBINAT_ACTOR="$who" KOMBINAT_DATA="$root/sa" php -f "$here/src/cli.php" -- import "$arch"
+  has "$err" "only cli, web, tui may import"
+done
+[[ ! -e $root/modules/gamma ]] || fail "a refused import must place nothing"
 expect 0 run import "$arch"
 logged workshop.import
 [[ $(state gamma) == own && -f $root/modules/gamma/.gitignore ]] || fail "an imported module is the workshop's own"

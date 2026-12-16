@@ -186,6 +186,10 @@ func TestProxy(t *testing.T) {
 	if !strings.Contains(w.Body.String(), `/api/events?after=3&limit=5`) && !strings.Contains(w.Body.String(), "/api/events?after=3&limit=5") {
 		t.Errorf("proxied: %s", w.Body)
 	}
+	w = f.want(200, "GET", "/api/events?action=tasks&q=milk&wait=5&before=9&evil=1", "", hdr)
+	if !strings.Contains(w.Body.String(), "/api/events?action=tasks\u0026before=9\u0026q=milk\u0026wait=5") && !strings.Contains(w.Body.String(), "/api/events?action=tasks&before=9&q=milk&wait=5") {
+		t.Errorf("filters must pass, unknown keys not: %s", w.Body)
+	}
 	last := f.seen[len(f.seen)-1]
 	if got := last.Header.Get("Authorization"); got != "Bearer core-token" {
 		t.Errorf("the core saw %q", got)

@@ -1,0 +1,18 @@
+{
+  "module.live-terminal.title": "Live terminal",
+  "module.live-terminal.description": "The event log by day with filters, one event in full, and a live verbose feed.",
+  "module.live-terminal.ui.actor": "Actor",
+  "module.live-terminal.ui.action": "Action or prefix",
+  "module.live-terminal.ui.subject": "Subject",
+  "module.live-terminal.ui.text": "Text",
+  "module.live-terminal.ui.failures": "Failures only",
+  "module.live-terminal.ui.payloads": "Open payloads",
+  "module.live-terminal.ui.apply": "Apply",
+  "module.live-terminal.ui.pause": "Pause",
+  "module.live-terminal.ui.resume": "Resume",
+  "module.live-terminal.ui.live": "Live: {count} events, newest #{id}",
+  "module.live-terminal.ui.paused": "Paused at #{id}",
+  "module.live-terminal.ui.empty": "No events match.",
+  "module.live-terminal.ui.older": "Load older",
+  "module.live-terminal.ui.lost": "Lost the core; trying again"
+}

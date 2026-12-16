@@ -1,0 +1,18 @@
+{
+  "module.live-terminal.title": "Terminal na żywo",
+  "module.live-terminal.description": "Dziennik zdarzeń dzień po dniu z filtrami, jedno zdarzenie w całości i pełny podgląd na żywo.",
+  "module.live-terminal.ui.actor": "Aktor",
+  "module.live-terminal.ui.action": "Akcja lub prefiks",
+  "module.live-terminal.ui.subject": "Temat",
+  "module.live-terminal.ui.text": "Tekst",
+  "module.live-terminal.ui.failures": "Tylko błędy",
+  "module.live-terminal.ui.payloads": "Rozwiń dane",
+  "module.live-terminal.ui.apply": "Zastosuj",
+  "module.live-terminal.ui.pause": "Wstrzymaj",
+  "module.live-terminal.ui.resume": "Wznów",
+  "module.live-terminal.ui.live": "Na żywo: {count} zdarzeń, najnowsze #{id}",
+  "module.live-terminal.ui.paused": "Wstrzymano na #{id}",
+  "module.live-terminal.ui.empty": "Brak pasujących zdarzeń.",
+  "module.live-terminal.ui.older": "Wczytaj starsze",
+  "module.live-terminal.ui.lost": "Utracono połączenie z rdzeniem; ponawiam"
+}

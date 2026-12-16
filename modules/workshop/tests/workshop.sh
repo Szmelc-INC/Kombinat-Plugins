@@ -256,6 +256,44 @@ expect 0 run write alpha module.json "$(j read alpha module.json | jq -r .data.c
 expect 0 run contribute alpha
 [[ $(jq -r .title "$root/pr.json") == "feat(alpha): update plugin alpha 0.4.0" ]] || fail "title: $(cat "$root/pr.json")"
 
+# sync: copies of the modules that came with Kombinat (put there by hand, not by the workshop)
+plugin gamma 0.1.0 "Hello from"
+plugin delta 0.1.0 "Hello from"
+plugin eps 0.2.0 "Hello from"
+publish shipped
+for n in gamma delta eps; do cp -R "$work/modules/$n" "$root/modules/$n"; done
+sed -i 's/"0\.1\.0"/"0.2.0"/' "$root/modules/gamma/module.json"
+echo "More." >>"$root/modules/gamma/MODULE.md"
+echo "More." >>"$root/modules/delta/MODULE.md"
+sed -i 's/"0\.2\.0"/"0.1.0"/' "$root/modules/eps/module.json"
+expect 0 j sync
+[[ $(jq -r '[.data.modules[] | "\(.name)=\(.copy)"] | join(",")' <<<"$out") == delta=differs,eps=ahead,gamma=behind,workshop=missing ]] || fail "sync list: $out"
+[[ $(j list | jq -r '.data.plugins[] | select(.name == "gamma") | "\(.state) \(.version) \(.repo_version) \(.copy)"') == "bundled 0.2.0 0.1.0 behind" ]] || fail "a bundled module shows its own version"
+expect 0 run list
+has "$out" "bundled (copy behind 0.1.0)"
+expect 4 run sync delta
+has "$err" "raise version"
+expect 4 run sync eps
+has "$err" "update Kombinat"
+expect 3 run sync alpha
+expect 0 j fork gamma
+[[ $(jq -r '"\(.data.draft.origin) \(.data.draft.version)"' <<<"$out") == "local 0.2.0" ]] || fail "a bundled module forks from here: $out"
+expect 4 run sync gamma
+has "$err" "already a draft"
+expect 0 run discard gamma
+echo true >"$root/push"
+echo '[]' >"$root/pulls.json"
+expect 0 run sync gamma
+logged workshop.contribute
+has "$out" "pull/7"
+[[ $("$bin" --json log --tail 2 | jq -r '.[0].payload | "\(.via) \(.kind)"') == "sync update" ]] || fail "a sync is a contribution via sync"
+branch=$(jq -r .head "$root/pr.json")
+[[ $branch == Acme:plugin/gamma-* ]] || fail "sync head: $branch"
+[[ $(git -C "$remote" show "${branch#*:}:modules/gamma/module.json" | jq -r .version) == 0.2.0 ]] || fail "sync must send the version from here"
+[[ ! -e $root/var/modules/workshop/drafts/gamma ]] || fail "sync must leave no draft"
+expect 0 run sync workshop
+[[ $(jq -r .title "$root/pr.json") == "feat(workshop): add plugin workshop $(jq -r .version "$here/module.json")" ]] || fail "a missing copy is added: $(cat "$root/pr.json")"
+
 # the api entrypoint answers the same documents
 api() { printf '%s' "$1" | "$bin" module run --stdin --entrypoint api workshop; }
 [[ $(api '{"op":"drafts"}' | jq -r '[.data.drafts[].name] | join(",")') == alpha,gadget,gadget-php ]] || fail "api drafts"

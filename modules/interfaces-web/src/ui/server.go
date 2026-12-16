@@ -37,6 +37,7 @@ type uiConfig struct {
 		Theme        string `json:"theme"`
 		PulseSeconds int    `json:"pulse_seconds"`
 		LogLimit     int    `json:"log_limit"`
+		Control      string `json:"control_module"`
 	} `json:"ui"`
 }
 
@@ -70,6 +71,7 @@ func (s *server) handler(port int) http.Handler {
 	mux.HandleFunc("POST /login", s.login)
 	mux.HandleFunc("POST /logout", s.authed(s.logout))
 	mux.HandleFunc("GET /boot", s.authed(s.boot))
+	mux.HandleFunc("GET /doc/{name}", s.authed(s.doc))
 	mux.HandleFunc("/api/", s.authed(s.proxy))
 	mux.HandleFunc("/", func(w http.ResponseWriter, _ *http.Request) { fail(w, http.StatusNotFound, "no such page") })
 	return guard(port, mux)
@@ -269,6 +271,22 @@ func (s *server) boot(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	answer(w, http.StatusOK, map[string]any{"ok": true, "data": map[string]any{"ui": s.cfg.UI, "pages": pages}})
+}
+
+var moduleNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
+// doc answers the documentation of one module, running or not, as text.
+func (s *server) doc(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if moduleNameRe.MatchString(name) {
+		if path, ok := s.inModule(name, "MODULE.md"); ok {
+			if b, err := os.ReadFile(path); err == nil {
+				answer(w, http.StatusOK, map[string]any{"ok": true, "data": map[string]string{"text": string(b)}})
+				return
+			}
+		}
+	}
+	fail(w, http.StatusNotFound, "no documentation for this module")
 }
 
 // proxy forwards one listed route to the core with the server's own token.

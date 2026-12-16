@@ -1,10 +1,10 @@
 // The panel: places, one pulse for the whole page, command palette, keys.
-import { ApiError, call, copyBox, guarded, h, lang, loadTexts, moduleText, pageContext, panel, status, store, t, toast, when } from '/static/lib.js';
+import { ApiError, call, copyBox, guarded, h, lang, loadTexts, moduleText, pageContext, panel, placeToasts, status, store, t, toast, when } from '/static/lib.js';
 
 const $ = (id) => document.getElementById(id);
 const LANGS = ['en', 'pl'];
 const THEMES = ['dark', 'light'];
-const state = { ui: null, pages: [], modules: [], events: [], lastID: 0, online: true, timer: 0, cleanup: null, view: 0 };
+const state = { ui: null, pages: [], modules: [], events: [], lastID: 0, online: true, timer: 0, cleanup: null, view: 0, revs: {} };
 
 // --- Start, session, errors.
 
@@ -38,12 +38,15 @@ async function start() {
   }
   state.online = true;
   chrome();
+  const first = store.get('start');
+  if (['', '#', '#/'].includes(location.hash) && first && places().some((p) => p.hash === first)) history.replaceState(null, '', '/' + first);
   await route();
   schedule();
 }
 
 function bare(...kids) {
   clearTimeout(state.timer);
+  closeDialog();
   leave();
   $('top').hidden = $('statusbar').hidden = true;
   $('main').replaceChildren(h('div.login', {}, ...kids));
@@ -57,6 +60,7 @@ function showLogin(msg = '') {
 function showError(err) {
   bare(h('h1', {}, t('error.title')), h('p', {}, err.message),
     err.status === 503 && copyBox('kombinat module enable interfaces-web'),
+    [0, 502].includes(err.status) && copyBox('systemctl --user restart kombinat kombinat-web'),
     h('button.btn.primary', { type: 'button', onclick: start }, t('retry')));
 }
 
@@ -80,7 +84,12 @@ async function loadModules() {
 // One pulse for the whole page: new events decide what reloads.
 function schedule() {
   clearTimeout(state.timer);
-  state.timer = setTimeout(pulse, state.ui.pulse_seconds * 1000);
+  state.timer = setTimeout(pulse, pulseSeconds() * 1000);
+}
+
+function pulseSeconds() {
+  const own = Number(store.get('pulse'));
+  return Number.isInteger(own) && own >= 1 && own <= 3600 ? own : state.ui.pulse_seconds;
 }
 
 async function pulse() {
@@ -116,9 +125,16 @@ async function refresh() {
   if (!fresh.length) return;
   state.events = state.events.concat(fresh).slice(-state.ui.log_limit);
   if (fresh.some((e) => e.action.startsWith('core.module.') && e.action !== 'core.module.run')) {
+    // Modules change without a restart: a changed page gets a new address, so the browser loads it again.
+    for (const e of fresh.filter((x) => x.action === 'core.module.rescan')) {
+      for (const n of [...(e.payload?.added ?? []), ...(e.payload?.changed ?? [])]) state.revs[n] = e.id;
+    }
+    state.pages = (await call('GET', '/boot')).pages;
     await loadModules();
     await loadTexts(lang, runningPages());
     chrome();
+    const here = /^#\/m\/([^/]+)/.exec(location.hash)?.[1];
+    if (here && !runningPages().includes(here)) await route();
   }
   statusbar();
   document.dispatchEvent(new CustomEvent('kombinat:events', { detail: fresh }));
@@ -130,11 +146,11 @@ const failed = (e) => (e.action === 'core.module.run' && e.payload?.status && e.
 
 function places() {
   return [
-    { hash: '#/', name: t('nav.home') },
-    ...runningPages().map((n) => ({ hash: '#/m/' + n, name: title(state.modules.find((m) => m.name === n)) })),
-    { hash: '#/modules', name: t('nav.modules') },
-    { hash: '#/log', name: t('nav.log') },
-    { hash: '#/config', name: t('nav.config') },
+    { hash: '#/', name: t('nav.home'), kind: 'home' },
+    ...runningPages().map((n) => ({ hash: '#/m/' + n, name: title(state.modules.find((m) => m.name === n)), kind: 'page' })),
+    { hash: '#/modules', name: t('nav.modules'), kind: 'modules' },
+    { hash: '#/log', name: t('nav.log'), kind: 'log' },
+    { hash: '#/config', name: t('nav.config'), kind: 'config' },
   ];
 }
 
@@ -145,7 +161,7 @@ function chrome() {
     h('a.brand', { href: '#/' }, 'Kombinat'),
     h('nav', { 'aria-label': t('nav.label') }, places().map((p) => h('a', { href: p.hash }, p.name))),
     h('div.push', {},
-      h('button.btn', { type: 'button', onclick: palette }, t('palette.open'), h('kbd', {}, 'Ctrl K')),
+      h('button.btn', { type: 'button', onclick: palette }, t('palette.open'), h('kbd', {}, bound('palette'))),
       h('button.btn', { type: 'button', onclick: guarded(logout) }, t('logout'))));
   markPlace();
   statusbar();
@@ -171,7 +187,10 @@ function statusbar() {
     h('span.push', {},
       h('button', { type: 'button', onclick: switchTheme }, t('theme')), ' · ',
       h('button', { type: 'button', onclick: guarded(switchLang) }, lang === 'pl' ? 'EN' : 'PL'), ' · ',
-      h('button', { type: 'button', onclick: help }, '? ' + t('keys'))));
+      PANELS.map((id, i) => {
+        const a = ACTIONS.find((x) => x.id === id);
+        return [i ? ' · ' : '', h('button', { type: 'button', onclick: guarded(() => a.run()) }, `${bound(id)} ${t('bar.' + id)}`)];
+      }).flat()));
 }
 
 function switchTheme() {
@@ -242,10 +261,24 @@ const fact = (k, v) => [h('dt', {}, k), h('dd', {}, v)];
 
 function showDialog(heading, ...kids) {
   const d = $('dialog');
-  if (d.open) d.close();
+  closeDialog();
   d.className = '';
-  d.replaceChildren(h('div.head', {}, h('h2', {}, heading), h('div.push', {}, h('button.btn', { type: 'button', onclick: () => d.close() }, t('close')))), ...kids);
+  delete d.dataset.panel;
+  d.replaceChildren(h('div.head', {}, h('h2', {}, heading), h('div.push', {}, h('button.btn', { type: 'button', onclick: closeDialog }, t('close')))), ...kids);
   d.showModal();
+  placeToasts();
+}
+
+let dialogCleanup = null; // what the open dialog undoes when it goes
+
+// closeDialog runs the cleanup at once: the dialog's own close event comes later, when another
+// dialog may be open already.
+function closeDialog() {
+  const undo = dialogCleanup;
+  dialogCleanup = null;
+  undo?.();
+  if ($('dialog').open) $('dialog').close();
+  placeToasts();
 }
 
 // --- Views.
@@ -287,12 +320,11 @@ async function lifecycle(name, action) {
 
 function confirmDialog(text) {
   return new Promise((done) => {
-    const d = $('dialog');
-    const finish = (v) => { done(v); d.close(); };
+    const finish = (v) => { done(v); closeDialog(); };
     showDialog(t('confirm'), h('p', {}, text), h('div.inline', {},
       h('button.btn.danger', { type: 'button', onclick: () => finish(true) }, t('continue')),
       h('button.btn', { type: 'button', onclick: () => finish(false) }, t('close'))));
-    d.addEventListener('close', () => done(false), { once: true });
+    dialogCleanup = () => done(false);
   });
 }
 
@@ -392,10 +424,16 @@ async function configView(root) {
 // A module page is modules/NAME/ui/page.js of a running module.
 async function pageView(root, name) {
   if (!runningPages().includes(name)) return notFound(root);
-  const css = h('link', { rel: 'stylesheet', href: `/m/${name}/page.css` });
-  const page = await import(`/m/${name}/page.js`);
   const body = h('div');
   root.replaceChildren(h('div.head', {}, h('h1', {}, title(state.modules.find((m) => m.name === name)))), body);
+  return mountPage(body, name);
+}
+
+// mountPage fills an element with a module's page and answers how to take it away.
+async function mountPage(body, name) {
+  const rev = state.revs[name] ? '?v=' + state.revs[name] : '';
+  const css = h('link', { rel: 'stylesheet', href: `/m/${name}/page.css${rev}` });
+  const page = await import(`/m/${name}/page.js${rev}`);
   css.onerror = () => css.remove();
   document.head.append(css);
   const stops = [() => css.remove()];
@@ -420,14 +458,15 @@ function commands() {
     }),
     { name: t('theme'), run: switchTheme },
     { name: lang === 'pl' ? 'English' : 'Polski', run: switchLang },
-    { name: t('keys'), run: help },
+    ...PANELS.map((id) => ({ name: t(ACTIONS.find((a) => a.id === id).text), run: ACTIONS.find((a) => a.id === id).run })),
     { name: t('logout'), run: logout },
   ];
 }
 
 function palette() {
   const d = $('dialog');
-  if (d.open) d.close();
+  closeDialog();
+  delete d.dataset.panel;
   let hits = [];
   let at = 0;
   const list = h('ul', { role: 'listbox', id: 'palette-list' });
@@ -452,38 +491,202 @@ function palette() {
   d.className = 'palette';
   d.replaceChildren(input, list);
   d.showModal();
+  placeToasts();
   draw();
   input.focus();
 }
 
-const KEYS = [
-  { key: 'Ctrl K', text: 'palette.open' }, { key: '/', text: 'key.search' }, { key: '1–9', text: 'key.places' },
-  { key: 't', text: 'theme' }, { key: 'l', text: 'key.lang' }, { key: '?', text: 'keys' }, { key: 'Esc', text: 'close' },
+// What keys do. `anywhere` keys also work while typing and over an open panel; F1, F2, F3 and
+// F9 open panels over the page, so nothing typed on the page is lost. The human may change
+// every key (F2); the choice stays in this browser.
+const ACTIONS = [
+  { id: 'help', key: 'F1', text: 'key.help', run: helpPanel, anywhere: true },
+  { id: 'keys', key: 'F2', text: 'key.keys', run: keysPanel, anywhere: true },
+  { id: 'settings', key: 'F3', text: 'key.settings', run: settingsPanel, anywhere: true },
+  { id: 'control', key: 'F9', text: 'key.control', run: () => controlPanel(), anywhere: true },
+  { id: 'palette', key: 'Ctrl+k', text: 'palette.open', run: palette, anywhere: true },
+  { id: 'search', key: '/', text: 'key.search', run: search },
+  { id: 'theme', key: 't', text: 'theme', run: switchTheme },
+  { id: 'lang', key: 'l', text: 'key.lang', run: switchLang },
+  { id: 'list', key: '?', text: 'key.keys', run: keysPanel },
 ];
+const PANELS = ['help', 'keys', 'settings', 'control'];
 
-function help() {
-  showDialog(t('keys'), h('dl.facts', {}, KEYS.map((k) => [h('dt', {}, h('kbd', {}, k.key)), h('dd', {}, t(k.text))])));
+function binds() {
+  let own = {};
+  try { own = JSON.parse(store.get('binds') ?? '{}') ?? {}; } catch { /* damaged: the defaults */ }
+  return new Map(ACTIONS.map((a) => [a.id, typeof own[a.id] === 'string' && own[a.id] ? own[a.id] : a.key]));
 }
+
+const keyLabel = (key) => key.split('+').filter(Boolean).map((k) => (k.length === 1 && /[a-z]/.test(k) ? k.toUpperCase() : k)).join(' ') || key;
+const bound = (id) => keyLabel(binds().get(id));
+
+// keyName names a key press the way binds are stored: "F9", "Ctrl+k", "?".
+function keyName(e) {
+  if (['Control', 'Shift', 'Alt', 'Meta', 'AltGraph', 'Dead', 'Process', 'Unidentified'].includes(e.key)) return '';
+  const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  return (e.ctrlKey || e.metaKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') + (e.shiftKey && e.key.length > 1 ? 'Shift+' : '') + (key === ' ' ? 'Space' : key);
+}
+
+function search() {
+  const f = $('filter');
+  if (f) f.focus(); else palette();
+}
+
+const keyRow = (key, text) => [h('dt', {}, h('kbd', {}, key)), h('dd', {}, text)];
+const keyRows = () => [...ACTIONS.filter((a) => a.id !== 'list').map((a) => keyRow(bound(a.id), t(a.text))),
+  keyRow(bound('list'), t('key.keys')), keyRow('1–9', t('key.places')), keyRow('Esc', t('close'))];
+
+// F1: everything in one place, with the documentation of every module.
+function helpPanel() {
+  const side = h('div');
+  const body = h('div');
+  const filter = h('input', { type: 'search', placeholder: t('help.filter'), 'aria-label': t('help.filter'), oninput: () => draw() });
+  let at = '';
+  const open = (id, fill) => guarded(async () => { at = id; draw(); await fill(); body.scrollIntoView({ block: 'nearest' }); });
+  const show = (...kids) => body.replaceChildren(...kids);
+  const about = () => show(h('h2', {}, t('help.about')), h('p', {}, t('help.about.text')),
+    h('h3', {}, t('help.places')), h('dl.facts', {}, places().map((p) => [h('dt', {}, h('a', { href: p.hash, onclick: closeDialog }, p.name)), h('dd', {}, t('help.place.' + p.kind))])),
+    h('h3', {}, t('keys')), h('dl.facts', {}, keyRows()));
+  const commandsHelp = () => show(h('h2', {}, t('help.commands')), h('p', {}, t('help.commands.text')),
+    ...['kombinat module run interfaces-web -- link', 'kombinat module ls', 'kombinat module enable NAME', 'kombinat module run NAME -- help', 'kombinat log --tail 20', 'kombinat config show', 'kombinat --help'].map(copyBox));
+  const fix = () => show(h('h2', {}, t('help.fix')), h('p', {}, t('help.fix.text')),
+    ...['systemctl --user restart kombinat kombinat-web', 'systemctl --user status kombinat kombinat-web', 'journalctl --user -u kombinat -n 100', 'kombinat module check'].map(copyBox));
+  const doc = (m) => async () => {
+    const d = await call('GET', '/doc/' + encodeURIComponent(m.name));
+    if (at !== m.name) return;
+    show(h('div.head', {}, h('h2', {}, title(m)), mark(m), h('div.push', {}, h('a.btn', { href: '#/modules/' + encodeURIComponent(m.name), onclick: closeDialog }, t('nav.modules')))), h('pre.out', {}, d.text));
+  };
+  const draw = () => {
+    const q = filter.value.trim().toLowerCase();
+    const row = (id, name, note, fill) => h('li', { 'aria-current': at === id ? 'true' : null }, h('button.btn.ghost.grow', { type: 'button', onclick: open(id, fill) }, name), note);
+    const hit = (...words) => !q || words.join(' ').toLowerCase().includes(q);
+    side.replaceChildren(h('ul.rows', {},
+      [['.about', t('help.about'), about], ['.commands', t('help.commands'), commandsHelp], ['.fix', t('help.fix'), fix]].filter((x) => hit(x[1])).map(([id, name, fill]) => row(id, name, '', fill)),
+      state.modules.filter((m) => hit(m.name, title(m), m.manifest?.description ?? '')).map((m) => row(m.name, title(m), mark(m), doc(m)))));
+  };
+  showDialog(t('key.help'), h('div.helpgrid', {}, h('div', {}, filter, side), body));
+  $('dialog').className = 'wide';
+  $('dialog').dataset.panel = 'help';
+  at = '.about';
+  about();
+  draw();
+  filter.focus();
+}
+
+// F2: every key, and a button to change it.
+function keysPanel() {
+  const now = binds();
+  const save = (map) => store.set('binds', JSON.stringify(Object.fromEntries(ACTIONS.filter((a) => map.get(a.id) !== a.key).map((a) => [a.id, map.get(a.id)]))));
+  const body = h('div');
+  const redraw = () => { statusbar(); keysPanel(); };
+  const row = (a) => {
+    const btn = h('button.btn', { type: 'button' }, t('key.change'));
+    btn.addEventListener('click', () => {
+      btn.textContent = t('key.press');
+      recording = (e) => {
+        if (e.key === 'Escape') { recording = null; return redraw(); }
+        const key = keyName(e);
+        if (!key) return;
+        recording = null;
+        const other = ACTIONS.find((o) => o.id !== a.id && now.get(o.id) === key);
+        if (other || /^[1-9]$/.test(key) || ['Tab', 'Enter', 'Space'].includes(key)) {
+          toast(other ? t('key.taken', { key: keyLabel(key), what: t(other.text) }) : t('key.reserved', { key: keyLabel(key) }), true);
+          return redraw();
+        }
+        // Keys that also work while typing must not be letters.
+        if (a.anywhere && key.length === 1) {
+          toast(t('key.letter'), true);
+          return redraw();
+        }
+        now.set(a.id, key);
+        save(now);
+        redraw();
+      };
+    });
+    return h('tr', {}, h('td', {}, h('kbd', {}, keyLabel(now.get(a.id)))), h('td', {}, t(a.text)), h('td', {}, h('div.inline', {}, btn,
+      now.get(a.id) !== a.key && h('button.btn.ghost', { type: 'button', onclick: () => { now.set(a.id, a.key); save(now); redraw(); } }, t('key.default', { key: keyLabel(a.key) })))));
+  };
+  body.replaceChildren(h('div.table-wrap', {}, h('table', {}, h('tbody', {}, ACTIONS.map(row),
+    h('tr', {}, h('td', {}, h('kbd', {}, '1–9')), h('td', {}, t('key.places')), h('td')), h('tr', {}, h('td', {}, h('kbd', {}, 'Esc')), h('td', {}, t('close')), h('td'))))),
+  h('p', {}, h('button.btn', { type: 'button', onclick: () => { store.del('binds'); redraw(); } }, t('key.reset'))));
+  showDialog(t('key.keys'), body);
+  $('dialog').dataset.panel = 'keys';
+  dialogCleanup = () => { recording = null; };
+}
+
+// F3: what this browser prefers; nothing here changes the config of Kombinat.
+function settingsPanel() {
+  const pick = (current, options, save) => h('select', { onchange: guarded(async (e) => { await save(e.target.value); toast(t('settings.saved')); }) },
+    options.map(([v, text]) => h('option', { value: v, selected: v === current }, text)));
+  const theme = document.documentElement.dataset.theme;
+  const go = (hash, text) => h('a.btn', { href: hash, onclick: closeDialog }, text);
+  showDialog(t('key.settings'), h('div.form', {},
+    h('label', {}, t('settings.theme'), pick(theme, THEMES.map((x) => [x, t('settings.theme.' + x)]), (v) => { store.set('theme', v); document.documentElement.dataset.theme = v; })),
+    h('label', {}, t('settings.lang'), pick(lang, [['en', 'English'], ['pl', 'Polski']], async (v) => { if (v !== lang) { await switchLang(); settingsPanel(); } })),
+    h('label', {}, t('settings.start'), pick(store.get('start') ?? '#/', places().map((p) => [p.hash, p.name]), (v) => store.set('start', v))),
+    h('label', {}, t('settings.pulse'), pick(String(pulseSeconds()), [...new Set([1, 2, 3, 5, 10, 30, 60, state.ui.pulse_seconds])].sort((a, b) => a - b).map((n) => [String(n), `${n} s`]), (v) => { store.set('pulse', v); schedule(); }))),
+  h('p.small.mute', {}, t('settings.help')),
+  h('div.inline', {}, go('#/config', t('nav.config')), go('#/modules', t('nav.modules')), h('button.btn', { type: 'button', onclick: keysPanel }, t('key.keys')),
+    h('button.btn.danger', { type: 'button', onclick: guarded(async () => { for (const k of ['theme', 'lang', 'start', 'pulse', 'binds']) store.del(k); closeDialog(); await start(); }) }, t('settings.reset'))));
+  $('dialog').dataset.panel = 'settings';
+}
+
+// F9: the page of the module that runs the machine room, as a panel over the page.
+async function controlPanel() {
+  const name = state.ui.control_module;
+  const m = state.modules.find((x) => x.name === name);
+  const body = h('div');
+  showDialog(m ? title(m) : t('key.control'), body);
+  $('dialog').className = 'wide';
+  $('dialog').dataset.panel = 'control';
+  if (!runningPages().includes(name)) {
+    body.replaceChildren(h('p', {}, t(m ? 'control.off' : 'control.missing', { name })), m && m.status !== 'invalid'
+      ? h('button.btn.primary', { type: 'button', onclick: guarded(async () => {
+        await lifecycle(name, m.state.enabled ? 'start' : 'enable');
+        await controlPanel();
+      }) }, t('action.' + (m.state.enabled ? 'start' : 'enable')))
+      : h('a.btn', { href: '#/modules', onclick: closeDialog }, t('nav.modules')));
+    return;
+  }
+  // Closed while loading: the page cleans up as soon as it is there.
+  let closed = false;
+  let undo = null;
+  dialogCleanup = () => { closed = true; undo?.(); };
+  try {
+    undo = await mountPage(body, name);
+    if (closed) undo();
+  } catch (err) {
+    body.replaceChildren(h('p', {}, status('failed', err.message)));
+  }
+}
+
+let recording = null; // takes the next key press while F2 waits for one
 
 document.addEventListener('keydown', (e) => {
   if ($('top').hidden) return;
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+  if (recording) {
     e.preventDefault();
-    return palette();
+    e.stopPropagation();
+    return recording(e);
   }
-  if (e.ctrlKey || e.metaKey || e.altKey || $('dialog').open || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
-  if (e.key === '/') {
+  const key = keyName(e);
+  const map = binds();
+  const a = ACTIONS.find((x) => map.get(x.id) === key);
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
+  if (a && (a.anywhere || !(typing || $('dialog').open))) {
     e.preventDefault();
-    const f = $('filter');
-    if (f) f.focus(); else palette();
-  } else if (/^[1-9]$/.test(e.key)) {
-    const p = places()[Number(e.key) - 1];
-    if (p) location.hash = p.hash;
-  } else if (e.key === 't') switchTheme();
-  else if (e.key === 'l') switchLang().catch((err) => toast(err.message, true));
-  else if (e.key === '?') help();
-});
+    // The same key closes its panel again.
+    if (PANELS.includes(a.id) && $('dialog').open && $('dialog').dataset.panel === a.id) return closeDialog();
+    Promise.resolve(a.run()).catch((err) => toast(err.message, true));
+    return;
+  }
+  if (typing || $('dialog').open || !/^[1-9]$/.test(key)) return;
+  const p = places()[Number(key) - 1];
+  if (p) location.hash = p.hash;
+}, true);
 
+$('dialog').addEventListener('close', () => { if (!$('dialog').open) closeDialog(); });
 $('skip').addEventListener('click', (e) => { e.preventDefault(); $('main').focus(); });
 window.addEventListener('hashchange', () => (location.hash.startsWith('#login=') ? start() : route()));
 start().catch((err) => showError(err instanceof ApiError ? err : new ApiError(0, String(err.message ?? err))));

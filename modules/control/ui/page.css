@@ -1,0 +1,4 @@
+/* Control page. */
+.control td.cmd{overflow-wrap:anywhere;min-width:240px;font-size:12px}
+.control section>header .inline{margin-left:auto}
+.control pre.out{max-height:420px}

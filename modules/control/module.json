@@ -1,0 +1,57 @@
+{
+  "name": "control",
+  "display_name": "Control panel",
+  "version": "0.1.0",
+  "description": "The machine room: Kombinat's services, processes, journals, health checks, and updates from git that are built and checked before they replace anything.",
+  "depends": [],
+  "provides": {
+    "api": [
+      "control.overview",
+      "control.unit",
+      "control.processes",
+      "control.kill",
+      "control.logs",
+      "control.doctor",
+      "control.update_check",
+      "control.update",
+      "control.update_status",
+      "control.cache_clear"
+    ],
+    "events": [
+      "control.unit",
+      "control.kill",
+      "control.update",
+      "control.cache"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "root.dir",
+      "units.names",
+      "update.remote",
+      "update.branch",
+      "allow.units",
+      "allow.kill",
+      "allow.update",
+      "allow.cache",
+      "tools.systemctl",
+      "tools.systemd_run",
+      "tools.journalctl",
+      "tools.git",
+      "tools.find_session",
+      "limits.budget_seconds",
+      "limits.log_lines",
+      "limits.processes"
+    ]
+  },
+  "entrypoints": {
+    "api": true,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": [
+    "en",
+    "pl"
+  ]
+}

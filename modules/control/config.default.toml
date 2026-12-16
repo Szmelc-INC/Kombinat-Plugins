@@ -1,0 +1,50 @@
+# Control — exhaustive defaults.
+# Every key the code reads appears here (AGENTS.md: no hidden state); runtime values come from the core config store.
+# src/control.php mirrors these values for standalone runs; tests/control.sh checks that both agree.
+
+# boolean — whether the module is on before any `kombinat module enable` or `disable` ran.
+enabled = false
+
+[root]
+# string, absolute path — the Kombinat root; empty for the root this module lies in.
+dir = ""
+
+[units]
+# list of strings — the systemd user units this module may show, start, stop and restart.
+names = ["kombinat.service", "kombinat-web.service"]
+
+[update]
+# string — the git remote updates come from.
+remote = "origin"
+# string — the branch the checkout follows; on another branch an update is refused.
+branch = "main"
+
+[allow]
+# boolean — whether units may be started, stopped and restarted.
+units = true
+# boolean — whether processes may get signals.
+kill = true
+# boolean — whether the checkout may be updated.
+update = true
+# boolean — whether built module entrypoints may be removed.
+cache = true
+
+[tools]
+# string — the systemctl program.
+systemctl = "systemctl"
+# string — the systemd-run program.
+systemd_run = "systemd-run"
+# string — the journalctl program.
+journalctl = "journalctl"
+# string — the git program.
+git = "git"
+# boolean — whether these programs get the user's own session bus.
+find_session = true
+
+[limits]
+# integer, 5 to 600 — seconds for all programs of one run.
+budget_seconds = 25
+# integer, 10 to 5000 — the most journal lines one call may ask for.
+log_lines = 500
+# integer, 10 to 2000 — the most processes listed.
+processes = 200

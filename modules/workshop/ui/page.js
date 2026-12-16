@@ -66,7 +66,7 @@ export default async function mount(root, ctx) {
         const s = p.problem ? 'broken' : p.state;
         return h('li', {}, status(MARKS[s] ?? 'idle', t('state.' + s)),
           pick(p.title, p.name === open, async () => { open = p.name; draw(); await plugin(p.name); }),
-          h('span.act', {}, p.version));
+          h('span.act', {}, p.copy && p.copy !== 'same' ? `${p.version} · ${t('copy.' + p.copy)}` : p.version));
       })));
     };
     const search = h('input.grow', { type: 'search', value: query, placeholder: t('search'), 'aria-label': t('search'), oninput: () => { query = search.value; draw(); } });
@@ -83,7 +83,7 @@ export default async function mount(root, ctx) {
     if (mine !== seq) return;
     const act = (op, extra = {}) => async () => {
       await api({ op, name, ...extra });
-      toast(t('restart'));
+      toast(t('done'));
       await load();
       await plugin(name).catch(() => details.replaceChildren());
     };
@@ -91,6 +91,21 @@ export default async function mount(root, ctx) {
     if (p.state === 'available') actions.push(twice('install', act('install'), '.primary'));
     if (p.state === 'update') actions.push(twice('update', act('update'), '.primary'));
     if (['installed', 'update', 'own'].includes(p.state)) actions.push(twice('remove', act('remove')));
+    if (p.state !== 'available') {
+      actions.push(button('export', async () => {
+        const r = await api({ op: 'export', name });
+        toast(t('exported', { file: r.file }));
+      }));
+    }
+    // A module that came with Kombinat is canonical here; sync sends it when the copy lags.
+    if (['behind', 'missing'].includes(p.copy)) {
+      actions.push(twice('sync', async () => {
+        const r = await api({ op: 'sync', name });
+        toast(t('contributed', { number: r.number }));
+        await load();
+        await plugin(name).catch(() => details.replaceChildren());
+      }, '.primary'));
+    }
     if (!p.draft) {
       actions.push(button('fork', async () => {
         await api({ op: 'fork', name });
@@ -104,6 +119,7 @@ export default async function mount(root, ctx) {
         h('div.inline', {}, status(MARKS[p.state] ?? 'idle', t('state.' + p.state)), h('b', {}, `${p.name} ${p.version}`)),
         h('p', {}, p.description),
         p.depends.length > 0 && h('p.small.mute', {}, t('depends', { names: p.depends.join(', ') })),
+        p.copy && h('p.small.mute', {}, t('copy', { version: p.repo_version || '-', state: t('copy.' + p.copy) })),
         h('div.inline', {}, actions))),
       panel(t('doc'), h('pre.out', {}, p.doc)),
       panel(`${t('files')}: ${p.files.length}`, h('pre.out', {}, p.files.map((f) => `${f.path}  ${f.size}`).join('\n'))));
@@ -173,7 +189,7 @@ export default async function mount(root, ctx) {
           toast(t('rebased', { changed: r.changed.length, conflicts: r.conflicts.join(', ') || '0' }));
           await draft(name, path);
         }),
-        twice('apply', async () => { leave(); await api({ op: 'apply', name }); toast(t('restart')); }, ''),
+        twice('apply', async () => { leave(); await api({ op: 'apply', name }); toast(t('done')); }, ''),
         twice('discard', async () => {
           await api({ op: 'discard', name });
           dirty = false;

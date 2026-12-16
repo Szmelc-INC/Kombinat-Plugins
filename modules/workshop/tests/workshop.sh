@@ -256,6 +256,79 @@ expect 0 run write alpha module.json "$(j read alpha module.json | jq -r .data.c
 expect 0 run contribute alpha
 [[ $(jq -r .title "$root/pr.json") == "feat(alpha): update plugin alpha 0.4.0" ]] || fail "title: $(cat "$root/pr.json")"
 
+# sync: copies of the modules that came with Kombinat (put there by hand, not by the workshop)
+plugin gamma 0.1.0 "Hello from"
+plugin delta 0.1.0 "Hello from"
+plugin eps 0.2.0 "Hello from"
+publish shipped
+for n in gamma delta eps; do cp -R "$work/modules/$n" "$root/modules/$n"; done
+sed -i 's/"0\.1\.0"/"0.2.0"/' "$root/modules/gamma/module.json"
+echo "More." >>"$root/modules/gamma/MODULE.md"
+echo "More." >>"$root/modules/delta/MODULE.md"
+sed -i 's/"0\.2\.0"/"0.1.0"/' "$root/modules/eps/module.json"
+expect 0 j sync
+[[ $(jq -r '[.data.modules[] | "\(.name)=\(.copy)"] | join(",")' <<<"$out") == delta=differs,eps=ahead,gamma=behind,workshop=missing ]] || fail "sync list: $out"
+[[ $(j list | jq -r '.data.plugins[] | select(.name == "gamma") | "\(.state) \(.version) \(.repo_version) \(.copy)"') == "bundled 0.2.0 0.1.0 behind" ]] || fail "a bundled module shows its own version"
+expect 0 run list
+has "$out" "bundled (copy behind 0.1.0)"
+expect 4 run sync delta
+has "$err" "raise version"
+expect 4 run sync eps
+has "$err" "update Kombinat"
+expect 3 run sync alpha
+expect 0 j fork gamma
+[[ $(jq -r '"\(.data.draft.origin) \(.data.draft.version)"' <<<"$out") == "local 0.2.0" ]] || fail "a bundled module forks from here: $out"
+expect 4 run sync gamma
+has "$err" "already a draft"
+expect 0 run discard gamma
+echo true >"$root/push"
+echo '[]' >"$root/pulls.json"
+expect 0 run sync gamma
+logged workshop.contribute
+has "$out" "pull/7"
+[[ $("$bin" --json log --tail 2 | jq -r '.[0].payload | "\(.via) \(.kind)"') == "sync update" ]] || fail "a sync is a contribution via sync"
+branch=$(jq -r .head "$root/pr.json")
+[[ $branch == Acme:plugin/gamma-* ]] || fail "sync head: $branch"
+[[ $(git -C "$remote" show "${branch#*:}:modules/gamma/module.json" | jq -r .version) == 0.2.0 ]] || fail "sync must send the version from here"
+[[ ! -e $root/var/modules/workshop/drafts/gamma ]] || fail "sync must leave no draft"
+expect 0 run sync workshop
+[[ $(jq -r .title "$root/pr.json") == "feat(workshop): add plugin workshop $(jq -r .version "$here/module.json")" ]] || fail "a missing copy is added: $(cat "$root/pr.json")"
+
+# archives: export any module, import it back checked and off, refuse links, twins and bombs
+expect 0 j export gamma
+logged workshop.export
+arch=$(jq -r .data.file <<<"$out")
+[[ -f $arch && $(tar -tzf "$arch" | sort | head -1) == gamma/ASSERTIONS.md ]] || fail "export: $out"
+expect 2 run import gamma.tar.gz
+has "$err" "absolute path"
+expect 4 run import "$arch"
+has "$err" "already in the modules directory"
+mv "$root/modules/gamma" "$root/gamma.shipped"
+expect 0 run import "$arch"
+logged workshop.import
+[[ $(state gamma) == own && -f $root/modules/gamma/.gitignore ]] || fail "an imported module is the workshop's own"
+[[ $("$bin" --json module ls | jq -r '.[] | select(.name == "gamma") | .status') == disabled ]] || fail "an imported module must be off"
+diff -r -x .gitignore "$root/gamma.shipped" "$root/modules/gamma" >/dev/null || fail "import must give back what was exported"
+expect 0 run remove gamma
+mkdir -p "$root/evil/m/src" "$root/evil/two/a" "$root/evil/two/b"
+ln -s /etc/hostname "$root/evil/m/src/link"
+tar -czf "$root/evil/link.tgz" -C "$root/evil" m
+expect 2 run import "$root/evil/link.tgz"
+has "$err" "links"
+touch "$root/evil/two/a/x" "$root/evil/two/b/x"
+tar -czf "$root/evil/two.tgz" -C "$root/evil/two" a b
+expect 2 run import "$root/evil/two.tgz"
+has "$err" "one module directory"
+head -c 20000000 /dev/zero | gzip >"$root/evil/bomb.tgz"
+expect 2 run import "$root/evil/bomb.tgz"
+has "$err" "limits"
+cp -R "$root/gamma.shipped" "$root/evil/gamma"
+sed -i 's/^enabled = false/enabled = true/' "$root/evil/gamma/config.default.toml"
+tar -czf "$root/evil/on.tgz" -C "$root/evil" gamma
+expect 4 run import "$root/evil/on.tgz"
+has "$err" "enabled = false"
+[[ ! -e $root/modules/gamma && ! -e $root/modules/m && ! -e $root/modules/a ]] || fail "a refused archive must leave nothing"
+
 # the api entrypoint answers the same documents
 api() { printf '%s' "$1" | "$bin" module run --stdin --entrypoint api workshop; }
 [[ $(api '{"op":"drafts"}' | jq -r '[.data.drafts[].name] | join(",")') == alpha,gadget,gadget-php ]] || fail "api drafts"

@@ -11,6 +11,7 @@ namespace Kombinat\Workshop;
 require __DIR__ . '/base.php';
 require __DIR__ . '/remote.php';
 require __DIR__ . '/scaffold.php';
+require __DIR__ . '/archive.php';
 
 // The operations with the fields each one takes; provides.api names them as workshop.<op>.
 const OPS = [
@@ -33,8 +34,13 @@ const OPS = [
     'discard' => ['name'],
     'contribute' => ['name', 'title', 'body'],
     'contributions' => [],
+    'sync' => ['name'],
+    'export' => ['name'],
+    'import' => ['file'],
 ];
-const REQUIRED = ['name', 'path', 'content', 'title', 'description'];
+const REQUIRED = ['name', 'path', 'content', 'title', 'description', 'file'];
+// Fields of REQUIRED that one op may leave out.
+const MAY_OMIT = ['contribute' => ['title'], 'sync' => ['name']];
 // Text that looks like a credential never leaves this machine.
 const SECRET_RES = [
     '/\bgh[pousr]_[A-Za-z0-9]{30,}/', '/\bgithub_pat_[A-Za-z0-9_]{30,}/', '/\bAKIA[0-9A-Z]{16}\b/', '/\bxox[abprs]-[A-Za-z0-9-]{20,}/',
@@ -56,7 +62,7 @@ function respond(array $req): array
             }
         }
         foreach (OPS[$op] as $k) {
-            if (in_array($k, REQUIRED, true) && !isset($req[$k]) && !($op === 'contribute' && $k === 'title')) {
+            if (in_array($k, REQUIRED, true) && !isset($req[$k]) && !in_array($k, MAY_OMIT[$op] ?? [], true)) {
                 fail('invalid', "$op needs $k");
             }
         }
@@ -176,10 +182,32 @@ function state(string $name, ?string $remote, array $all): array
         $rec === null => 'bundled',
         $digest !== $rec['digest'] => 'modified',
         $remote !== null && $digest === $remote => 'installed',
-        $rec['source'] === 'draft' => 'own',
+        in_array($rec['source'], ['draft', 'archive'], true) => 'own',
         $remote === null => 'installed',
         default => 'update',
     }] + $out;
+}
+
+// shipped adds what a module that came with Kombinat needs to be read right: the version that
+// runs here, the version of the repository's copy, and how that copy relates to it: same,
+// behind (older: send this one with sync), ahead (newer: this Kombinat is older), differs (other
+// content at the same version: raise the version here first) or missing.
+function shipped(array $row, bool $copy): array
+{
+    if ($row['state'] !== 'bundled') {
+        return $row;
+    }
+    $lv = $row['local_version'];
+    $rv = $copy ? $row['version'] : '';
+    $cmp = $lv !== '' && $rv !== '' ? version_compare($lv, $rv) : 0;
+    $state = match (true) {
+        !$copy => 'missing',
+        !$row['differs'] => 'same',
+        $cmp > 0 => 'behind',
+        $cmp < 0 => 'ahead',
+        default => 'differs',
+    };
+    return ['version' => $lv, 'repo_version' => $rv, 'copy' => $state] + $row;
 }
 
 function row(string $name, array $man): array
@@ -203,6 +231,16 @@ function op_catalog(array $req): array
 {
     $commit = ($req['refresh'] ?? false) ? refresh() : base();
     $query = isset($req['query']) ? mb_lower(line($req, 'query', 100)) : '';
+    $rows = rows($commit);
+    if ($query !== '') {
+        $rows = array_filter($rows, static fn (array $r): bool => str_contains(mb_lower("{$r['name']} {$r['title']} {$r['description']}"), $query));
+    }
+    return ['repo' => config()['repo']['slug'], 'commit' => $commit, 'refreshed_at' => refreshed_at(), 'plugins' => array_values($rows)];
+}
+
+// rows lists the plugins of the repository at a commit and of the modules directory, by name.
+function rows(string $commit): array
+{
     $cat = catalog($commit);
     $want = [];
     foreach ($cat as $name => $tree) {
@@ -215,20 +253,17 @@ function op_catalog(array $req): array
     $rows = [];
     foreach ($cat as $name => $tree) {
         $man = isset($want[$name]) ? json_decode($data[$want[$name]], true, 32) : null;
-        $r = row($name, is_array($man) ? $man : []) + ['origin' => 'repository'] + state($name, digest($tree), $all);
+        $r = shipped(row($name, is_array($man) ? $man : []) + ['origin' => 'repository'] + state($name, digest($tree), $all), true);
         $why = is_array($man) ? tree_problem($tree) : 'module.json is missing or damaged';
         $rows[$name] = $why === '' ? $r : $r + ['problem' => $why];
     }
     foreach (scandir(modules_dir()) as $name) {
         if (!isset($rows[$name]) && preg_match(NAME_RE, $name) && is_dir(local_dir($name))) {
-            $rows[$name] = row($name, manifest(local($name) ?? [])) + ['origin' => 'local'] + state($name, null, $all);
+            $rows[$name] = shipped(row($name, manifest(local($name) ?? [])) + ['origin' => 'local'] + state($name, null, $all), false);
         }
     }
     ksort($rows, SORT_STRING);
-    if ($query !== '') {
-        $rows = array_filter($rows, static fn (array $r): bool => str_contains(mb_lower("{$r['name']} {$r['title']} {$r['description']}"), $query));
-    }
-    return ['repo' => config()['repo']['slug'], 'commit' => $commit, 'refreshed_at' => refreshed_at(), 'plugins' => array_values($rows)];
+    return $rows;
 }
 
 // mb_lower folds ASCII and the Polish letters without the mbstring extension.
@@ -251,7 +286,7 @@ function op_show(array $req): array
     if ($files === null) {
         fail('not_found', "no plugin $name in the repository or the modules directory");
     }
-    return ['plugin' => row($name, manifest($files)) + ['origin' => $tree === null ? 'local' : 'repository'] + state($name, $tree === null ? null : digest($tree), installed()) + [
+    return ['plugin' => shipped(row($name, manifest($files)) + ['origin' => $tree === null ? 'local' : 'repository'] + state($name, $tree === null ? null : digest($tree), installed()), $tree !== null) + [
         'commit' => $tree === null ? '' : $commit,
         'record' => installed()[$name] ?? null,
         'draft' => is_dir(draft_dir($name)),
@@ -430,7 +465,7 @@ function from_repository(string $name): array
     return [$commit, $files];
 }
 
-const RESTART = 'restart kombinat serve so it sees the files, then enable the plugin yourself';
+const NEXT = 'enable the plugin yourself; a running core sees it at once'; // decision 29
 
 function op_install(array $req): array
 {
@@ -441,7 +476,7 @@ function op_install(array $req): array
     [$commit, $files] = from_repository($name);
     place($name, $files, ['source' => 'repository', 'commit' => $commit]);
     emit('install', $name, "installed $name " . version(manifest($files)), ['version' => version(manifest($files)), 'commit' => $commit]);
-    return ['name' => $name, 'version' => version(manifest($files)), 'commit' => $commit, 'next' => RESTART];
+    return ['name' => $name, 'version' => version(manifest($files)), 'commit' => $commit, 'next' => NEXT];
 }
 
 function op_update(array $req): array
@@ -455,7 +490,7 @@ function op_update(array $req): array
     $was = installed()[$name]['version'];
     place($name, $files, ['source' => 'repository', 'commit' => $commit]);
     emit('update', $name, "updated $name to " . version(manifest($files)), ['from' => $was, 'version' => version(manifest($files)), 'commit' => $commit]);
-    return ['name' => $name, 'from' => $was, 'version' => version(manifest($files)), 'commit' => $commit, 'next' => 'restart kombinat serve'];
+    return ['name' => $name, 'from' => $was, 'version' => version(manifest($files)), 'commit' => $commit, 'next' => 'a running core uses the new version at once; programs of the plugin that run on their own need a restart'];
 }
 
 function op_remove(array $req): array
@@ -473,7 +508,7 @@ function op_remove(array $req): array
     unset($all[$name]);
     save_installed($all);
     emit('remove', $name, "removed $name", ['version' => $was, 'trash' => $trash]);
-    return ['name' => $name, 'trash' => $trash, 'next' => 'restart kombinat serve; run kombinat module disable before a removal, the core remembers the state by name'];
+    return ['name' => $name, 'trash' => $trash, 'next' => 'run kombinat module disable before a removal next time: the core remembers the state by name'];
 }
 
 // ---- drafts ----------------------------------------------------------------------
@@ -552,7 +587,9 @@ function op_fork(array $req): array
         fail('invalid', 'from must be repository or local');
     }
     [$commit, $tree] = remote_or_offline($name);
-    $from ??= $tree !== null ? 'repository' : 'local';
+    // A module that came with Kombinat is canonical here: its copy in the repository may lag.
+    $shipped = exists_local($name) && !isset(installed()[$name]);
+    $from ??= $tree === null || $shipped ? 'local' : 'repository';
     $files = $from === 'repository' ? ($tree === null ? null : take($tree)) : local($name);
     if ($files === null) {
         fail('not_found', "no plugin $name in the " . ($from === 'local' ? 'modules directory' : 'repository'));
@@ -795,7 +832,7 @@ function op_apply(array $req): array
     need_valid(problems($name, $files));
     place($name, $files, ['source' => 'draft', 'commit' => meta($name)['commit']]);
     emit('apply', $name, "applied draft $name", ['version' => version(manifest($files))]);
-    return ['name' => $name, 'version' => version(manifest($files)), 'next' => RESTART];
+    return ['name' => $name, 'version' => version(manifest($files)), 'next' => NEXT];
 }
 
 function op_discard(array $req): array
@@ -811,7 +848,7 @@ function op_discard(array $req): array
 // op_contribute sends a draft as a pull request and stops there: whether it is merged is
 // decided in the plugins repository, by a human. An open pull request of the same user for
 // the same plugin gets a new commit instead of a twin.
-function op_contribute(array $req): array
+function op_contribute(array $req, string $via = 'contribute'): array
 {
     $name = $req['name'];
     $files = read_tree(need_draft($name));
@@ -855,11 +892,97 @@ function op_contribute(array $req): array
         $open = ['number' => (int) ($made['number'] ?? 0), 'url' => (string) ($made['html_url'] ?? '')];
         $first = true;
     }
-    emit('contribute', $name, "sent $name $ver as pull request #{$open['number']}", ['kind' => $kind, 'version' => $ver, 'number' => $open['number'], 'commit' => $commit]);
+    emit('contribute', $name, "sent $name $ver as pull request #{$open['number']}", ['kind' => $kind, 'via' => $via, 'version' => $ver, 'number' => $open['number'], 'commit' => $commit]);
     return ['name' => $name, 'version' => $ver, 'kind' => $kind, 'number' => $open['number'], 'url' => $open['url'], 'branch' => $branch, 'commit' => $commit, 'new' => $first ?? false];
 }
 
 function op_contributions(array $req): array
 {
     return ['contributions' => my_pulls(me(), 'all')];
+}
+
+// ---- sync --------------------------------------------------------------------------
+
+// op_sync keeps the repository's copies of the modules that came with Kombinat in step with
+// them (DECISIONS.md 32). Without a name it lists every such module with its copy; with one it
+// sends this machine's module as a pull request, the way contribute does, through a draft that
+// goes to the trash afterwards. Only a copy that is behind or missing is sent.
+function op_sync(array $req): array
+{
+    $base = refresh();
+    $rows = array_filter(rows($base), static fn (array $r): bool => $r['state'] === 'bundled');
+    if (!isset($req['name'])) {
+        $pick = static fn (array $r): array => ['name' => $r['name'], 'version' => $r['version'], 'repo_version' => $r['repo_version'], 'copy' => $r['copy']];
+        return ['repo' => config()['repo']['slug'], 'commit' => $base, 'modules' => array_values(array_map($pick, $rows))];
+    }
+    $name = $req['name'];
+    $r = $rows[$name] ?? fail('not_found', "$name did not come with Kombinat here; use fork and contribute");
+    $why = [
+        'same' => "the repository's copy of $name equals this one: nothing to send",
+        'ahead' => "the repository has $name {$r['repo_version']}, newer than {$r['version']} here: update Kombinat instead",
+        'differs' => "the repository's copy of $name differs at the same version {$r['version']}: raise version in its module.json here first",
+    ][$r['copy']] ?? '';
+    if ($why !== '') {
+        fail('conflict', $why);
+    }
+    $files = local($name) ?? fail('invalid', "$name cannot be read from the modules directory");
+    $tree = catalog($base)[$name] ?? null;
+    new_draft($name, $files, ['origin' => 'local', 'commit' => $tree === null ? '' : $base, 'digest' => $tree === null ? '' : digest($tree)]);
+    try {
+        return op_contribute(['name' => $name, 'body' => "The copy of `$name` {$r['version']} as it ships with Kombinat, where it is canonical."], 'sync');
+    } finally {
+        to_trash(draft_dir($name));
+    }
+}
+
+// ---- archives ----------------------------------------------------------------------
+
+// op_export writes a module of the modules directory, any module, as an archive into
+// KOMBINAT_DATA/exports. Its own data in KOMBINAT_DATA stays behind: it may be private.
+function op_export(array $req): array
+{
+    $name = $req['name'];
+    if (!exists_local($name) || is_link(local_dir($name))) {
+        fail('not_found', "$name is not a directory in the modules directory");
+    }
+    $files = read_tree(local_dir($name));
+    $ver = version(manifest($files));
+    $dir = data_dir() . '/exports';
+    if (!is_dir($dir)) {
+        mkdir($dir, 0700, true);
+    }
+    $file = "$dir/$name-" . ($ver ?: '0') . '-' . gmdate('Ymd-His') . '.tar.gz';
+    if (file_put_contents($file, pack_module($name, $files)) === false) {
+        fail('internal', "cannot write $file");
+    }
+    chmod($file, 0600);
+    emit('export', $name, "exported $name $ver", ['version' => $ver, 'file' => basename($file), 'files' => count($files)]);
+    return ['name' => $name, 'version' => $ver, 'file' => $file, 'size' => (int) filesize($file), 'warnings' => leaks($files)];
+}
+
+// op_import installs a module from an archive the way install does: checked first, off, and
+// recorded as the workshop's own, so remove can take it back to the trash.
+function op_import(array $req): array
+{
+    $file = $req['file'];
+    if (!is_string($file) || !str_starts_with($file, '/') || str_contains($file, "\0") || strlen($file) > 4096) {
+        fail('invalid', 'file must be an absolute path');
+    }
+    if (!is_file($file) || !is_readable($file)) {
+        fail('not_found', 'no readable archive at ' . printable(substr($file, 0, 200)));
+    }
+    $lim = config()['limits'];
+    if (filesize($file) > $lim['plugin_max_bytes'] + 2 * BLOCK * ($lim['plugin_max_files'] + 64) + 2 * BLOCK) {
+        fail('invalid', 'the archive goes over the plugin limits (limits.*)');
+    }
+    [$name, $files] = unpack_module((string) file_get_contents($file));
+    if (exists_local($name)) {
+        fail('conflict', "$name is already in the modules directory; remove it first");
+    }
+    need_depends($files);
+    need_valid(problems($name, $files));
+    $ver = version(manifest($files));
+    place($name, $files, ['source' => 'archive', 'commit' => '']);
+    emit('import', $name, "imported $name $ver", ['version' => $ver, 'file' => basename($file)]);
+    return ['name' => $name, 'version' => $ver, 'next' => NEXT];
 }

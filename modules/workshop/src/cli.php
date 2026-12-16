@@ -35,7 +35,12 @@ const VERBS = [
     'discard' => ['discard', ['name'], [], []],
     'contribute' => ['contribute', ['name'], ['title', 'body'], []],
     'contributions' => ['contributions', [], [], []],
+    'sync' => ['sync', ['name'], [], []],
+    'export' => ['export', ['name'], [], []],
+    'import' => ['import', ['file'], [], []],
 ];
+// Verbs whose positional fields may all be left out.
+const BARE = ['sync'];
 
 const SWITCHES = ['refresh', 'overwrite', 'executable'];
 
@@ -60,9 +65,14 @@ Own plugins (drafts):
   rebase NAME                        bring a fork onto the newest version
   apply NAME [--overwrite]           install a draft on this machine
   discard NAME                       move a draft to the trash
+Archives:
+  export NAME                        write a module as NAME-VERSION-TIME.tar.gz into the data directory
+  import FILE                        install a module from an archive (absolute path), off
 Sharing:
   contribute NAME [--title T] [--body T]   send a draft as a pull request; never merges
   contributions                      your pull requests
+  sync [NAME]                        modules that came with Kombinat and their copies in the
+                                     repository; with NAME, send a copy that is behind or missing
 Other:
   config   print the effective configuration as JSON
   help     print this help
@@ -130,6 +140,9 @@ function cli_main(array $argv): int
         return usage_error("unknown verb: $verb");
     }
     [$op, $positional, $options, $flags] = VERBS[$verb];
+    if ($words === [] && in_array($verb, BARE, true)) {
+        $positional = [];
+    }
     if (count($words) !== count($positional)) {
         return usage_error("$verb takes " . ($positional ? implode(', ', $positional) : 'no arguments'));
     }
@@ -145,6 +158,9 @@ function cli_main(array $argv): int
     }
     if ($verb === 'refresh') {
         $req['refresh'] = true;
+    }
+    if ($verb === 'import' && !str_starts_with((string) $req['file'], '/')) {
+        return usage_error('import needs an absolute path, for example "$PWD/FILE"');
     }
     if (($req['content'] ?? null) === '-') {
         $req['content'] = (string) stream_get_contents(STDIN);
@@ -178,7 +194,7 @@ function render(string $op, array $d): string
         case 'catalog':
             $rows = [['NAME', 'VERSION', 'STATE', 'DESCRIPTION']];
             foreach ($d['plugins'] as $p) {
-                $rows[] = [$p['name'], $p['version'] ?: '-', isset($p['problem']) ? 'broken' : $p['state'], $p['problem'] ?? $p['description']];
+                $rows[] = [$p['name'], $p['version'] ?: '-', isset($p['problem']) ? 'broken' : $p['state'] . copy_note($p), $p['problem'] ?? $p['description']];
             }
             return ($d['plugins'] ? table($rows) : "No plugins.\n") . "{$d['repo']} at " . substr($d['commit'], 0, 12) . ", fetched {$d['refreshed_at']}\n";
         case 'show':
@@ -223,6 +239,20 @@ function render(string $op, array $d): string
         case 'rebase':
             return "Rebased {$d['name']}: " . count($d['changed']) . " files changed\n"
                 . implode('', array_map(static fn (string $p): string => "conflict, the draft's copy kept: $p\n", $d['conflicts']));
+        case 'export':
+            return clean("Exported {$d['name']} {$d['version']} to {$d['file']} ({$d['size']} bytes)\n"
+                . implode('', array_map(static fn (string $w): string => "warning: $w\n", $d['warnings'])));
+        case 'sync':
+            if (!isset($d['modules'])) {
+                return render('contribute', $d);
+            }
+            $rows = [['NAME', 'VERSION', 'REPOSITORY', 'COPY']];
+            foreach ($d['modules'] as $m) {
+                $rows[] = [$m['name'], $m['version'] ?: '-', $m['repo_version'] ?: '-', $m['copy']];
+            }
+            $send = array_column(array_filter($d['modules'], static fn (array $m): bool => in_array($m['copy'], ['behind', 'missing'], true)), 'name');
+            return ($d['modules'] ? table($rows) : "No modules came with Kombinat here.\n")
+                . ($send ? 'Send a copy: workshop sync NAME (' . implode(', ', $send) . ")\n" : "Every copy is in step.\n");
         case 'contribute':
             return ($d['new'] ? 'Opened' : 'Updated') . " pull request #{$d['number']}: {$d['url']}\nNothing is merged here: the plugins repository decides.\n";
         case 'contributions':
@@ -232,8 +262,15 @@ function render(string $op, array $d): string
             }
             return $d['contributions'] ? table($rows) : "No contributions.\n";
     }
-    $word = ['install' => 'Installed', 'update' => 'Updated', 'remove' => 'Removed', 'apply' => 'Applied', 'discard' => 'Discarded'][$op];
+    $word = ['install' => 'Installed', 'update' => 'Updated', 'remove' => 'Removed', 'apply' => 'Applied', 'discard' => 'Discarded', 'import' => 'Imported'][$op];
     return "$word {$d['name']}" . (isset($d['version']) ? " {$d['version']}" : '') . (isset($d['trash']) ? " (trash: {$d['trash']})" : '') . "\n$next";
+}
+
+// copy_note says, for a module that came with Kombinat, how the repository's copy relates to it.
+function copy_note(array $p): string
+{
+    $c = $p['copy'] ?? 'same';
+    return $c === 'same' ? '' : " (copy $c" . (($p['repo_version'] ?? '') !== '' ? " {$p['repo_version']}" : '') . ')';
 }
 
 // clean keeps outside text from steering the terminal.

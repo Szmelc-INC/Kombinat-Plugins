@@ -26,7 +26,7 @@
   "module.workshop.remove": "Usuń",
   "module.workshop.fork": "Edytuj kopię",
   "module.workshop.sure": "Na pewno?",
-  "module.workshop.restart": "Gotowe. Zrestartuj kombinat serve, żeby zobaczył zmianę, a potem włącz plugin w Modułach.",
+  "module.workshop.done": "Gotowe, bez restartu. Pluginy włączasz i wyłączasz w Modułach.",
   "module.workshop.create": "Nowy plugin",
   "module.workshop.field.name": "Nazwa, na przykład moj-plugin",
   "module.workshop.field.title": "Tytuł po angielsku",
@@ -52,5 +52,14 @@
   "module.workshop.discard": "Porzuć",
   "module.workshop.contribute": "Wyślij PR",
   "module.workshop.contributed": "Pull request #{number}. Tutaj nic się nie scala: decyduje repozytorium pluginów.",
-  "module.workshop.unsaved": "Najpierw zapisz plik albo otwórz go ponownie."
+  "module.workshop.unsaved": "Najpierw zapisz plik albo otwórz go ponownie.",
+  "module.workshop.copy": "Kopia w repozytorium: {version} ({state})",
+  "module.workshop.copy.same": "kopia aktualna",
+  "module.workshop.copy.behind": "kopia starsza",
+  "module.workshop.copy.ahead": "kopia nowsza",
+  "module.workshop.copy.differs": "kopia inna przy tej samej wersji",
+  "module.workshop.copy.missing": "brak kopii",
+  "module.workshop.sync": "Wyślij tę wersję",
+  "module.workshop.export": "Eksportuj",
+  "module.workshop.exported": "Zapisano archiwum: {file}"
 }

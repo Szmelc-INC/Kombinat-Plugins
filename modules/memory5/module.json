@@ -1,7 +1,7 @@
 {
   "name": "memory5",
   "display_name": "Memory 5",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Hybrid search (full text plus optional vectors) over a configured file list, journals and user memories; redacts before indexing and returns results as framed data, never instructions.",
   "depends": [],
   "provides": {
@@ -67,5 +67,16 @@
   "locales": [
     "en",
     "pl"
+  ],
+  "grants": [
+    "schedule"
+  ],
+  "log_stdout": false,
+  "schedule": [
+    {
+      "entrypoint": "cli",
+      "args": ["index"],
+      "every_seconds": 900
+    }
   ]
 }

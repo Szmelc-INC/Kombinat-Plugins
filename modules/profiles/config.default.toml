@@ -1,0 +1,15 @@
+# Profiles — exhaustive defaults.
+# Every key the code reads appears here (AGENTS.md: no hidden state); runtime values come from the core config store.
+# src/cli/main.go mirrors these values for standalone runs; tests/profiles.sh checks that both agree.
+
+# boolean — whether the module is on before any `kombinat module enable` or `disable` ran.
+enabled = false
+
+[profiles]
+# array of module names — modules no profile may list or switch, so a switch can never take away the way back.
+# `profiles` itself is always protected, whatever this says.
+protected = ["profiles", "control", "interfaces-web", "interfaces-tui", "workshop"]
+# integer 1-500 — how many profiles may be stored.
+max = 50
+# string, one line of at most 80 bytes — the human's display name when the active profile names none.
+display_name = ""

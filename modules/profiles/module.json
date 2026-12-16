@@ -1,0 +1,32 @@
+{
+  "name": "profiles",
+  "display_name": "Profiles",
+  "version": "0.1.0",
+  "description": "Named bundles of enabled modules with the human's display name, switched and switched back in one call, exported and imported as JSON; never touches secrets.",
+  "depends": [],
+  "provides": {
+    "api": [],
+    "events": [
+      "profiles.saved",
+      "profiles.switched",
+      "profiles.back",
+      "profiles.deleted",
+      "profiles.imported"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "profiles.protected",
+      "profiles.max",
+      "profiles.display_name"
+    ]
+  },
+  "entrypoints": {
+    "api": false,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": ["en", "pl"],
+  "grants": ["modules.lifecycle"]
+}

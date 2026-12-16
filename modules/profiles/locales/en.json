@@ -1,0 +1,4 @@
+{
+  "module.profiles.title": "Profiles",
+  "module.profiles.description": "Named bundles of enabled modules, switched and switched back in one call."
+}

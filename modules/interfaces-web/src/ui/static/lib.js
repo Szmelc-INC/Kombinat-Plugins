@@ -155,12 +155,20 @@ export function panel(title, body, actions = null) {
   return h('section.panel', {}, h('header', {}, h('span', {}, title), actions), body);
 }
 
-// --- What a module page may do: run its own module, nothing else.
+// --- What a module page may do: run its own module, and read the log when the
+// module holds the events.read grant (DECISIONS.md 34), nothing else.
 
-export function pageContext(module) {
+export function pageContext(module, grants = []) {
   const run = (req) => call('POST', `/api/modules/${module}/run`, req);
   return {
     module, h, toast, guarded, when, status, panel, copyBox, lang,
+    // events reads the log: {after, before, limit, actor, action, subject, q, wait}.
+    async events(query = {}) {
+      if (!grants.includes('events.read')) throw new Error(`${module} does not hold the events.read grant`);
+      const q = new URLSearchParams();
+      for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null && v !== '') q.set(k, String(v));
+      return call('GET', '/api/events?' + q.toString());
+    },
     t: (key, vars) => moduleText(module, key, vars),
     run,
     // cli runs the cli entrypoint and answers the whole run result.

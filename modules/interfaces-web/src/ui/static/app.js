@@ -437,7 +437,8 @@ async function mountPage(body, name) {
   css.onerror = () => css.remove();
   document.head.append(css);
   const stops = [() => css.remove()];
-  const undo = await page.default(body, { ...pageContext(name), refresh,
+  const grants = state.modules.find((m) => m.name === name)?.grants ?? [];
+  const undo = await page.default(body, { ...pageContext(name, grants), refresh,
     onEvents: (fn) => stops.push(onEvents((es) => { if (es.some((e) => e.action.startsWith(name + '.'))) fn(); })) });
   return () => { stops.forEach((f) => f()); undo?.(); };
 }

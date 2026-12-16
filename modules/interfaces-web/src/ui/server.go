@@ -309,7 +309,8 @@ func (s *server) proxy(w http.ResponseWriter, r *http.Request) {
 	path := r.URL.Path
 	if path == "/api/events" {
 		q := url.Values{}
-		for _, k := range []string{"after", "limit"} {
+		// The core's event query (DECISIONS.md 35): paging, filters and a bounded wait.
+		for _, k := range []string{"after", "before", "limit", "actor", "action", "subject", "q", "wait"} {
 			if v := r.URL.Query().Get(k); v != "" {
 				q.Set(k, v)
 			}

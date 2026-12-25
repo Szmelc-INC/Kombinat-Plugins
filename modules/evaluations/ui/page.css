@@ -1,0 +1,21 @@
+/* Evaluations page. Colours come from the panel's tokens only, so the page follows every theme. */
+.evl-summary { margin: 0 0 1rem; }
+.evl-summary p { margin: 0 0 .25rem; max-width: none; }
+.evl-chips { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0 0 1rem; }
+.evl-chips button { font: 12px/1 var(--font); color: var(--fg); background: none; border: 1px solid var(--line-3); padding: .5rem .6rem; cursor: pointer; }
+.evl-chips button:hover { border-color: var(--fg); }
+.evl-chips button[aria-pressed=true] { background: var(--fill); border-color: var(--fill); color: var(--on-fill); }
+.evl-chips span { margin-left: .45rem; opacity: .7; font-variant-numeric: tabular-nums; }
+.evl-rows { max-height: 32rem; overflow: auto; }
+.evl-rows .btn.grow { justify-content: flex-start; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.evl-rows .btn[aria-current] { border-color: var(--edge); }
+.evl-body h3 { margin: 1.1rem 0 .4rem; font-size: 1rem; }
+.evl-body p, .evl-list li { max-width: none; overflow-wrap: anywhere; }
+.evl-list { margin: 0; padding-left: 1.1rem; }
+.evl-list li { margin: 0 0 .3rem; }
+.evl-list:has(.evl-fact) { padding-left: 0; }
+.evl-fact { list-style: none; }
+.evl-fact .st { white-space: normal; }
+.evl-body textarea, .evl-body input { width: 100%; box-sizing: border-box; }
+.evl-value { min-width: 3rem; font-variant-numeric: tabular-nums; }
+.evl-why { display: block; font-size: .85rem; color: var(--sec); }

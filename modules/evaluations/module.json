@@ -1,0 +1,82 @@
+{
+  "name": "evaluations",
+  "display_name": "Evaluations",
+  "version": "0.1.0",
+  "description": "Judges finished worker jobs: sensors first (exit state, closing report, commits, diff), then, off by default and bounded per day, a judge agent without tools from another pool; the verdicts become a quality per agent, and every change of it names its evidence and can be undone.",
+  "depends": [],
+  "provides": {
+    "api": [
+      "evaluations.list",
+      "evaluations.show",
+      "evaluations.status",
+      "evaluations.quality",
+      "evaluations.history",
+      "evaluations.config",
+      "evaluations.decide",
+      "evaluations.check",
+      "evaluations.undo",
+      "evaluations.tick"
+    ],
+    "events": [
+      "evaluations.open",
+      "evaluations.verdict",
+      "evaluations.judge.started",
+      "evaluations.judge.failed",
+      "evaluations.regulated",
+      "evaluations.undone"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "scan.batch",
+      "scan.skip_agents",
+      "scan.skip_requesters",
+      "sensors.require_report",
+      "sensors.require_commit",
+      "sensors.limit_pattern",
+      "judge.enabled",
+      "judge.agents",
+      "judge.share",
+      "judge.per_day",
+      "judge.max_age_hours",
+      "judge.max_tries",
+      "judge.give_up_minutes",
+      "judge.prompt_max_bytes",
+      "judge.diff_max_bytes",
+      "regulator.enabled",
+      "regulator.min_samples",
+      "regulator.window_days",
+      "regulator.min_step",
+      "redact.patterns",
+      "modules.worker",
+      "modules.fleet",
+      "gates.human_actors",
+      "gates.tick_actors",
+      "keep.evaluations",
+      "keep.changes"
+    ]
+  },
+  "entrypoints": {
+    "api": true,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": [
+    "en",
+    "pl"
+  ],
+  "grants": [
+    "events.read",
+    "modules.call",
+    "schedule"
+  ],
+  "log_stdout": false,
+  "schedule": [
+    {
+      "entrypoint": "cli",
+      "args": ["tick"],
+      "every_seconds": 300
+    }
+  ]
+}

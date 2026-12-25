@@ -1,0 +1,16 @@
+# Skills — exhaustive defaults.
+# Every key the code reads appears here; runtime values come from the core config store.
+enabled = false
+
+[sources]
+# boolean — the SKILL.md of every module, running or not.
+modules = true
+# array of "NAME:/absolute/path" — more directories that hold FOLDER/SKILL.md; NAME becomes the first part of
+# the key, for example "team:/srv/team-skills" gives team:FOLDER. "module" is taken.
+dirs = []
+
+[limits]
+# integer 1024-524288 — a larger SKILL.md is listed as broken and not served.
+skill_bytes = 262144
+# integer 1-5000 — skills read from one source.
+skills = 1000

@@ -1,0 +1,37 @@
+{
+  "name": "skills",
+  "display_name": "Skills",
+  "version": "0.1.0",
+  "description": "A read-only registry of SKILL.md skills: lists, searches and serves the skills that modules ship, and those in directories the operator names, byte for byte to any agent.",
+  "depends": [],
+  "provides": {
+    "api": [
+      "skills.list",
+      "skills.read",
+      "skills.config"
+    ],
+    "events": [],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "sources.modules",
+      "sources.dirs",
+      "limits.skill_bytes",
+      "limits.skills"
+    ]
+  },
+  "entrypoints": {
+    "api": true,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": [
+    "en",
+    "pl"
+  ],
+  "grants": [
+    "modules.call"
+  ],
+  "log_stdout": false
+}

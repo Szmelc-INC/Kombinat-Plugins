@@ -1,0 +1,50 @@
+# Workflows — exhaustive defaults.
+# Every key the code reads appears here; runtime values come from the core config store.
+# A running engine reads its config when it starts: `kombinat module stop workflows` and `start` apply a change.
+enabled = false
+
+[agents]
+# string — the agent of steps that only read their prompt; "auto" lets the dispatcher pick, a name goes to the worker.
+text = "auto"
+# string — the agent of steps that work in the run's directory; a named one must have full access in the fleet.
+full = "auto"
+
+[modules]
+# string — the module that runs agent jobs.
+worker = "worker"
+# string — the module that picks an agent for "auto"; "" = none, then every step needs a named agent.
+dispatcher = "dispatcher"
+# string — the module that tells the human; "" = none.
+notifications = "notifications"
+
+[engine]
+# integer 5-3600 — how often the engine looks at a job when no event told it to.
+recheck_seconds = 30
+
+[limits]
+# integer 1-1000 — the most agent jobs one run may send before the human allows more, whatever its definition says.
+max_jobs = 200
+# integer 1-16 — jobs of one run open at once.
+parallel = 4
+# integer 2000-60000 — the longest prompt; keep it at or under the worker's queue.prompt_max_bytes.
+prompt_max_bytes = 12000
+# integer 1000-60000 — the longest answer kept for later steps; the middle of a longer text is cut.
+value_max_bytes = 16000
+# integer 1-1000 — drafts made by agents that may wait for the human at once.
+max_drafts = 50
+
+[project]
+# string, one folder name — where a project keeps its papers, inside its directory.
+folder = "_kombinat"
+
+[keep]
+# integer 10-5000 — ended runs kept; the oldest go first.
+runs = 200
+
+[output]
+# string, "en" or "pl" — the language of notifications.
+locale = "en"
+
+[gates]
+# array of actor names — the actors that count as the human; a run by hand without the core does too.
+human_actors = ["cli", "web", "tui"]

@@ -1,0 +1,42 @@
+{
+  "name": "code-review",
+  "title": "Code review",
+  "description": "Reads code and reports real problems: one agent looks for them, a second checks each one and drops false alarms. Both are told to change nothing.",
+  "when": "Reviewing code or a change for bugs, without changing it.",
+  "inputs": [
+    {
+      "name": "task",
+      "label": "What to review and what to look for",
+      "type": "text",
+      "required": true
+    }
+  ],
+  "max_jobs": 8,
+  "output": "{{report}}",
+  "steps": [
+    {
+      "id": "find",
+      "title": "Look for problems",
+      "needs": "full",
+      "role": "review",
+      "output": "json",
+      "retries": 1,
+      "prompt": "Review code in the project in the current directory. Read what you need; change nothing.\n\nWhat to review:\n{{task}}\n\nLook for real problems: wrong behaviour, security holes, lost data, missed cases. Not style. The JSON object has the field \"issues\", a list of objects with \"file\", \"line\", \"problem\" (what goes wrong and when), \"fix\" and \"severity\" (high, medium or low)."
+    },
+    {
+      "id": "verify",
+      "title": "Check each problem",
+      "needs": "full",
+      "role": "review",
+      "output": "json",
+      "retries": 1,
+      "prompt": "Another reviewer reported problems in the project in the current directory. Check each one against the code and keep only the real ones. Change nothing.\n\nWhat was to be reviewed:\n{{task}}\n\nThe reported problems:\n{{find.issues}}\n\nThe JSON object has the fields \"confirmed\" (a list with \"file\", \"line\", \"problem\", \"fix\", \"severity\" and \"evidence\") and \"dropped\" (a list with \"problem\" and \"why\")."
+    },
+    {
+      "id": "report",
+      "title": "Write the report",
+      "role": "summarize",
+      "prompt": "Write the review report for the person who asked: confirmed problems first, the most severe first, each with file, line, problem and fix; then one line about what was dropped as a false alarm. Plain text, in the language of the request.\n\nThe request:\n{{task}}\n\nThe checked review:\n{{verify}}"
+    }
+  ]
+}

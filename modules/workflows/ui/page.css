@@ -1,0 +1,56 @@
+/* Workflows page: two panes over the whole width that scroll on their own.
+   Colours come from the panel's tokens only, so the page follows every theme. */
+main:has(.wf) { max-width: none; min-height: 0; padding: 0; overflow: hidden; }
+main:has(.wf) > div, main:has(.wf) > div > div:last-child { height: 100%; }
+main:has(.wf) .head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.wf { display: grid; grid-template-columns: minmax(18rem, 24rem) minmax(0, 1fr); height: 100%; }
+.wf-side { background: var(--surface); border-right: 1px solid var(--line); min-width: 0; min-height: 0; }
+.wf-list, .wf-main { height: 100%; overflow: auto; overscroll-behavior: contain; }
+.wf-list h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: .55rem 1rem; font: 12px/1.6 var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); background: var(--raise); border-bottom: 1px solid var(--line); }
+.wf-list ul { list-style: none; margin: 0; padding: 0; }
+.wf-list li { margin: 0; max-width: none; border-bottom: 1px solid var(--line); box-shadow: inset 3px 0 transparent; }
+.wf-list li[aria-current] { background: var(--tint); box-shadow: inset 3px 0 var(--edge); }
+.wf-item { display: flex; flex-direction: column; gap: .3rem; width: 100%; padding: .75rem 1rem; font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; }
+.wf-item:hover { background: var(--s3); }
+.wf-title { font-weight: 600; color: var(--head); overflow-wrap: anywhere; }
+.wf-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .8rem; font: 12px/1.5 var(--font); color: var(--mute); }
+.wf-meta time { margin-left: auto; }
+.wf-why { font-size: .85rem; color: var(--sec); overflow-wrap: anywhere; }
+.wf-own { padding: .8rem 1rem; margin: 0; }
+.wf-head { padding: 1rem max(1.5rem, calc((100% - 60rem) / 2)) 0; }
+.wf-head h2 { margin: 0 0 .6rem; font-size: 1.5rem; line-height: 1.2; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.wf-head p { max-width: none; margin: .4rem 0; }
+.wf-head .tabs { margin-top: .9rem; }
+.wf-row, .wf-acts { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.wf-row { gap: .5rem 1rem; }
+.wf-row .wf-acts { margin-left: auto; }
+.wf-body { padding: 1.2rem max(1.5rem, calc((100% - 60rem) / 2)) 3rem; }
+.wf-warn { max-width: none; margin: .5rem 0; padding: .5rem .8rem; border: 1px solid var(--line); border-left: 3px solid var(--ex); font-size: .9rem; overflow-wrap: anywhere; }
+.wf-list .wf-warn { margin: .8rem 1rem; }
+.wf-section { margin: 1.6rem 0 .5rem; font: 12px/1.6 var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+.wf-step { margin: 0 0 .7rem; padding: .7rem 1rem; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--line-3); }
+.wf-step[data-depth="1"] { margin-left: 1.4rem; }
+.wf-step[data-depth="2"] { margin-left: 2.8rem; }
+.wf-step[data-depth="3"], .wf-step[data-depth="4"] { margin-left: 4.2rem; }
+.wf-step.wf-waits { border-left-color: var(--edge); background: var(--raise); }
+.wf-step > header { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .9rem; }
+.wf-step > header b { color: var(--head); overflow-wrap: anywhere; }
+.wf-step > header time { margin-left: auto; }
+.wf-step p { max-width: none; margin: .5rem 0; overflow-wrap: anywhere; }
+.wf summary { cursor: pointer; padding: .3rem 0; font: 12px/1.6 var(--font); color: var(--mute); }
+.wf summary:hover { color: var(--fg); }
+.wf-report { margin: .6rem 0; max-height: 32rem; overflow: auto; }
+.wf-text { font-family: var(--font-body); font-size: 1rem; line-height: 1.6; overflow-wrap: anywhere; }
+.wf-text p { margin: 0 0 .6rem; max-width: none; white-space: pre-wrap; }
+.wf-text .wf-li { margin-bottom: .25rem; padding-left: 1rem; }
+.wf-text h4 { margin: 1rem 0 .4rem; font-size: 1.05rem; }
+.wf-decide { display: grid; gap: .5rem; margin-top: .6rem; }
+.wf-decide textarea, .wf-json { width: 100%; resize: vertical; }
+.wf-json { min-height: 60vh; font: 13px/1.5 var(--font); white-space: pre; }
+.wf-pre { white-space: pre-wrap; }
+.wf-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: .8rem; }
+.wf .form { gap: 1rem; }
+.wf .form input, .wf .form select { min-height: 2.4rem; }
+.wf-plan { margin: 0; padding: .7rem 1rem .7rem 2.4rem; }
+.wf-plan li { max-width: none; margin: .2rem 0; }
+@media (max-width: 860px) { main:has(.wf) { overflow: visible; } .wf { grid-template-columns: 1fr; height: auto; } .wf-side { border-right: 0; } .wf-list { max-height: 45vh; } .wf-main { height: auto; overflow: visible; } .wf-row .wf-acts { margin-left: 0; } }

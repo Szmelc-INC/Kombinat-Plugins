@@ -1,0 +1,52 @@
+{
+  "name": "research",
+  "title": "Research a question",
+  "description": "Splits a question into at most five smaller ones, answers them side by side and writes one report with what is still unsure. The agents know only what their model knows and what you write.",
+  "when": "A question that needs several angles collected and compared, without files.",
+  "inputs": [
+    {
+      "name": "task",
+      "label": "What to find out",
+      "type": "text",
+      "required": true
+    }
+  ],
+  "max_jobs": 14,
+  "output": "{{report}}",
+  "steps": [
+    {
+      "id": "split",
+      "title": "Split the question",
+      "role": "plan",
+      "complexity": 1,
+      "output": "json",
+      "retries": 1,
+      "prompt": "Split this question into 2 to 5 smaller ones that answer it together. Each must make sense on its own.\n\nThe question:\n{{task}}\n\nThe JSON object has the field \"questions\", a list of texts."
+    },
+    {
+      "id": "each",
+      "kind": "foreach",
+      "title": "Answer each part",
+      "items": "{{split.questions}}",
+      "max": 5,
+      "parallel": 2,
+      "steps": [
+        {
+          "id": "answer",
+          "title": "Answer one part",
+          "role": "research",
+          "complexity": 2,
+          "retries": 1,
+          "on_fail": "continue",
+          "prompt": "Answer one part of a bigger question. Be concrete, and say how sure you are and what that rests on.\n\nThe big question:\n{{task}}\n\nYour part:\n{{item}}"
+        }
+      ]
+    },
+    {
+      "id": "report",
+      "title": "Write the report",
+      "role": "write",
+      "prompt": "Write one report that answers the question from the findings below. Begin with the answer in 2 or 3 sentences, then the details, then what is still unsure. Add no facts that are not in the findings. Write in the language of the question.\n\nThe question:\n{{task}}\n\nThe findings:\n{{answer}}"
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+{
+  "name": "code-change",
+  "title": "Code change with review",
+  "description": "Plans a change, waits for you to accept the plan, makes it in the project's directory and has it reviewed until the review passes, at most three rounds.",
+  "when": "Changing, fixing or adding code in a project directory.",
+  "inputs": [
+    {
+      "name": "task",
+      "label": "What to change",
+      "type": "text",
+      "required": true
+    }
+  ],
+  "max_jobs": 14,
+  "output": "{{summary}}",
+  "steps": [
+    {
+      "id": "plan",
+      "title": "Plan the change",
+      "needs": "full",
+      "role": "plan",
+      "review": true,
+      "output": "json",
+      "retries": 1,
+      "prompt": "Plan a code change in the project in the current directory. Read the code you need; change nothing.\n\nThe task:\n{{task}}\n\nThe JSON object has these fields: \"summary\" (what changes and why, 2 to 4 sentences), \"steps\" (a list), \"files\" (a list of paths), \"risks\" (what could break), \"test\" (how to check that it works)."
+    },
+    {
+      "id": "fix",
+      "kind": "loop",
+      "title": "Change and review",
+      "max": 3,
+      "on_exhausted": "fail",
+      "until": {
+        "left": "{{review.verdict}}",
+        "op": "equals",
+        "right": "PASS"
+      },
+      "steps": [
+        {
+          "id": "change",
+          "title": "Make the change",
+          "needs": "full",
+          "role": "code",
+          "prompt": "Make this code change in the project in the current directory.\n\nThe task:\n{{task}}\n\nThe plan the human accepted:\n{{plan}}\n\nThe human's note on the plan: {{plan|note}}\n\nThe reviewer's notes of the round before; settle all of them. In the first round there are none:\n{{review.notes}}\n\nRun the checks of the plan's \"test\" when you can. End with a short report: the files you changed, what you ran and what came out."
+        },
+        {
+          "id": "review",
+          "title": "Review the change",
+          "needs": "full",
+          "role": "review",
+          "output": "json",
+          "retries": 1,
+          "prompt": "Review a code change that was just made in the project in the current directory. Read the changed files, with git diff if it is a git repository. Change nothing.\n\nThe task:\n{{task}}\n\nThe plan:\n{{plan}}\n\nThe report of whoever made the change:\n{{change}}\n\nDoes the change do the task, is it correct, does it break anything, does it fit the code around it? The JSON object has the fields \"verdict\" (\"PASS\" or \"FIX\") and \"notes\" (for FIX each problem with its file and what to do; for PASS one sentence)."
+        }
+      ]
+    },
+    {
+      "id": "summary",
+      "title": "Summarize",
+      "role": "summarize",
+      "prompt": "Write a short summary for the person who asked for this change: what changed, in which files, how it was checked, and what they should look at. Plain text, at most 10 lines, in the language of the task.\n\nThe task:\n{{task}}\n\nThe last report:\n{{change}}\n\nThe review:\n{{review}}"
+    }
+  ]
+}

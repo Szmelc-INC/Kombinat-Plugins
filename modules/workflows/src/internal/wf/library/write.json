@@ -1,0 +1,54 @@
+{
+  "name": "write",
+  "title": "Write and improve a text",
+  "description": "Writes a text, has it judged and rewrites it, at most three rounds, then waits for you to accept it or say what to change.",
+  "when": "A document, message or description worth more than one draft.",
+  "inputs": [
+    {
+      "name": "task",
+      "label": "What to write, for whom and how long",
+      "type": "text",
+      "required": true
+    }
+  ],
+  "max_jobs": 12,
+  "output": "{{final}}",
+  "steps": [
+    {
+      "id": "polish",
+      "kind": "loop",
+      "title": "Write and judge",
+      "max": 3,
+      "on_exhausted": "continue",
+      "until": {
+        "left": "{{judge.verdict}}",
+        "op": "equals",
+        "right": "PASS"
+      },
+      "steps": [
+        {
+          "id": "draft",
+          "title": "Write",
+          "role": "write",
+          "prompt": "Write the text described below. Give only the text.\n\nThe request:\n{{task}}\n\nYour draft of the round before, if there was one:\n{{draft}}\n\nWhat its reader wants changed:\n{{judge.notes}}"
+        },
+        {
+          "id": "judge",
+          "title": "Judge",
+          "role": "review",
+          "complexity": 2,
+          "output": "json",
+          "retries": 1,
+          "prompt": "Judge a text against the request it was written for: does it do what was asked, is it clear, is anything wrong or missing?\n\nThe request:\n{{task}}\n\nThe text:\n{{draft}}\n\nThe JSON object has the fields \"verdict\" (\"PASS\" or \"FIX\") and \"notes\" (what to change, concretely)."
+        }
+      ]
+    },
+    {
+      "id": "final",
+      "title": "Final text",
+      "role": "write",
+      "review": true,
+      "prompt": "Give the final version of the text below. Settle the last remarks if there are any, and otherwise change nothing. Give only the text.\n\nThe request:\n{{task}}\n\nThe text:\n{{draft}}\n\nThe last remarks:\n{{judge.notes}}"
+    }
+  ]
+}

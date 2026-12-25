@@ -1,0 +1,74 @@
+{
+  "name": "staged-project",
+  "title": "Project in stages",
+  "description": "A project done in stages, each by an agent of its own. You accept every stage before the next one starts, and a coordinator keeps the handoff between them. Copy it and write your own stages.",
+  "when": "Work too big for one agent, where a person decides after each part.",
+  "inputs": [
+    {
+      "name": "goal",
+      "label": "What should be there at the end",
+      "type": "text",
+      "required": true
+    },
+    {
+      "name": "keep",
+      "label": "Files and things nobody may change",
+      "type": "text"
+    }
+  ],
+  "max_jobs": 60,
+  "project": {
+    "coordinator": {}
+  },
+  "output": "{{handover}}",
+  "steps": [
+    {
+      "id": "survey",
+      "title": "Survey",
+      "section": "Preparation",
+      "needs": "full",
+      "role": "research",
+      "review": true,
+      "prompt": "Look at the project's directory and find out what there is to work with. Change nothing.\n\nThe goal:\n{{goal}}\n\nNobody may change:\n{{keep|default:nothing was named}}\n\nReport: what is there, what is missing or contradicts itself, and what only the human can decide.",
+      "test": "Every file named in the report exists."
+    },
+    {
+      "id": "plan",
+      "title": "Plan",
+      "section": "Preparation",
+      "needs": "full",
+      "role": "plan",
+      "review": true,
+      "prompt": "Write a plan that reaches the goal: the order of work, which files come out of it, and how each part is checked. Change nothing yet.\n\nThe goal:\n{{goal}}"
+    },
+    {
+      "id": "build",
+      "title": "Work",
+      "section": "Work",
+      "needs": "full",
+      "role": "code",
+      "start": "manual",
+      "review": true,
+      "prompt": "Do the work by the accepted plan. Work on copies where the handoff names files that nobody may change.\n\nThe goal:\n{{goal}}",
+      "test": "Run the checks that the plan names."
+    },
+    {
+      "id": "inspect",
+      "title": "Inspection",
+      "section": "Work",
+      "needs": "full",
+      "role": "review",
+      "review": true,
+      "prompt": "Compare the result with the goal, the plan and every decision of the human in the handoff. Measure instead of trusting the reports. Change nothing; list each difference with how you found it.\n\nThe goal:\n{{goal}}"
+    },
+    {
+      "id": "handover",
+      "title": "Handover",
+      "section": "End",
+      "needs": "none",
+      "role": "summarize",
+      "review": true,
+      "prompt": "Write a short handover for the human: what was made and where it is, how it was checked, and what is still open.\n\nThe goal:\n{{goal}}\n\nThe inspection:\n{{inspect}}"
+    }
+  ]
+}

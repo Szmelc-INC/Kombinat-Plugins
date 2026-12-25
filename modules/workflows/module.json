@@ -1,0 +1,88 @@
+{
+  "name": "workflows",
+  "display_name": "Workflows",
+  "version": "0.1.0",
+  "description": "Runs workflows written as data: agent steps, checks, bounded loops and human gates, up to whole projects in stages the human accepts one by one; agents run as jobs of the worker, under its limits and stamps.",
+  "depends": [],
+  "provides": {
+    "api": [
+      "workflows.definitions",
+      "workflows.definition",
+      "workflows.validate",
+      "workflows.save",
+      "workflows.forget",
+      "workflows.create",
+      "workflows.update",
+      "workflows.list",
+      "workflows.get",
+      "workflows.text",
+      "workflows.handoff",
+      "workflows.start",
+      "workflows.begin",
+      "workflows.approve",
+      "workflows.reject",
+      "workflows.reopen",
+      "workflows.retry",
+      "workflows.note",
+      "workflows.pause",
+      "workflows.resume",
+      "workflows.stop",
+      "workflows.remove",
+      "workflows.status",
+      "workflows.config"
+    ],
+    "events": [
+      "workflows.created",
+      "workflows.started",
+      "workflows.job",
+      "workflows.step",
+      "workflows.waiting",
+      "workflows.begun",
+      "workflows.approved",
+      "workflows.rejected",
+      "workflows.reopened",
+      "workflows.retried",
+      "workflows.noted",
+      "workflows.paused",
+      "workflows.resumed",
+      "workflows.stopped",
+      "workflows.done",
+      "workflows.failed"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "agents.text",
+      "agents.full",
+      "modules.worker",
+      "modules.dispatcher",
+      "modules.notifications",
+      "engine.recheck_seconds",
+      "limits.max_jobs",
+      "limits.parallel",
+      "limits.prompt_max_bytes",
+      "limits.value_max_bytes",
+      "limits.max_drafts",
+      "project.folder",
+      "keep.runs",
+      "output.locale",
+      "gates.human_actors"
+    ]
+  },
+  "entrypoints": {
+    "api": true,
+    "cli": true,
+    "ui": false,
+    "worker": true
+  },
+  "locales": [
+    "en",
+    "pl"
+  ],
+  "grants": [
+    "worker",
+    "modules.call",
+    "events.read"
+  ],
+  "log_stdout": false
+}

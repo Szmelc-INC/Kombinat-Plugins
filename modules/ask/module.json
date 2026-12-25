@@ -1,0 +1,47 @@
+{
+  "name": "ask",
+  "display_name": "Ask",
+  "version": "0.1.0",
+  "description": "One question to several agents of the fleet at once, through the worker, with their answers side by side in the command line and in the web panel; agents that share questions with third parties are marked and need consent.",
+  "depends": [],
+  "provides": {
+    "api": [
+      "ask.agents",
+      "ask.ask",
+      "ask.show",
+      "ask.list",
+      "ask.answer",
+      "ask.config"
+    ],
+    "events": [
+      "ask.asked",
+      "ask.finished"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "ask.max_agents",
+      "ask.prompt_max_bytes",
+      "wait.seconds",
+      "history.keep",
+      "sharing.marked",
+      "sharing.unmarked",
+      "modules.fleet",
+      "modules.worker"
+    ]
+  },
+  "entrypoints": {
+    "api": true,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": [
+    "en",
+    "pl"
+  ],
+  "grants": [
+    "modules.call"
+  ],
+  "log_stdout": false
+}

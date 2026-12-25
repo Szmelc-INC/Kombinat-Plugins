@@ -1,0 +1,49 @@
+/* Sessions page: two panes over the whole width; the list and the conversation scroll on their own.
+   Colours come from the panel's tokens only, so the page follows every theme. */
+main:has(.ses) { max-width: none; padding: 0; }
+main:has(.ses) .head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.ses { display: grid; grid-template-columns: minmax(18rem, 25rem) minmax(0, 1fr); height: calc(100vh - 5rem); min-height: 22rem; }
+.ses-side, .ses-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.ses-side { background: var(--surface); border-right: 1px solid var(--line); }
+.ses-tools { display: grid; gap: .7rem; padding: .9rem 1rem; border-bottom: 1px solid var(--line); }
+.ses-tools input { width: 100%; min-height: 2.4rem; }
+.ses-list, .ses-body { overflow: auto; flex: 1; min-height: 0; overscroll-behavior: contain; }
+.ses-chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+.ses-chips button { font: 12px/1 var(--font); letter-spacing: .04em; color: var(--fg); background: none; border: 1px solid var(--line-3); padding: .5rem .6rem; cursor: pointer; }
+.ses-chips button:hover { border-color: var(--fg); }
+.ses-chips button[aria-pressed=true], .ses-chips button[aria-selected=true] { background: var(--fill); border-color: var(--fill); color: var(--on-fill); }
+.ses-chips span { margin-left: .45rem; opacity: .7; font-variant-numeric: tabular-nums; }
+.ses-list h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: .55rem 1rem; font: 12px/1.6 var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); background: var(--raise); border-bottom: 1px solid var(--line); }
+.ses-list ul { list-style: none; margin: 0; padding: 0; }
+.ses-list li { margin: 0; max-width: none; border-bottom: 1px solid var(--line); box-shadow: inset 3px 0 transparent; }
+.ses-list li[aria-current] { background: var(--tint); box-shadow: inset 3px 0 var(--edge); }
+.ses-list summary { cursor: pointer; padding: .6rem 1rem; color: var(--sec); overflow-wrap: anywhere; border-bottom: 1px solid var(--line); }
+.ses-list summary:hover, .ses-item:hover { background: var(--s3); }
+.ses-item { display: flex; flex-direction: column; gap: .3rem; width: 100%; padding: .75rem 1rem; font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; }
+.ses-title { font-weight: 600; color: var(--head); overflow-wrap: anywhere; }
+.ses-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .8rem; font: 12px/1.5 var(--font); color: var(--mute); }
+.ses-meta time { margin-left: auto; }
+.ses-why { font-size: .85rem; color: var(--sec); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ses-head { padding: 1rem max(1.5rem, calc((100% - 60rem) / 2)); border-bottom: 1px solid var(--line); }
+.ses-head h2 { margin: 0 0 .6rem; font-size: 1.5rem; line-height: 1.2; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ses-headrow { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.ses-headrow .ses-chips { margin-left: auto; }
+.ses-body { padding: 1.4rem max(1.5rem, calc((100% - 60rem) / 2)) 3rem; }
+.ses-user, .ses-agent { margin: 0 0 1.1rem; }
+.ses-user { margin: 1.7rem 0 1.2rem; padding: .7rem 1rem .8rem; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--edge); }
+.ses-who { margin-bottom: .3rem; font: 11px/1.6 var(--font); letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+.ses-text { font-family: var(--font-body); font-size: 1rem; line-height: 1.6; overflow-wrap: anywhere; }
+.ses-text p { margin: 0 0 .6rem; max-width: none; white-space: pre-wrap; }
+.ses-text .ses-li { margin-bottom: .25rem; padding-left: 1rem; }
+.ses-text h4 { margin: 1rem 0 .4rem; font-size: 1.05rem; }
+.ses-group, .ses-tool { font: 12px/1.6 var(--font); }
+.ses-group { margin: 0 0 1.1rem; border: 1px solid var(--line); }
+.ses-group > summary, .ses-tool > summary { cursor: pointer; padding: .4rem .7rem; color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ses-group > summary:hover, .ses-tool > summary:hover { color: var(--fg); }
+.ses-group .ses-tool { margin: 0 .7rem; }
+.ses-tool { margin: 0 0 .6rem; }
+.ses-tool pre { max-height: 24rem; overflow: auto; }
+.ses-failed > summary { color: var(--ex-t); }
+.ses-note { color: var(--mute); font: 12px/1.5 var(--font); }
+.ses-picture { display: block; max-width: 100%; height: auto; margin: .5rem 0; }
+@media (max-width: 860px) { .ses { grid-template-columns: 1fr; height: auto; } .ses-side { border-right: 0; } .ses-list { max-height: 40vh; } .ses-body { max-height: 75vh; } }

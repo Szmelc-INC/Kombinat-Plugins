@@ -1,0 +1,55 @@
+{
+  "name": "sessions",
+  "display_name": "Sessions",
+  "version": "0.1.0",
+  "description": "Coding-agent sessions on this machine, live and past: a list with what waits for the human, a conversation reader for the human alone, and state changes as events and notifications; reads the agent's own files and never writes them.",
+  "depends": [],
+  "provides": {
+    "api": [
+      "sessions.list",
+      "sessions.history",
+      "sessions.page",
+      "sessions.text",
+      "sessions.picture",
+      "sessions.files",
+      "sessions.file",
+      "sessions.config"
+    ],
+    "events": [
+      "sessions.started",
+      "sessions.waiting",
+      "sessions.failed",
+      "sessions.finished",
+      "sessions.ended"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "sources.dirs",
+      "sources.windows",
+      "history.limit",
+      "reader.page_entries",
+      "watch.seconds",
+      "watch.notify",
+      "watch.finished_after_seconds",
+      "watch.module",
+      "output.locale",
+      "gates.human_actors"
+    ]
+  },
+  "entrypoints": {
+    "api": true,
+    "cli": true,
+    "ui": false,
+    "worker": true
+  },
+  "locales": [
+    "en",
+    "pl"
+  ],
+  "grants": [
+    "worker",
+    "modules.call"
+  ],
+  "log_stdout": false
+}

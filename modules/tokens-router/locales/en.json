@@ -1,0 +1,4 @@
+{
+  "module.tokens-router.title": "Tokens router",
+  "module.tokens-router.description": "Free models as agents without tools. Every prompt you give them goes to third parties that may train on it."
+}

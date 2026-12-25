@@ -1,0 +1,31 @@
+{
+  "name": "tokens-router",
+  "display_name": "Tokens router",
+  "version": "0.1.0",
+  "description": "Free models as agents without tools: a local multi-provider endpoint (FreeLLMAPI) and a public model without a key, offered to the fleet and marked as sharing prompts; the endpoint's own user service is installed by the human.",
+  "depends": [],
+  "provides": {
+    "api": [],
+    "events": [],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "endpoint.url",
+      "endpoint.key_file",
+      "public.url",
+      "public.key_file",
+      "agents"
+    ]
+  },
+  "entrypoints": {
+    "api": false,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": [
+    "en",
+    "pl"
+  ],
+  "log_stdout": false
+}

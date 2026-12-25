@@ -1,0 +1,20 @@
+# Services — exhaustive defaults.
+# Every key the code reads appears here (AGENTS.md: no hidden state); runtime values come from the core config store.
+
+# boolean — whether the module is on before any `kombinat module enable` or `disable` ran.
+enabled = false
+
+[root]
+# string, absolute path — the Kombinat root the units serve; empty for the root this module lies in.
+dir = ""
+
+[units]
+# string, absolute path — where the unit files go; empty for ~/.config/systemd/user.
+dir = ""
+# string, directories joined by colons — PATH of the services; empty for the PATH of the first install,
+# without Windows directories. The core looks for go, php and the agents' programs there.
+path = ""
+
+[gates]
+# array of strings — the actors (KOMBINAT_ACTOR) that may install, restart and uninstall.
+human_actors = ["cli", "web", "tui"]

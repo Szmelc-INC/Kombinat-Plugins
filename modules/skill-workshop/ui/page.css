@@ -1,0 +1,47 @@
+/* Skill workshop page: two panes over the whole width; the list and the text scroll on their own.
+   Colours come from the panel's tokens only, so the page follows every theme. */
+main:has(.skw) { max-width: none; min-height: 0; padding: 0; overflow: hidden; }
+main:has(.skw) > div, main:has(.skw) > div > div:last-child { height: 100%; }
+main:has(.skw) .head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.skw { display: grid; grid-template-columns: minmax(18rem, 25rem) minmax(0, 1fr); height: 100%; }
+.skw-side, .skw-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.skw-side { background: var(--surface); border-right: 1px solid var(--line); }
+.skw-tools { display: grid; gap: .7rem; padding: .9rem 1rem; border-bottom: 1px solid var(--line); }
+.skw-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.skw-tools input { flex: 1; min-width: 8rem; min-height: 2.4rem; }
+.skw-tools .btn { min-height: 2.4rem; }
+.skw-list, .skw-body { overflow: auto; flex: 1; min-height: 0; overscroll-behavior: contain; }
+.skw-chips { display: flex; flex-wrap: wrap; gap: .35rem; }
+.skw-chips button { font: 12px/1 var(--font); letter-spacing: .04em; color: var(--fg); background: none; border: 1px solid var(--line-3); padding: .5rem .6rem; cursor: pointer; }
+.skw-chips button:hover { border-color: var(--fg); }
+.skw-chips button[aria-pressed=true] { background: var(--fill); border-color: var(--fill); color: var(--on-fill); }
+.skw-chips span { margin-left: .45rem; opacity: .7; font-variant-numeric: tabular-nums; }
+.skw-list h3 { position: sticky; top: 0; z-index: 1; margin: 0; padding: .55rem 1rem; font: 12px/1.6 var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); background: var(--raise); border-bottom: 1px solid var(--line); }
+.skw-list ul { list-style: none; margin: 0; padding: 0; }
+.skw-list li { margin: 0; max-width: none; border-bottom: 1px solid var(--line); box-shadow: inset 3px 0 transparent; }
+.skw-list li[aria-current] { background: var(--tint); box-shadow: inset 3px 0 var(--edge); }
+.skw-item { display: flex; flex-direction: column; gap: .3rem; width: 100%; padding: .75rem 1rem; font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; }
+.skw-item:hover { background: var(--s3); }
+.skw-title { font-weight: 600; color: var(--head); overflow-wrap: anywhere; }
+.skw-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .8rem; }
+.skw-about { font-size: .85rem; color: var(--sec); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.skw-why { max-width: none; margin: 0; padding: .6rem 1rem; font: 12px/1.6 var(--font); color: var(--sec); overflow-wrap: anywhere; }
+.skw-head { padding: 1rem max(1.5rem, calc((100% - 60rem) / 2)); border-bottom: 1px solid var(--line); }
+.skw-head h2 { margin: 0 0 .6rem; font-size: 1.5rem; line-height: 1.2; overflow-wrap: anywhere; }
+.skw-body { padding: 1.4rem max(1.5rem, calc((100% - 60rem) / 2)) 3rem; }
+.skw-body .skw-why { margin: 0 0 1rem; border-left: 3px solid var(--edge); background: var(--surface); }
+.skw-lead { max-width: none; margin: 0 0 1rem; line-height: 1.6; overflow-wrap: anywhere; }
+.skw-text { margin: 0 0 1.4rem; padding: 1rem; font: 13px/1.6 var(--font); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface); border: 1px solid var(--line); }
+textarea.skw-text { display: block; width: 100%; min-height: 26rem; resize: vertical; }
+.skw-warn { max-width: none; margin: 0 0 1rem; padding: .6rem 1rem; border-left: 3px solid var(--ex-t); background: var(--surface); overflow-wrap: anywhere; }
+.skw-acts { display: flex; flex-wrap: wrap; gap: .5rem; margin: 0 0 1.4rem; }
+.skw-body h3 { margin: 1.4rem 0 .5rem; }
+.skw-form { display: grid; gap: .3rem; margin: 0 0 1rem; }
+.skw-form input, .skw-form select { width: 100%; min-height: 2.4rem; }
+@media (max-width: 860px) {
+  main:has(.skw) { overflow: visible; }
+  main:has(.skw) > div, main:has(.skw) > div > div:last-child { height: auto; }
+  .skw { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .skw-side { border-right: 0; }
+  .skw-list { max-height: 40vh; }
+}

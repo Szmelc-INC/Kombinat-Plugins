@@ -1,0 +1,57 @@
+# Tokens router — exhaustive defaults (src/defaults.json holds the same values for runs without the core).
+# Every prompt given to one of these agents leaves this machine for third parties that may train on it.
+enabled = false
+
+[endpoint]
+# string — base URL of a local OpenAI-compatible endpoint; http on 127.0.0.1, localhost or [::1], with its port.
+# `install` sets the service up on this port.
+url = "http://127.0.0.1:3001/v1"
+# string — file in secrets/ that holds the endpoint's key: tokens-router or tokens-router-NAME; "" = no key.
+key_file = "tokens-router"
+
+[public]
+# string — base URL of a public OpenAI-compatible service; https, or http on this machine. "" = off.
+url = "https://text.pollinations.ai/openai"
+# string — file in secrets/ with a key for it (tokens-router-NAME); "" = no key.
+key_file = ""
+
+# The agents. A list in config/tokens-router.local.toml replaces this one whole.
+#   name            kebab-case, unique
+#   backend         endpoint or public
+#   model           the model name sent; letters, digits and ._:/@+-
+#   timeout_seconds 10-3600
+#   description     one line, at most 250 bytes; "Shares prompts with third parties." is put before it
+[[agents]]
+name = "free-auto"
+backend = "endpoint"
+model = "auto"
+timeout_seconds = 300
+description = "Free models through the local endpoint, which picks the provider and moves on at a limit."
+
+[[agents]]
+name = "free-smart"
+backend = "endpoint"
+model = "auto:smart"
+timeout_seconds = 300
+description = "Like free-auto, the most capable free models first; they run out of their daily limits sooner."
+
+[[agents]]
+name = "free-fast"
+backend = "endpoint"
+model = "auto:fast"
+timeout_seconds = 120
+description = "Like free-auto, the fastest free models first."
+
+[[agents]]
+name = "free-fusion"
+backend = "endpoint"
+model = "fusion"
+timeout_seconds = 600
+description = "Several free models answer and one merges the answers: slower, and it uses several limits at once."
+
+[[agents]]
+name = "pollinations"
+backend = "public"
+model = "openai-fast"
+timeout_seconds = 180
+description = "A small public model from Pollinations, without an account or a key."

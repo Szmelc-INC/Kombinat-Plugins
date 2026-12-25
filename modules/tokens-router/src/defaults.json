@@ -1,0 +1,48 @@
+{
+  "enabled": false,
+  "endpoint": {
+    "url": "http://127.0.0.1:3001/v1",
+    "key_file": "tokens-router"
+  },
+  "public": {
+    "url": "https://text.pollinations.ai/openai",
+    "key_file": ""
+  },
+  "agents": [
+    {
+      "name": "free-auto",
+      "backend": "endpoint",
+      "model": "auto",
+      "timeout_seconds": 300,
+      "description": "Free models through the local endpoint, which picks the provider and moves on at a limit."
+    },
+    {
+      "name": "free-smart",
+      "backend": "endpoint",
+      "model": "auto:smart",
+      "timeout_seconds": 300,
+      "description": "Like free-auto, the most capable free models first; they run out of their daily limits sooner."
+    },
+    {
+      "name": "free-fast",
+      "backend": "endpoint",
+      "model": "auto:fast",
+      "timeout_seconds": 120,
+      "description": "Like free-auto, the fastest free models first."
+    },
+    {
+      "name": "free-fusion",
+      "backend": "endpoint",
+      "model": "fusion",
+      "timeout_seconds": 600,
+      "description": "Several free models answer and one merges the answers: slower, and it uses several limits at once."
+    },
+    {
+      "name": "pollinations",
+      "backend": "public",
+      "model": "openai-fast",
+      "timeout_seconds": 180,
+      "description": "A small public model from Pollinations, without an account or a key."
+    }
+  ]
+}

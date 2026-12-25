@@ -1,0 +1,50 @@
+{
+  "name": "discord",
+  "display_name": "Discord",
+  "version": "0.1.0",
+  "description": "A two-way channel for the owner in a private Discord server: what waits, failures and finished work go out as embeds, a few owner commands come in, and approving from Discord is possible but off by default.",
+  "depends": [],
+  "provides": {
+    "api": [],
+    "events": [
+      "discord.online",
+      "discord.problem",
+      "discord.command",
+      "discord.stamped",
+      "discord.ignored"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "discord.guild_id",
+      "discord.api_url",
+      "owner.ids",
+      "channels.controls",
+      "channels.logs",
+      "notify.waiting",
+      "notify.failures",
+      "notify.finished",
+      "notify.max_age_minutes",
+      "share.titles",
+      "approve.tiers",
+      "approve.window_seconds",
+      "output.locale"
+    ]
+  },
+  "entrypoints": {
+    "api": false,
+    "cli": true,
+    "ui": false,
+    "worker": true
+  },
+  "locales": [
+    "en",
+    "pl"
+  ],
+  "grants": [
+    "worker",
+    "modules.call",
+    "events.read"
+  ],
+  "log_stdout": false
+}

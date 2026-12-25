@@ -1,0 +1,254 @@
+package dc
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+)
+
+// The states of the bot in status.json.
+const (
+	stSetup      = "setup"      // something is missing; see the detail
+	stConnecting = "connecting" // on the way, or trying again
+	stOnline     = "online"
+	stFailed     = "failed" // Discord refused for good
+)
+
+// status is what the running bot tells the cli through KOMBINAT_DATA.
+type status struct {
+	State     string    `json:"state"`
+	Detail    string    `json:"detail"`
+	Since     time.Time `json:"since"`
+	Seen      time.Time `json:"seen"`
+	Sent      int       `json:"messages_sent"`
+	Commands  int       `json:"commands"`
+	Ignored   int       `json:"ignored"`
+	LastError string    `json:"last_error"`
+}
+
+type app struct {
+	cfg   Config
+	data  string
+	bus   *bus
+	rest  *rest
+	x     texts
+	logf  func(string, ...any)
+	slots chan struct{} // owner actions at once
+
+	mu      sync.Mutex
+	st      status
+	appID   string
+	listed  bool // commands are registered
+	told    map[string]time.Time
+	reviews map[string]*review
+}
+
+// Daemon is the worker entrypoint. It never exits because of a problem of the
+// setup or a refusal by Discord: the core would start it again for ever.
+func Daemon(stderr io.Writer) int {
+	logf := func(f string, a ...any) {
+		fmt.Fprintf(stderr, "%s discord: %s\n", time.Now().UTC().Format(time.RFC3339), fmt.Sprintf(f, a...))
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	cfg, err := LoadConfig(os.Getenv("KOMBINAT_CONFIG"))
+	a := &app{cfg: cfg, data: os.Getenv("KOMBINAT_DATA"), bus: newBus(), x: loadTexts(cfg.Output.Locale), logf: logf,
+		slots: make(chan struct{}, 4), told: map[string]time.Time{}, reviews: map[string]*review{}}
+	if a.data == "" {
+		logf("KOMBINAT_DATA is not set: the bot runs under kombinat serve")
+		return exitConfig
+	}
+	go a.heartbeat(ctx)
+	problem, missing := "", refused{}
+	if err != nil {
+		problem = err.Error()
+	} else if miss := cfg.Missing(); len(miss) > 0 {
+		problem = strings.Join(miss, "; ")
+	} else if a.bus == nil {
+		problem = "the grants events.read and modules.call are missing"
+	} else if _, err := a.bus.latest(ctx); errors.As(err, &missing) {
+		problem = err.Error()
+	} else if _, err := a.bus.modules(ctx); errors.As(err, &missing) {
+		problem = err.Error()
+	}
+	if problem != "" {
+		a.problem(ctx, stSetup, problem)
+		<-ctx.Done()
+		return exitOK
+	}
+	old := ""
+	for {
+		token := a.awaitToken(ctx, old)
+		if token == "" {
+			return exitOK
+		}
+		err := a.serve(ctx, token)
+		if ctx.Err() != nil {
+			return exitOK
+		}
+		a.problem(ctx, stFailed, err.Error())
+		var f fatal
+		if !errors.As(err, &f) || !f.token {
+			<-ctx.Done()
+			return exitOK
+		}
+		old = token // only a new token is worth a new try
+	}
+}
+
+// awaitToken returns the token once the file is right and holds something else
+// than old; "" when ctx ends.
+func (a *app) awaitToken(ctx context.Context, old string) string {
+	last := ""
+	for {
+		tok, err := readToken(a.data)
+		if err == nil && tok != old {
+			return tok
+		}
+		if err != nil && err.Error() != last {
+			last = err.Error()
+			a.problem(ctx, stSetup, last)
+		}
+		if sleep(ctx, 5*time.Second) != nil {
+			return ""
+		}
+	}
+}
+
+// serve runs the gateway and the notifier until one of them meets a fatal problem.
+func (a *app) serve(ctx context.Context, token string) error {
+	loopback, _ := apiBase(a.cfg.Discord.APIURL)
+	a.rest = newREST(a.cfg.Discord.APIURL, token)
+	state := func(s, why string) {
+		a.set(func(st *status) { st.State, st.Detail, st.Since = s, why, time.Now().UTC() })
+	}
+	state(stConnecting, "")
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	g := &gateway{rest: a.rest, loopback: loopback,
+		onReady: func(id string) {
+			a.mu.Lock()
+			a.appID = id
+			a.mu.Unlock()
+			go a.register(ctx, id)
+		},
+		onEvent: func(name string, d json.RawMessage) {
+			if name == "INTERACTION_CREATE" {
+				a.interaction(ctx, d)
+			}
+		},
+		onState: func(online bool, why string) {
+			if !online {
+				a.logf("%s", why)
+				state(stConnecting, why)
+				return
+			}
+			state(stOnline, "")
+			if a.first("online", 0) { // connections come and go all day: one event a start
+				a.emit(ctx, "online", "discord", "The bot is connected to Discord", nil)
+			}
+		}}
+	errs := make(chan error, 2)
+	go func() { errs <- g.run(ctx) }()
+	go func() { errs <- a.notify(ctx) }()
+	err := <-errs
+	cancel()
+	<-errs
+	return err
+}
+
+// first reports whether key was not told yet, or longer than every ago (0 = never again).
+func (a *app) first(key string, every time.Duration) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	at, done := a.told[key]
+	if done && (every == 0 || time.Since(at) < every) || !done && len(a.told) >= 500 {
+		return false
+	}
+	a.told[key] = time.Now()
+	return true
+}
+
+func (a *app) emit(ctx context.Context, action, subject, summary string, payload map[string]any) {
+	if a.bus == nil {
+		return // no grant, no events: the status and the log say why
+	}
+	if err := a.bus.emit(ctx, action, subject, summary, payload); err != nil && ctx.Err() == nil {
+		a.logf("event discord.%s: %v", action, err)
+	}
+}
+
+func (a *app) problem(ctx context.Context, state, msg string) {
+	a.logf("%s", msg)
+	a.set(func(s *status) { s.State, s.Detail, s.LastError, s.Since = state, msg, msg, time.Now().UTC() })
+	a.emit(ctx, "problem", "discord", "The bot is not connected: "+msg, map[string]any{"state": state, "problem": msg})
+}
+
+// set changes the status and writes it down.
+func (a *app) set(f func(*status)) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	f(&a.st)
+	a.st.Seen = time.Now().UTC()
+	if err := writeJSON(filepath.Join(a.data, "status.json"), a.st); err != nil {
+		a.logf("status: %v", err)
+	}
+}
+
+func (a *app) heartbeat(ctx context.Context) {
+	for sleep(ctx, 20*time.Second) == nil {
+		a.set(func(*status) {})
+	}
+}
+
+// writeJSON replaces a private file in one step.
+func writeJSON(path string, v any) error {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".tmp-*") // mode 0600
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(raw)
+	if e := f.Close(); err == nil {
+		err = e
+	}
+	if err == nil {
+		err = os.Rename(f.Name(), path)
+	}
+	if err != nil {
+		os.Remove(f.Name())
+	}
+	return err
+}
+
+// register tells Discord the bot's commands, once per process.
+func (a *app) register(ctx context.Context, id string) {
+	a.mu.Lock()
+	done := a.listed
+	a.listed = true
+	a.mu.Unlock()
+	if done {
+		return
+	}
+	path := "/applications/" + id + "/guilds/" + a.cfg.Discord.GuildID + "/commands"
+	if err := a.rest.call(ctx, http.MethodPut, "PUT "+path, path, commandList(a.x), nil); err != nil && ctx.Err() == nil {
+		a.logf("commands not registered: %v", err)
+		a.mu.Lock()
+		a.listed = false // the next connection tries again
+		a.mu.Unlock()
+		a.set(func(s *status) { s.LastError = "commands not registered: " + err.Error() })
+	}
+}

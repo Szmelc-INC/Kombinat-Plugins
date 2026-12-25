@@ -103,6 +103,16 @@ is '.data | (.text == null) and (.base64 | length > 200000)' true
 ((${#out} < 1000000)) || fail "the answer is too long"
 rm -r "$team/odd"
 
+# A frontmatter of nothing but mistakes, first in its source: bounded, and the skills after it still show.
+{ printf -- '---\n'; printf 'junk\n%.0s' {1..40000}; printf 'k%.0s' {1..5000}; printf ': 1\n'; printf 'k%.0s' {1..5000}; printf ': 1\n---\n'; } | skill aaa
+expect 0 sa "$root/sk" --json list --source team
+is '.data | (.skills | length > 10) and (.skills[0].key == "team:aaa") and (.skills[0].problems | length < 30) and (has("next") | not)' true
+((${#out} < 100000)) || fail "the list is too long: ${#out}"
+expect 0 sa "$root/sk" --json read team:aaa
+is '.data.text | length > 200000' true
+((${#out} < 1000000)) || fail "the answer is too long"
+rm -r "$team/aaa"
+
 # Nothing outside a source, whatever the key says.
 expect 2 sa "$root/sk" read bell
 [[ $err == *"module:bell, team:bell"* ]] || fail "ambiguous: $err"

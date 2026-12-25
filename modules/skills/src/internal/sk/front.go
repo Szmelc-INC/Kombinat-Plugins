@@ -20,6 +20,7 @@ type Problem struct {
 const (
 	maxName        = 64
 	maxDescription = 1024
+	maxProblems    = 20
 )
 
 var (
@@ -32,7 +33,18 @@ var (
 // knows the part of YAML that skills use and is no YAML parser: whatever it
 // does not understand becomes a problem, never an error.
 func front(text string) (name, description string, problems []Problem) {
+	// A hostile file can have a problem on every line; the answer has room for a few.
+	unsaid := 0
+	defer func() {
+		if unsaid > 0 {
+			problems = append(problems, Problem{Code: "yaml", Message: fmt.Sprintf("and %d more lines like these", unsaid)})
+		}
+	}()
 	bad := func(code string, line int, format string, a ...any) {
+		if code == "yaml" && len(problems) >= maxProblems {
+			unsaid++
+			return
+		}
 		problems = append(problems, Problem{code, line, fmt.Sprintf(format, a...)})
 	}
 	lines := strings.Split(strings.TrimPrefix(text, "\ufeff"), "\n")
@@ -73,7 +85,7 @@ func front(text string) (name, description string, problems []Problem) {
 			more = append(more, lines[i])
 		}
 		if seen[m[1]] {
-			bad("yaml", at, "%s is given twice", m[1])
+			bad("yaml", at, "%s is given twice", cut(m[1], maxName))
 			continue
 		}
 		seen[m[1]] = true

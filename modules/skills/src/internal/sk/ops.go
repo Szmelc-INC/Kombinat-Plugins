@@ -64,10 +64,8 @@ func handle(q request) (any, error) {
 		}
 		c := Content{Skill: sk, raw: data}
 		text := string(data)
-		if utf8.Valid(data) && len(encode(text)) <= maxText {
-			c.Text = &text
-		} else {
-			c.Base64 = base64.StdEncoding.EncodeToString(data)
+		if c.Text = &text; !utf8.Valid(data) || len(encode(c)) > maxText {
+			c.Text, c.Base64 = nil, base64.StdEncoding.EncodeToString(data)
 		}
 		return c, nil
 	}
@@ -102,7 +100,7 @@ func (r *registry) list(q request) (Listing, error) {
 	out := Listing{Skills: []Skill{}, Total: len(hits), Sources: sources, Unknown: r.unknown}
 	size := 0
 	for i := q.From; i < len(hits); i++ {
-		if size += len(encode(hits[i])); size > maxPage {
+		if size += len(encode(hits[i])); size > maxPage && len(out.Skills) > 0 {
 			out.Next = i
 			break
 		}

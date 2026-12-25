@@ -1,0 +1,31 @@
+# Ask — exhaustive defaults.
+# Every key the code reads appears here; runtime values come from the core config store.
+enabled = false
+
+[ask]
+# integer 1-12 — agents one question may go to.
+max_agents = 8
+# integer 1-60000 — the longest question; the worker's queue.prompt_max_bytes applies as well.
+prompt_max_bytes = 12000
+
+[wait]
+# integer 1-24 — how long `ask --wait` and `wait ID` wait; the core ends every run after 30 seconds.
+seconds = 20
+
+[history]
+# integer 1-2000 — questions kept with their answers; the oldest finished ones go first.
+keep = 200
+
+[sharing]
+# Which agents share questions with third parties. Without a pattern here an agent is marked unless its
+# fleet kind is test, local or harness; an agent shipped by a module and a "cloud" model are always marked.
+# array of name patterns (* and ?) — agents marked in any case; wins over unmarked.
+marked = []
+# array of name patterns — agents you trust with your questions: no mark and no consent.
+unmarked = []
+
+[modules]
+# string — the module that lists the agents.
+fleet = "fleet"
+# string — the module that runs them.
+worker = "worker"

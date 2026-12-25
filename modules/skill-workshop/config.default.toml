@@ -1,0 +1,45 @@
+# Skill workshop — exhaustive defaults.
+# Every key the code reads appears here; runtime values come from the core config store.
+enabled = false
+
+[sources]
+# array of clean absolute paths — configuration directories of the agent; [] = ~/.claude, and the Windows profile's under WSL.
+dirs = []
+# boolean — under WSL also use the profile of the Windows user (only with dirs = []).
+windows = true
+# boolean — also list the skills of project directories known from past sessions; they are only read.
+projects = true
+
+[limits]
+# integer 1-5000 — files besides SKILL.md that one installed skill may bring.
+files = 200
+# integer 1-500 — megabytes that one installed skill may bring.
+megabytes = 50
+# integer 1-5000 — entries shown of one long list (files of a skill, skills in a folder).
+listed = 1000
+
+[draft]
+# string — the agent of the fleet that writes drafts unless the human picks another; "" = none.
+agent = "claude"
+# integer 6000-60000 — the longest prompt, session digest included; the worker's queue.prompt_max_bytes applies as well.
+prompt_max_bytes = 12000
+
+[sharing]
+# boolean — whether sessions may go to agents that share prompts with third parties.
+allow = false
+# array of name patterns — agents that count as sharing in any case; wins over unmarked.
+marked = []
+# array of name patterns — agents you trust with your sessions although the module cannot tell.
+unmarked = []
+
+[modules]
+# string — the module that reads past sessions.
+sessions = "sessions"
+# string — the module that lists the agents.
+fleet = "fleet"
+# string — the module that runs them.
+worker = "worker"
+
+[gates]
+# array of actor names — the actors that may change skills, open their files and work with drafts; a run by hand without the core counts as the human.
+human_actors = ["cli", "web", "tui"]

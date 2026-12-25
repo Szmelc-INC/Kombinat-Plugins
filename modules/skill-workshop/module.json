@@ -1,0 +1,74 @@
+{
+  "name": "skill-workshop",
+  "display_name": "Skill workshop",
+  "version": "0.1.0",
+  "description": "The skills of the coding agent on this machine: list, read, install, edit, and remove to a trash that gives them back; plus drafts of new skills that an agent writes from a past session and that become skills only when the human saves them.",
+  "depends": [],
+  "provides": {
+    "api": [
+      "skill-workshop.list",
+      "skill-workshop.read",
+      "skill-workshop.file",
+      "skill-workshop.look",
+      "skill-workshop.install",
+      "skill-workshop.edit",
+      "skill-workshop.remove",
+      "skill-workshop.switch",
+      "skill-workshop.trash",
+      "skill-workshop.restore",
+      "skill-workshop.agents",
+      "skill-workshop.sessions",
+      "skill-workshop.digest",
+      "skill-workshop.draft",
+      "skill-workshop.drafts",
+      "skill-workshop.show",
+      "skill-workshop.save",
+      "skill-workshop.reject",
+      "skill-workshop.config"
+    ],
+    "events": [
+      "skill-workshop.installed",
+      "skill-workshop.edited",
+      "skill-workshop.removed",
+      "skill-workshop.restored",
+      "skill-workshop.switched",
+      "skill-workshop.draft.requested",
+      "skill-workshop.draft.ready",
+      "skill-workshop.draft.failed",
+      "skill-workshop.draft.rejected"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "sources.dirs",
+      "sources.windows",
+      "sources.projects",
+      "limits.files",
+      "limits.megabytes",
+      "limits.listed",
+      "draft.agent",
+      "draft.prompt_max_bytes",
+      "sharing.allow",
+      "sharing.marked",
+      "sharing.unmarked",
+      "modules.sessions",
+      "modules.fleet",
+      "modules.worker",
+      "gates.human_actors"
+    ]
+  },
+  "entrypoints": {
+    "api": true,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": [
+    "en",
+    "pl"
+  ],
+  "grants": [
+    "modules.call"
+  ],
+  "log_stdout": false
+}

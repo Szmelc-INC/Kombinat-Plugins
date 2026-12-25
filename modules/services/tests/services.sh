@@ -231,6 +231,7 @@ mkdir -p "$root/hand"
 # A shell under that name that waits for ever; a renamed sleep does not run where one program holds all of coreutils.
 cp "$BASH" "$root/hand/kombinat"
 mkfifo "$root/hand/wait"
+# shellcheck disable=SC2016 # $0 is for the inner shell.
 "$root/hand/kombinat" -c 'read -r _ <>"$0"' "$root/hand/wait" &
 pids+=("$!")
 printf '{"pid": %s}\n' "$!" >"$root/var/run/api.json"

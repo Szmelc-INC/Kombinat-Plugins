@@ -1,0 +1,73 @@
+# Evaluations — exhaustive defaults.
+# Every key the code reads appears here; runtime values come from the core config store.
+enabled = false
+
+[scan]
+# integer 1-50 — finished jobs looked at in one tick; the next tick goes on.
+batch = 20
+# array of agent names — their jobs are never evaluated.
+skip_agents = ["echo"]
+# array of actor names — jobs they asked for are never evaluated (the fleet's probes). Judge runs never are.
+skip_requesters = ["module:fleet"]
+
+[sensors]
+# boolean — every job must end with a closing report (STATUS: DONE, PARTIAL or BLOCKED);
+# false asks for one only when the job's own prompt did.
+require_report = false
+# boolean — a job in a project directory fails when nothing was committed while it ran.
+require_commit = false
+# RE2 pattern — a failed job whose error matches ran into a limit: it does not count for the agent's quality. "" = none.
+limit_pattern = '(?i)(rate.?limit|quota|too many requests|usage limit|\b429\b)'
+
+[judge]
+# boolean — ask a judge agent when the sensors leave a question. It spends that agent's allowance and sends it
+# the job's prompt, its answer and the diff. false: such work waits for the human's own verdict.
+enabled = false
+# array of fleet agents, the preferred first — who may judge. Never one with tools or from the author's pool.
+agents = ["claude"]
+# boolean — whether an agent of that list that is marked as sharing prompts with third parties may judge.
+share = false
+# integer 0-200 — judge runs started within 24 hours, at most.
+per_day = 5
+# integer 1-720 — older questions get no judge any more.
+max_age_hours = 24
+# integer 1-5 — judges tried on one job, each another agent and each from the day's budget.
+max_tries = 2
+# integer 5-1440 — a judge's job without an answer for so long (a stamp nobody gave) is cancelled.
+give_up_minutes = 120
+# integer 5000-60000 — the longest prompt; keep it under the worker's queue.prompt_max_bytes.
+prompt_max_bytes = 11000
+# integer 0-40000 — the longest part of the diff in it; 0 sends no diff.
+diff_max_bytes = 4000
+
+[regulator]
+# boolean — turn verdicts into a quality per agent.
+enabled = true
+# integer 1-100 — fresh verdicts one change needs.
+min_samples = 3
+# integer 1-365 — older evaluations no longer count.
+window_days = 30
+# number 0.01-1 — a smaller difference changes nothing.
+min_step = 0.05
+
+[redact]
+# array of RE2 patterns — masked in everything kept or sent to a judge, on top of the built-in secret shapes.
+patterns = []
+
+[modules]
+# string — the module that runs the jobs and the judge.
+worker = "worker"
+# string — the module that knows the agents and their pools.
+fleet = "fleet"
+
+[gates]
+# array of actor names — who may give a verdict, check again and undo; a run by hand without the core counts as the human.
+human_actors = ["cli", "web", "tui"]
+# array of actor names — who else may run tick.
+tick_actors = ["core:schedule"]
+
+[keep]
+# integer 10-10000 — evaluations kept; the oldest go first.
+evaluations = 1000
+# integer 10-2000 — changes of the regulator kept.
+changes = 200

@@ -1,0 +1,36 @@
+# Sessions — exhaustive defaults.
+# Every key the code reads appears here; runtime values come from the core config store.
+# A running watcher reads its config when it starts: `kombinat module stop sessions` and `start` apply a change.
+enabled = false
+
+[sources]
+# array of absolute paths — configuration directories of the agent; [] = ~/.claude, and the Windows profile's under WSL.
+dirs = []
+# boolean — under WSL also read the profile of the Windows user (only with dirs = []).
+windows = true
+
+[history]
+# integer 1-5000 — the newest conversations looked at for the history.
+limit = 300
+
+[reader]
+# integer 10-500 — entries on one page of a conversation.
+page_entries = 80
+
+[watch]
+# integer 2-3600 — seconds between two looks of the watcher.
+seconds = 5
+# boolean — tell the human through the notifications module; events are written either way.
+notify = true
+# integer 0-86400 — work shorter than this ends without a "finished".
+finished_after_seconds = 30
+# string — the module that notifies; "" = none.
+module = "notifications"
+
+[output]
+# string, "en" or "pl" — the language of notifications.
+locale = "en"
+
+[gates]
+# array of actor names — the actors that may read whole conversations and files; a run by hand without the core counts as the human.
+human_actors = ["cli", "web", "tui"]

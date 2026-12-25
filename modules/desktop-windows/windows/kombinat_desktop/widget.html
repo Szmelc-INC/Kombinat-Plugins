@@ -1,0 +1,108 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Kombinat widget</title>
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; overflow: hidden; background: #0c0c0d; color: #e9e8e7; cursor: default; user-select: none; font: 14px/1.4 "Segoe UI Variable Text", "Segoe UI", sans-serif; }
+#root { display: inline-flex; flex-direction: column; min-width: 300px; border: 1px solid #333336; }
+#root.up { flex-direction: column-reverse; }
+#root.grab { border-color: #ff3340; }
+.grab .bar { cursor: move; }
+.bar { display: flex; align-items: center; gap: 16px; height: 42px; padding: 0 16px; white-space: nowrap; }
+.bar, .meta, .word, .hint { font: 12px/1.3 "Cascadia Mono", Consolas, monospace; }
+.name { letter-spacing: .06em; text-transform: uppercase; padding-right: 16px; border-right: 1px solid #3e3e41; }
+.count, .word { display: flex; align-items: center; gap: 8px; color: #a5a5aa; }
+.count::before, .word::before { content: ""; width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; }
+.waiting { color: #ff3340; } .waiting::before { background: currentColor; }
+.working { color: #e9e8e7; } .working::before { background: currentColor; }
+.failed { color: #ff8a92; } .failed::before { content: "✕"; width: auto; height: auto; border: 0; }
+.done::before { height: 2px; border: 0; border-radius: 0; background: currentColor; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; }
+#hide { display: none; margin: 0 -8px 0 auto; padding: 8px; }
+.grab #hide { display: block; } .grab button { cursor: pointer; } .grab button:hover { color: #ff3340; }
+#list { display: none; }
+.open #list { display: block; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 20px; width: 100%; min-height: 48px; padding: 6px 16px; border-top: 1px solid #2b2b2d; }
+.up .row { border-top: 0; border-bottom: 1px solid #2b2b2d; }
+.title { display: block; max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.meta { color: #a5a5aa; } .hint { padding: 9px 16px; color: #75757a; border-top: 1px solid #2b2b2d; }
+</style>
+</head>
+<body>
+<div id="root">
+    <div class="bar pywebview-drag-region"><span class="name">Kombinat</span><span id="counts" class="bar" style="padding:0"></span><button id="hide" type="button">✕</button></div>
+    <div id="list"></div>
+</div>
+<script>
+'use strict';
+// This page only draws what the program hands over; titles are data from conversations and become text, never HTML.
+const root = document.getElementById('root');
+const WORDS = {
+    en: { waiting: 'waiting', approvals: 'to approve', failed: 'failed', working: 'working', ready: 'idle', done: 'finished', offline: 'not responding', none: 'no active sessions', background: 'background', hint: 'Hold Ctrl: move, open, hide', hide: 'Hide the widget' },
+    pl: { waiting: 'czeka', approvals: 'do akceptacji', failed: 'błąd', working: 'pracuje', ready: 'bezczynne', done: 'skończone', offline: 'nie odpowiada', none: 'brak aktywnych sesji', background: 'w tle', hint: 'Przytrzymaj Ctrl: przesuń, otwórz, schowaj', hide: 'Schowaj widget' },
+};
+const LOOK = { approvals: 'waiting', offline: 'failed' };
+let isOpen = false;
+let last = '';
+
+function el(tag, className, ...kids) {
+    const e = document.createElement(tag);
+    e.className = className;
+    e.append(...kids);
+    return e;
+}
+
+function draw(state) {
+    const w = WORDS[state.lang] || WORDS.en;
+    const counts = { waiting: state.counts.waiting, approvals: state.approvals, failed: state.counts.failed, working: state.counts.working, ready: state.counts.ready };
+    const some = Object.entries(counts).filter(([, n]) => n);
+    const mark = (k, text) => el('span', 'count ' + (LOOK[k] || k), text);
+    document.getElementById('counts').replaceChildren(...(!state.online ? [mark('offline', w.offline)] : some.length ? some.map(([k, n]) => mark(k, `${n} ${w[k]}`)) : [mark('done', w.none)]));
+    document.getElementById('hide').title = w.hide;
+    const rows = state.sessions.filter((s) => s.status !== 'done').slice(0, 12).map((s) => {
+        const row = el('button', 'row', el('span', '', el('span', 'title', s.title || ''), el('span', 'meta', (s.project || '') + (s.kind === 'background' ? ' · ' + w.background : ''))), el('span', 'word ' + s.status, w[s.status] || s.status));
+        row.onclick = () => pywebview.api.open();
+        return row;
+    });
+    document.getElementById('list').replaceChildren(...rows, el('div', 'hint', w.hint));
+}
+
+// Both sizes are measured, so the window has the right one before the list unfolds.
+function measure() {
+    for (const open of [!isOpen, isOpen]) {
+        root.classList.toggle('open', open);
+        const r = root.getBoundingClientRect();
+        pywebview.api.size(open, Math.ceil(r.width), Math.ceil(r.height));
+    }
+}
+
+window.widget = {
+    mode(open, grab, up) {
+        isOpen = open;
+        root.classList.toggle('open', open);
+        root.classList.toggle('grab', grab);
+        root.classList.toggle('up', up);
+    },
+};
+
+const hide = document.getElementById('hide');
+hide.addEventListener('mousedown', (e) => e.stopPropagation()); // the bar is a handle, the button is not
+hide.onclick = () => pywebview.api.hide();
+
+window.addEventListener('pywebviewready', async function tick() {
+    try {
+        const state = await pywebview.api.state();
+        if (JSON.stringify(state) !== last) {
+            last = JSON.stringify(state);
+            draw(state);
+            measure();
+        }
+    } finally {
+        setTimeout(tick, 1000);
+    }
+});
+</script>
+</body>
+</html>

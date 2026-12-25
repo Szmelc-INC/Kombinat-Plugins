@@ -1,0 +1,4 @@
+{
+  "module.desktop-windows.title": "Kombinat for Windows",
+  "module.desktop-windows.description": "The panel in its own window, a tray icon and a desktop widget on Windows, for a Kombinat in WSL."
+}

@@ -1,0 +1,30 @@
+{
+  "name": "desktop-windows",
+  "display_name": "Kombinat for Windows",
+  "version": "0.1.0",
+  "description": "The Windows program for a Kombinat that lives in WSL: the panel in its own window, a tray icon with the state, a desktop widget, and WSL that lives as long as the program and waits for running work.",
+  "depends": [],
+  "provides": {
+    "api": [],
+    "events": [
+      "desktop-windows.install",
+      "desktop-windows.uninstall"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "windows.powershell",
+      "gates.human_actors"
+    ]
+  },
+  "entrypoints": {
+    "api": false,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": [
+    "en",
+    "pl"
+  ]
+}

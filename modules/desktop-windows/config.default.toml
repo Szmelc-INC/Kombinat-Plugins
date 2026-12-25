@@ -1,0 +1,11 @@
+# Kombinat for Windows — exhaustive defaults of the module in WSL.
+# The program itself keeps its settings on Windows (MODULE.md, Settings of the program).
+enabled = false
+
+[windows]
+# string, a path — Windows PowerShell as WSL sees it.
+powershell = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
+
+[gates]
+# array of actor names — the actors that may install and uninstall; a run by hand without the core counts as the human.
+human_actors = ["cli", "web", "tui"]

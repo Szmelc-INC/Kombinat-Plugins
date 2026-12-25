@@ -1,0 +1,46 @@
+# Discord — exhaustive defaults.
+# Every key the code reads appears here; runtime values come from the core config store.
+# The bot token is not a setting: it lives in secrets/discord_bot_token (mode 0600, see MODULE.md).
+# A running bot reads its config when it starts: stop it, wait two seconds and start it to apply a change.
+enabled = false
+
+[discord]
+# string — the id of your private Discord server; "" = not set up yet.
+guild_id = ""
+# string — the REST API. Only Discord's own address, or a loopback address for tests, is accepted.
+api_url = "https://discord.com/api/v10"
+
+[owner]
+# array of strings — the Discord user ids that count as the owner; everybody else is ignored without an answer.
+ids = []
+
+[channels]
+# string — the channel id for commands and for what waits for you; "" = not set up yet.
+controls = ""
+# string — the channel id for failures and finished work; "" = do not send them.
+logs = ""
+
+[notify]
+# array of event actions — work that waits for you, sent to channels.controls.
+waiting = ["approvals.request"]
+# array of event actions — failures, sent to channels.logs.
+failures = ["worker.failed", "proposals.run.failed", "core.module.worker.exit"]
+# array of event actions — finished work, sent to channels.logs.
+finished = ["worker.done"]
+# integer 0-10080 — after a pause, events older than this many minutes are only counted; 0 = no limit.
+max_age_minutes = 60
+
+[share]
+# boolean — send titles of requests and tasks. A title may repeat the start of a prompt; false sends numbers and states only.
+titles = true
+
+[approve]
+# array of tiers (read, write, exec) — requests the owner may approve or reject from Discord; [] = none.
+# For these tiers the full text of a request goes to Discord when the owner presses Review.
+tiers = []
+# integer 30-840 — seconds the buttons of one review work.
+window_seconds = 300
+
+[output]
+# string, "en" or "pl" — the language of the bot.
+locale = "en"

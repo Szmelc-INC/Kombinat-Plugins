@@ -228,8 +228,10 @@ done
 
 # ---- a core started by hand serves this root: installed, not started ----------------------------
 mkdir -p "$root/hand"
-cp "$(PATH=/usr/bin:/bin command -v sleep)" "$root/hand/kombinat"
-"$root/hand/kombinat" 60 &
+# A shell under that name that waits for ever; a renamed sleep does not run where one program holds all of coreutils.
+cp "$BASH" "$root/hand/kombinat"
+mkfifo "$root/hand/wait"
+"$root/hand/kombinat" -c 'read -r _ <>"$0"' "$root/hand/wait" &
 pids+=("$!")
 printf '{"pid": %s}\n' "$!" >"$root/var/run/api.json"
 for _ in $(seq 50); do [[ $(cat "/proc/$!/comm") == kombinat ]] && break; sleep 0.1; done

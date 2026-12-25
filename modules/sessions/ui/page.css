@@ -1,8 +1,9 @@
 /* Sessions page: two panes over the whole width; the list and the conversation scroll on their own.
    Colours come from the panel's tokens only, so the page follows every theme. */
-main:has(.ses) { max-width: none; padding: 0; }
+main:has(.ses) { max-width: none; min-height: 0; padding: 0; overflow: hidden; }
+main:has(.ses) > div, main:has(.ses) > div > div:last-child { height: 100%; }
 main:has(.ses) .head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.ses { display: grid; grid-template-columns: minmax(18rem, 25rem) minmax(0, 1fr); height: calc(100vh - 5rem); min-height: 22rem; }
+.ses { display: grid; grid-template-columns: minmax(18rem, 25rem) minmax(0, 1fr); height: 100%; }
 .ses-side, .ses-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .ses-side { background: var(--surface); border-right: 1px solid var(--line); }
 .ses-tools { display: grid; gap: .7rem; padding: .9rem 1rem; border-bottom: 1px solid var(--line); }
@@ -46,4 +47,4 @@ main:has(.ses) .head { position: absolute; width: 1px; height: 1px; overflow: hi
 .ses-failed > summary { color: var(--ex-t); }
 .ses-note { color: var(--mute); font: 12px/1.5 var(--font); }
 .ses-picture { display: block; max-width: 100%; height: auto; margin: .5rem 0; }
-@media (max-width: 860px) { .ses { grid-template-columns: 1fr; height: auto; } .ses-side { border-right: 0; } .ses-list { max-height: 40vh; } .ses-body { max-height: 75vh; } }
+@media (max-width: 860px) { main:has(.ses) { overflow: visible; } .ses { grid-template-columns: 1fr; height: auto; } .ses-side { border-right: 0; } .ses-list { max-height: 40vh; } .ses-body { max-height: 75vh; } }

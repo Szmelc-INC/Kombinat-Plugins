@@ -1,0 +1,34 @@
+{
+  "name": "services",
+  "display_name": "Services",
+  "version": "0.1.0",
+  "description": "Kombinat as systemd user services, without root: writes the units of the core and the web interface, starts them with the system, shows their state and journal, and removes them again.",
+  "depends": [],
+  "provides": {
+    "api": [],
+    "events": [
+      "services.install",
+      "services.restart",
+      "services.uninstall"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "root.dir",
+      "units.dir",
+      "units.path",
+      "gates.human_actors"
+    ]
+  },
+  "entrypoints": {
+    "api": false,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": [
+    "en",
+    "pl"
+  ],
+  "log_stdout": false
+}

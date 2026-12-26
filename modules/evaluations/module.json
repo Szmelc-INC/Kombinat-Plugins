@@ -1,7 +1,7 @@
 {
   "name": "evaluations",
   "display_name": "Evaluations",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Judges finished worker jobs: sensors first (exit state, closing report, commits, diff), then, off by default and bounded per day, a judge agent without tools from another pool; the verdicts become a quality per agent, and every change of it names its evidence and can be undone.",
   "depends": [],
   "provides": {

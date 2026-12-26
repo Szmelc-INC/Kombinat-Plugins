@@ -25,7 +25,7 @@ limit_pattern = '(?i)(rate.?limit|quota|too many requests|usage limit|\b429\b)'
 enabled = false
 # array of fleet agents, the preferred first — who may judge. Never one with tools or from the author's pool.
 agents = ["claude"]
-# boolean — whether an agent of that list that is marked as sharing prompts with third parties may judge.
+# boolean — whether an agent of that list may judge although the fleet does not list it with shares_prompts = false.
 share = false
 # integer 0-200 — judge runs started within 24 hours, at most.
 per_day = 5

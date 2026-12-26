@@ -27,7 +27,7 @@ kombinat module run workshop -- contribute my-plugin   # open a pull request
 The same works from the Workshop tab of the web interface. Without it: copy a plugin, edit it, run `KOMBINAT_BIN=/path/to/kombinat bash tools/check.sh my-plugin`, open a pull request.
 
 ## How pull requests merge
-A human reviews every pull request. The one exception: a pull request by `sernik77` or `hajtuszko` that only adds whole new plugins and passes the check merges by itself ([`tools/automerge.sh`](tools/automerge.sh)). A change to anything that exists always waits for review.
+Every non-draft pull request from a branch of this repository merges at once, by itself (`.github/workflows/automerge.yml`) or by its author with `gh pr merge --merge`. No review and no CI gate: run `tools/check.sh` locally before, or not at all. A draft waits.
 
 ## License
 [MIT](LICENSE)

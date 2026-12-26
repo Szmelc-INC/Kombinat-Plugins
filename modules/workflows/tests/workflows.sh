@@ -77,7 +77,9 @@ cd "$KOMBINAT_DATA" || exit 1
 shift
 case $1 in
   enqueue)
+    case " $* " in *" --continue "*) [ ! -e lost ] || { echo 'hands: --continue: the conversation is gone' >&2; exit 4; } ;; esac
     n=$(($(find . -name '*.job' | wc -l) + 1))
+    printf '%s ' "$@" >"$n.args"
     cat >"$n.prompt"
     title='' dir=''
     agent=$2
@@ -128,4 +130,30 @@ wait_for state '.data.steps[2].status' start
 if "$bin" --json log --tail 200 | grep -q 'old tree\|the cellar'; then fail "words of the human or a prompt reached the log"; fi
 expect 0 run stop 1
 is '.data.status' stopped
-printf '✓ workflows: standalone, gates, restart and project tests passed\n'
+
+# Tools and a kept conversation: the flags reach the worker, a lost conversation waits for the human.
+cat >"$root/draw.json" <<'JSON'
+{"name": "draw", "title": "Draw", "steps": [{"id": "model", "review": true, "tools": "cad", "keep_session": true, "prompt": "Draw a house"}]}
+JSON
+step2() { [[ $(run get 2 | jq -r '.data.steps[0] | "\(.status) \(.round)"') == "$1" ]]; }
+last() { cat "$hands/$(find "$hands" -name '*.job' | wc -l).args"; }
+expect 0 run create --file "$root/draw.json"
+is '.data.id' 2
+is '.data.steps[0].tools' cad
+expect 0 run start 2
+wait_for step2 'review 1'
+[[ $(last) == *"--tools cad --keep-session "* ]] || fail "first round: $(last)"
+first=$(find "$hands" -name '*.job' | wc -l)
+expect 0 run reject 2 --note 'A red roof'
+wait_for step2 'review 2'
+[[ $(last) == *"--tools cad --continue $first "* ]] || fail "second round: $(last)"
+touch "$hands/lost"
+jobs_before=$(find "$hands" -name '*.job' | wc -l)
+expect 0 run reject 2 --note 'A blue door'
+wait_for step2 'failed 3'
+[[ $(run get 2 | jq -r '.data.steps[0].error') == *"the conversation is gone. Trying again starts a new conversation"* ]] || fail "no reason: $(run get 2)"
+[[ $(find "$hands" -name '*.job' | wc -l) == "$jobs_before" ]] || fail "a new conversation began by itself"
+expect 0 run retry 2
+wait_for step2 'review 3'
+[[ $(last) == *"--tools cad --keep-session "* ]] || fail "after the retry: $(last)"
+printf '✓ workflows: standalone, gates, restart, project, tools and conversation tests passed\n'

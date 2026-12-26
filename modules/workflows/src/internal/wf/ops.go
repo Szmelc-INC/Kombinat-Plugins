@@ -560,6 +560,7 @@ func (r *Run) reopen(q *request) error {
 		if steps[i].kind() == "agent" && st.Report != "" {
 			st.Status, st.Value = "", nil
 			st.Remarks = "An earlier stage has changed since: do this one again on the new result, and say what changed."
+			st.Whole = true
 		} else {
 			delete(r.Steps, id)
 		}
@@ -715,6 +716,8 @@ type stepView struct {
 	Agent    string   `json:"agent,omitempty"`
 	Needs    string   `json:"needs,omitempty"`
 	Skill    string   `json:"skill,omitempty"`
+	Tools    string   `json:"tools,omitempty"`
+	Keeps    bool     `json:"keep_session,omitempty"`
 	Job      *Job     `json:"job,omitempty"`
 	Error    string   `json:"error,omitempty"`
 	Started  string   `json:"started_at,omitempty"`
@@ -763,7 +766,7 @@ func (r *Run) view(words bool) runView {
 	}
 	room := 500 << 10 // the answer of a run is at most 1 MiB
 	r.walk(func(s *Step, p string, depth int) {
-		x := stepView{Path: p, ID: s.ID, Title: s.title(), Kind: s.kind(), Section: s.Section, Depth: depth, Status: "pending", Needs: s.Needs, Skill: s.Skill, Agent: s.Agent}
+		x := stepView{Path: p, ID: s.ID, Title: s.title(), Kind: s.kind(), Section: s.Section, Depth: depth, Status: "pending", Needs: s.Needs, Skill: s.Skill, Tools: s.Tools, Keeps: s.Keep, Agent: s.Agent}
 		st := r.Steps[p]
 		if st != nil && st.Status != "" {
 			x.Status, x.Round, x.Job, x.Error, x.Started, x.Finished = st.Status, st.Round, st.Job, st.Error, st.Started, st.Finished

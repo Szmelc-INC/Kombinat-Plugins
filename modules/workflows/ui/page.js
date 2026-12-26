@@ -200,7 +200,7 @@ export default async function mount(root, ctx) {
     return text;
   }
 
-  const jobLine = (j) => j && h('span.small.mute', {}, [j.agent, j.id && `${j.module} #${j.id}`, t('job.' + j.state), j.why].filter(Boolean).join(' · '));
+  const jobLine = (j) => j && h('span.small.mute', {}, [j.agent, j.id && `${j.module} #${j.id}`, t('job.' + j.state), j.continues && t('ui.continues', { id: j.continues }), j.why].filter(Boolean).join(' · '));
 
   function step(run, s, alive) {
     const key = `${run.id}:${s.path}`;
@@ -218,7 +218,7 @@ export default async function mount(root, ctx) {
     if (s.report) fill(s.report);
     const report = s.report && [box, s.cut && button(t('ui.whole'), async () => fill((await api({ op: 'text', id: run.id, step: s.path })).report), '.ghost')];
     return h('section.wf-step' + (waits ? '.wf-waits' : ''), { 'data-depth': String(s.depth ?? 0) },
-      h('header', {}, h('b', {}, s.title), s.kind !== 'agent' && h('span.badge', {}, s.kind), status(STEP_MARKS[s.status] ?? 'idle', t('step.' + s.status)),
+      h('header', {}, h('b', {}, s.title), s.kind !== 'agent' && h('span.badge', {}, s.kind), s.tools && h('span.badge', {}, t('ui.tools', { set: s.tools })), status(STEP_MARKS[s.status] ?? 'idle', t('step.' + s.status)),
         s.round > 1 && h('span.small.mute', {}, t('ui.round', { n: s.round })), jobLine(s.job), h('time.small.mute', {}, when(s.finished_at || s.started_at || '').slice(5, 16))),
       s.waits_for?.length > 0 && h('p.small.mute', {}, t('ui.waitsfor', { steps: s.waits_for.join(', ') })),
       s.job?.state === 'pending_approval' && h('p.wf-warn', {}, t('ui.stamp', { id: s.job.approval ?? '' }), ' ', h('a.btn', { href: '#/m/approvals' }, t('ui.stamps'))),
@@ -281,6 +281,8 @@ export default async function mount(root, ctx) {
       await choose(run.id);
       await load(false);
     };
+    // Who starts a run sees first which steps get a program to work in.
+    const named = (s) => (s.title || s.id) + (s.tools ? ` (${t('ui.tools', { set: s.tools })})` : '');
     main.replaceChildren(
       h('header.wf-head', {}, h('h2', {}, d.title), d.description && h('p', {}, d.description), d.when && h('p.small.mute', {}, t('ui.when', { when: d.when }))),
       h('div.wf-body', {}, h('form.form', { onsubmit: guarded(send(true)) }, field(t('ui.title'), title), inputs,
@@ -288,7 +290,7 @@ export default async function mount(root, ctx) {
         h('div.wf-two', {}, field(t('ui.textagent'), text, t('ui.agenthelp')), files && field(t('ui.fullagent'), full, t('ui.agenthelp'))),
         h('div.wf-acts', {}, h('button.btn.primary', { type: 'submit' }, t('ui.startnow')), button(t(draft ? 'ui.savedraft' : 'ui.draft'), send(false)),
           button(t('ui.source'), () => source(d, entry, draft)))),
-      panel(t('ui.stages'), h('ol.wf-plan', {}, d.steps.map((s) => h('li', {}, s.title || s.id, s.steps && h('span.mute', {}, ' · ' + s.steps.map((x) => x.title || x.id).join(', '))))))));
+      panel(t('ui.stages'), h('ol.wf-plan', {}, d.steps.map((s) => h('li', {}, named(s), s.steps && h('span.mute', {}, ' · ' + s.steps.map(named).join(', '))))))));
     main.scrollTop = 0;
     drawList();
   }

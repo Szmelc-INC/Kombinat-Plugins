@@ -63,9 +63,17 @@ type StepState struct {
 	Started  string `json:"started_at,omitempty"`
 	Finished string `json:"finished_at,omitempty"`
 	By       string `json:"agent,omitempty"` // who answered last
+	Talk     *Talk  `json:"talk,omitempty"`  // the conversation the next round goes on with
+	Whole    bool   `json:"whole,omitempty"` // what the step reads has changed: tell all of it again
 }
 
 func (s *StepState) final() bool { return s != nil && (s.Status == stDone || s.Status == stSkipped) }
+
+// Talk is a kept conversation: the last job of it that ended well.
+type Talk struct {
+	Module string `json:"module"`
+	ID     int64  `json:"id"`
+}
 
 // Job is a job at the worker, or a dispatch at the dispatcher.
 type Job struct {
@@ -76,7 +84,8 @@ type Job struct {
 	Agent    string `json:"agent,omitempty"`
 	Worker   int64  `json:"worker_job,omitempty"`
 	Approval int64  `json:"approval,omitempty"`
-	Why      string `json:"why,omitempty"` // why it still waits, in the module's words
+	From     int64  `json:"continues,omitempty"` // the job whose conversation it goes on with
+	Why      string `json:"why,omitempty"`       // why it still waits, in the module's words
 }
 
 // Decision is something the human said, kept word for word.

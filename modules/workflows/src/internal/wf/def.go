@@ -72,7 +72,9 @@ type Step struct {
 	Retries    int    `json:"retries,omitempty"`
 	Start      string `json:"start,omitempty"` // auto (default) or manual
 	Review     bool   `json:"review,omitempty"`
-	OnFail     string `json:"on_fail,omitempty"` // stop, continue or wait
+	OnFail     string `json:"on_fail,omitempty"`      // stop, continue or wait
+	Tools      string `json:"tools,omitempty"`        // a set of MCP servers in the worker's config
+	Keep       bool   `json:"keep_session,omitempty"` // done again, it goes on with its conversation
 
 	// gate
 	Message string `json:"message,omitempty"`
@@ -395,11 +397,11 @@ func (c *checker) fields(key string, s Step) {
 	used := map[string]bool{
 		"prompt": s.Prompt != "", "skill": s.Skill != "", "test": s.Test != "", "needs": s.Needs != "", "agent": s.Agent != "", "model": s.Model != "",
 		"effort": s.Effort != "", "role": s.Role != "", "complexity": s.Complexity != 0, "output": s.Output != "", "retries": s.Retries != 0,
-		"start": s.Start != "", "review": s.Review, "on_fail": s.OnFail != "", "message": s.Message != "", "condition": s.Condition != nil,
+		"start": s.Start != "", "review": s.Review, "tools": s.Tools != "", "keep_session": s.Keep, "on_fail": s.OnFail != "", "message": s.Message != "", "condition": s.Condition != nil,
 		"until": s.Until != nil, "max": s.Max != 0, "on_exhausted": s.OnExhausted != "", "items": s.Items != "", "parallel": s.Parallel != 0, "steps": s.Steps != nil,
 	}
 	reads, known := map[string][]string{
-		"agent": {"prompt", "skill", "test", "needs", "agent", "model", "effort", "role", "complexity", "output", "retries", "start", "review", "on_fail"},
+		"agent": {"prompt", "skill", "test", "needs", "agent", "model", "effort", "role", "complexity", "output", "retries", "start", "review", "on_fail", "tools", "keep_session"},
 		"gate":  {"message"}, "check": {"condition", "on_fail"}, "loop": {"until", "max", "on_exhausted", "steps"}, "foreach": {"items", "max", "parallel", "steps"},
 	}[s.kind()]
 	var odd []string
@@ -431,6 +433,9 @@ func (c *checker) agent(key string, s Step, around []string) {
 	c.word(key+" agent", s.Agent)
 	c.word(key+" model", s.Model)
 	c.word(key+" effort", s.Effort)
+	if s.Tools != "" && (!nameRE.MatchString(s.Tools) || len(s.Tools) > 64) {
+		c.no("%s tools: %q is not the name of a set (lower-case words joined by hyphens)", key, s.Tools)
+	}
 	if s.Complexity < 0 || s.Complexity > 5 {
 		c.no("%s: complexity must be 1 to 5", key)
 	}

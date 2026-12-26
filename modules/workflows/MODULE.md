@@ -1,5 +1,5 @@
 # Workflows
-> Workflows written as data: agent steps, checks, bounded loops and human gates, up to whole projects in stages that the human accepts one by one. Agents run as jobs of the worker, under its limits and stamps. Version 0.1.0; entrypoints: api, cli, worker.
+> Workflows written as data: agent steps, checks, bounded loops and human gates, up to whole projects in stages that the human accepts one by one. Agents run as jobs of the worker, under its limits and stamps. Version 0.2.0; entrypoints: api, cli, worker.
 
 ## How it works
 - Library: definitions as JSON. Built in: `staged-project`, `code-change`, `code-review`, `research`, `write`. A saved definition (`save`) with the same name hides the built-in one until `forget`.
@@ -14,10 +14,18 @@
 `name`, `title`, `description`, `when`, `inputs`, `agents` (`text`, `full`), `max_jobs`, `project`, `output`, `steps`. Unknown fields are errors.
 - `inputs[]`: `name` (letters, digits, spaces), `label`, `type` (`line`, `text`, `number`, `yesno`, `choice` with `choices`), `required`, `default`.
 - Every step: `id`, `kind`, `title`, `section` (a heading on the page), `after` (earlier steps of the same block; left out: the step before; `[]`: starts at once, so steps can run side by side), `when` (a condition; skipped when it does not hold).
-- `agent` (the default kind): `prompt`, `skill`, `test` (an acceptance test the agent runs itself), `needs` (`none`, `read`, `full`), `agent`, `model`, `effort`, `role`, `complexity` (1–5), `output` (`text`, `json`, `yesno`), `retries`, `start` (`manual`: the human starts it), `review` (the human accepts it or asks for changes), `on_fail` (`stop`, `continue`, `wait`; the default is `wait` with `review`, else `stop`).
+- `agent` (the default kind): `prompt`, `skill`, `test` (an acceptance test the agent runs itself), `needs` (`none`, `read`, `full`), `agent`, `model`, `effort`, `role`, `complexity` (1–5), `output` (`text`, `json`, `yesno`), `retries`, `start` (`manual`: the human starts it), `review` (the human accepts it or asks for changes), `on_fail` (`stop`, `continue`, `wait`; the default is `wait` with `review`, else `stop`), `tools` (the name of a set of MCP servers), `keep_session` (`true`: done again, it goes on with its conversation).
 - `gate`: `message`; the human goes on or stops the run. `check`: `condition`, `on_fail`. `loop`: `steps`, `until`, `max`, `on_exhausted` (`fail`, `continue`). `foreach`: `items`, `max`, `parallel`, `steps`.
 - Conditions: `{"left", "op", "right"}` with `equals`, `not_equals`, `contains`, `not_contains`, `matches`, `empty`, `not_empty`, `gt`, `lt`, `yes`, `no`; or `{"all": […]}`, `{"any": […]}`.
 - `{{NAME}}` in texts: an input, a step's answer (`{{plan.files.0}}` inside JSON), `{{run.id}}`, `{{run.title}}`, `{{run.dir}}`, `{{run.papers}}`, `{{item}}`, `{{loop.n}}`. After a loop a name means its last round, after a foreach the list of all. Filters: `|default:TEXT`, `|note` (the human's words on that step), `|raw` (no data frame). A value that is not there is empty.
+
+### Programs and conversations
+Both need a worker and a dispatcher that know the options (`kombinat module run worker -- help` lists `--tools`) and an agent whose driver can do them, which today is `claude`. A step that does not ask for them runs as before.
+- `"tools": "cad"` gives the step's agent the servers of the set `cad` from the worker's config, and no other step gets them. Each such job waits for a stamp that lists the servers, also without a directory. The page shows the set on the step and before the start.
+- `"keep_session": true` keeps the step's conversation. When the human sends the step back, reopens it, or it repeats because an earlier stage changed, the next job goes on with it: same agent, with the remarks and the handoff as they are now instead of the whole order and the old report. A repeat after a changed stage gets its whole order again, with the new results.
+- When the conversation cannot go on (it is gone, the directory changed, the job broke, the settings send the step to another module), the step waits for the human as failed and says why. It never starts anew by itself; `retry` does, with the whole order, the last report and the remarks. A refused stamp or a set the worker does not allow leaves the conversation as it was.
+- A step inside a loop has a conversation per round, so the rounds of a loop do not share one. The coordinator keeps none.
+- A kept conversation lies unredacted in the files of the agent's program.
 
 ### Projects in stages
 - `project: {}` makes a staged project: each step with `review: true` is a stage with an agent of its own that the human accepts, sends back with remarks, or reopens later. After a reopened stage everything built on it is done and accepted again.
@@ -35,10 +43,10 @@
 - Events: `workflows.created`, `.started`, `.job`, `.step`, `.waiting`, `.begun`, `.approved`, `.rejected`, `.reopened`, `.retried`, `.noted`, `.paused`, `.resumed`, `.stopped`, `.done`, `.failed`. Waiting, paused by the budget, done and failed also become notifications.
 - Page (`ui/page.js`): what waits for the human first, the stages with their reports and decisions, the handoff, the library with a form per workflow, and the definition as JSON.
 
-### Limits of 0.1.0
-- A worker job is one prompt and one answer. An agent that is asked again starts anew: it gets its last report and the human's remarks, not its old conversation. There is no terminal to type into.
-- Agents with `needs` `none` or `read` see their prompt only, not the project's files.
-- No block editor, no workflow inside a workflow, no cost limit in money (the worker reports no cost). Programs such as MCP servers cannot be connected per stage: the worker has no option for it.
+### Limits of 0.2.0
+- A worker job is one prompt and one answer. Without `keep_session` an agent that is asked again starts anew, with its last report and the human's remarks. There is no terminal to type into.
+- Agents with `needs` `none` or `read` see their prompt only, not the project's files, and with `tools` what the set's servers show them.
+- No block editor, no workflow inside a workflow, no cost limit in money (the worker reports no cost).
 - The schedule cannot start a workflow yet.
 
 ## Configuration
@@ -61,6 +69,7 @@
 - Prerequisites: Go to build; `worker` with its loop running, `fleet` with agents, `approvals` for steps in a directory; `dispatcher` for `auto`; `notifications` for messages.
 - Grants: add `"workflows:*"` to `modules.grants` in `config/core.local.toml` (repeat the entries of `config/core.toml`: lists are replaced, not merged) and restart the core. `worker` runs the engine, `modules.call` reaches the modules, `events.read` wakes it at once.
 - Steps in a directory: in `config/worker.local.toml` set `[workdir]` `roots` to the project roots and `actors` to `["cli", "web", "tui", "module:workflows"]`. For `auto` agents add `module:dispatcher` there, and `module:workflows` to `gates.dir_actors` in `config/dispatcher.local.toml`.
+- Steps with `tools`: define the set in `config/worker.local.toml` (`[[tools.servers]]`, see the worker's MODULE.md) and set `[tools]` `actors` to `["cli", "web", "tui", "module:workflows"]`. For `auto` agents add `module:dispatcher` there, and `module:workflows` to `gates.tools_actors` in `config/dispatcher.local.toml`. `keep_session` needs no setting.
 - Long stages: raise the agent's `timeout_seconds` in the fleet, or the worker's `run.timeout_seconds` (900 by default).
 - Decisions in the web panel need the panel's own token (`secrets/token-web`, see the setup of `interfaces-web`): without it the panel is the actor `api`, which may be an agent too, and is refused.
 - Enable: `kombinat module enable workflows`.

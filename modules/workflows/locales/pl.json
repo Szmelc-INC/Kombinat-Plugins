@@ -47,6 +47,8 @@
   "module.workflows.ui.title": "Nazwa przebiegu",
   "module.workflows.ui.dir": "Katalog projektu",
   "module.workflows.ui.dirhelp": "Ścieżka bezwzględna. Wykonawca musi mieć na nią zgodę, a każde zadanie w niej wymaga Twojej pieczątki.",
+  "module.workflows.ui.tools": "narzędzia: {set}",
+  "module.workflows.ui.continues": "ciąg dalszy rozmowy z #{id}",
   "module.workflows.ui.textagent": "Agent do kroków tekstowych",
   "module.workflows.ui.fullagent": "Agent do kroków w katalogu",
   "module.workflows.ui.agenthelp": "Puste: tak jak w przepływie lub w ustawieniach.",

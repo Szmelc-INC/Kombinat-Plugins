@@ -47,6 +47,8 @@
   "module.workflows.ui.title": "Name of this run",
   "module.workflows.ui.dir": "Project directory",
   "module.workflows.ui.dirhelp": "An absolute path. The worker must allow it, and every job there needs your stamp.",
+  "module.workflows.ui.tools": "tools: {set}",
+  "module.workflows.ui.continues": "goes on with the conversation of #{id}",
   "module.workflows.ui.textagent": "Agent for text steps",
   "module.workflows.ui.fullagent": "Agent for steps in the directory",
   "module.workflows.ui.agenthelp": "Empty: as the workflow or the settings say.",

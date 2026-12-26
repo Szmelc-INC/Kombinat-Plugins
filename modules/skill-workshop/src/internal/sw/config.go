@@ -141,8 +141,9 @@ const (
 	placeShared   = "shared"   // a third party that may keep the prompt or train on it
 )
 
-// placeOf judges one agent. The registry has no field for it, so everything
-// that is not plainly local or a harness the human set up counts as shared.
+// placeOf judges one agent. Only one that the fleet lists with shares_prompts
+// = false can be anything but shared; a missing field says nothing. Of those,
+// what is not plainly local or a harness the human set up still counts as shared.
 func (c Config) placeOf(a fleetAgent) string {
 	local := a.Kind == "test" || a.Kind == "local"
 	switch {
@@ -153,8 +154,7 @@ func (c Config) placeOf(a fleetAgent) string {
 			return placeLocal
 		}
 		return placeProvider
-	case strings.HasPrefix(a.Source, "module:"), strings.HasSuffix(a.Model, "cloud"),
-		strings.HasPrefix(strings.ToLower(a.Description), "shares prompts"):
+	case a.Shares == nil || *a.Shares, strings.HasPrefix(a.Source, "module:"), strings.HasSuffix(a.Model, "cloud"):
 		return placeShared
 	case local:
 		return placeLocal

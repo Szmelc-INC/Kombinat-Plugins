@@ -63,20 +63,23 @@ func TestPlace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.Sharing.Marked, c.Sharing.Unmarked = []string{"odd-*", "both"}, []string{"paid", "both"}
+	c.Sharing.Marked, c.Sharing.Unmarked = []string{"odd-*", "both"}, []string{"paid", "both", "trusted"}
+	no, yes := false, true
 	for _, x := range []struct {
 		a    fleetAgent
 		want string
 	}{
-		{fleetAgent{Name: "claude", Kind: "harness", Source: "discovered"}, placeProvider},
-		{fleetAgent{Name: "small", Kind: "local"}, placeLocal},
-		{fleetAgent{Name: "big", Kind: "local", Model: "big:120b-cloud"}, placeShared},
-		{fleetAgent{Name: "gift", Kind: "test", Source: "module:other"}, placeShared},
-		{fleetAgent{Name: "told", Kind: "test", Description: "Shares prompts with third parties. Free."}, placeShared},
-		{fleetAgent{Name: "remote", Kind: "api"}, placeShared},
-		{fleetAgent{Name: "paid", Kind: "api"}, placeProvider},
-		{fleetAgent{Name: "odd-one", Kind: "harness"}, placeShared},
-		{fleetAgent{Name: "both", Kind: "local"}, placeShared},
+		{fleetAgent{Name: "claude", Kind: "harness", Source: "discovered", Shares: &no}, placeProvider},
+		{fleetAgent{Name: "small", Kind: "local", Shares: &no}, placeLocal},
+		{fleetAgent{Name: "big", Kind: "local", Model: "big:120b-cloud", Shares: &no}, placeShared},
+		{fleetAgent{Name: "gift", Kind: "test", Source: "module:other", Shares: &no}, placeShared},
+		{fleetAgent{Name: "told", Kind: "test", Shares: &yes}, placeShared},
+		{fleetAgent{Name: "silent", Kind: "harness", Shares: nil}, placeShared},
+		{fleetAgent{Name: "trusted", Kind: "harness", Shares: &yes}, placeProvider},
+		{fleetAgent{Name: "remote", Kind: "api", Shares: &no}, placeShared},
+		{fleetAgent{Name: "paid", Kind: "api", Shares: &no}, placeProvider},
+		{fleetAgent{Name: "odd-one", Kind: "harness", Shares: &no}, placeShared},
+		{fleetAgent{Name: "both", Kind: "local", Shares: &no}, placeShared},
 	} {
 		if got := c.placeOf(x.a); got != x.want {
 			t.Errorf("%s: %s, want %s", x.a.Name, got, x.want)

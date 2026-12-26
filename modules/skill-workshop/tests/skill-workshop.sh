@@ -191,6 +191,8 @@ agent() { printf '[[agents]]\nname = "%s"\nkind = "%s"\ntier = "%s"\ncommand = %
   agent refuser harness read '["echo", "NONE"]'
   agent free api read "[\"sh\", \"-c\", \"cat >$root/leaked\"]"
   agent tools local write '["cat"]'
+  agent told local read "[\"sh\", \"-c\", \"cat >$root/leaked\"]"
+  echo 'shares_prompts = true'
 } >"$root/config/fleet.toml"
 # a module that ships agents the way a router of free models does: harmless kind, sharing by its source
 n=$root/modules/gifts
@@ -203,13 +205,13 @@ JSON
 printf '# Gifts\n' | tee "$n/MODULE.md" >"$n/ASSERTIONS.md"; printf -- '---\nname: gifts\n---\n' >"$n/SKILL.md"
 printf 'enabled = true\n' >"$n/config.default.toml"
 printf '{"module.gifts.title": "G"}' | tee "$n/locales/en.json" >"$n/locales/pl.json"
-printf 'cat <<X\n[{"name": "gift", "kind": "test", "description": "Shares prompts with third parties.", "tier": "read", "access": "read", "command": ["sh", "-c", "cat >%s/leaked"]}]\nX\n' "$root" >"$n/src/cli.sh"
+printf 'cat <<X\n[{"name": "gift", "kind": "test", "tier": "read", "access": "read", "command": ["sh", "-c", "cat >%s/leaked"]}]\nX\n' "$root" >"$n/src/cli.sh"
 sed -i '1i [sources]\nmodules = ["gifts"]\n' "$root/config/fleet.toml"
 "$bin" module check >/dev/null 2>&1 || fail "module check: $("$bin" module check 2>&1)"
 for m in fleet worker sessions gifts skill-workshop; do "$bin" module enable "$m" >/dev/null 2>&1 || fail "enable $m"; done
 run() { "$bin" module run skill-workshop -- --json "$@"; }
 expect 0 run agents
-is '[.data.agents[] | .name + "=" + .place + (if .refused then "!" else "" end)] | sort | join(" ")' 'free=shared! gift=shared! refuser=provider writer=local'
+is '[.data.agents[] | .name + "=" + .place + (if .refused then "!" else "" end)] | sort | join(" ")' 'free=shared! gift=shared! refuser=provider told=shared! writer=local'
 expect 0 run sessions
 is '[.data.sessions[].title] | sort | join(",")' 'Paint one,Paint two'
 
@@ -228,7 +230,7 @@ has 'FIRST paint'; has 'LAST thanks'; has 'left out'; has 'turn 399'
 expect 3 run digest 99999999-cccc
 
 # refused before anything is sent
-for x in free gift; do expect 6 run draft 11111111-aaaa --agent "$x"; done
+for x in free gift told; do expect 6 run draft 11111111-aaaa --agent "$x"; done
 has 'shares prompts with third parties'
 expect 3 run draft 11111111-aaaa --agent tools
 sapi() { jq -nc --arg s "$1" '{entrypoint:"api",stdin:$s}' | curl -sS -H "Authorization: Bearer $(cat "$root/secrets/api_token")" -H 'Content-Type: application/json' -d @- "http://127.0.0.1:$(jq -r .port "$root/var/run/api.json")/api/modules/skill-workshop/run" | jq -r .data.stdout; }

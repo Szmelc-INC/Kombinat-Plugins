@@ -4,6 +4,7 @@
 # It touches only what carries this module's mark; an endpoint somebody else set up is used, never changed.
 # shellcheck disable=SC2016 # the single-quoted programs are jq, not shell
 set -euo pipefail
+LC_ALL=C # ranges such as [!-~] mean ASCII, whatever the locale
 umask 077
 
 # The upstream version: a commit, whose hash covers every file in it; npm checks each package against its lock file.

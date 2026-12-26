@@ -6,6 +6,7 @@
 # The key is read here, at call time, and reaches curl through a pipe: never an argument, a file or a message.
 # shellcheck disable=SC2016 # the single-quoted programs are jq, not shell
 set -euo pipefail
+LC_ALL=C # ranges such as [!-~] mean ASCII, whatever the locale
 umask 077
 die() { # die CODE TEXT
   printf 'tokens-router: %s\n' "$2" >&2

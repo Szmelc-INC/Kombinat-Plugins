@@ -1,5 +1,5 @@
 # Sessions
-> Coding-agent sessions on this machine: what runs, what waits for the human, what came before, and a reader for each conversation. Version 0.1.0; entrypoints: api, cli, worker.
+> Coding-agent sessions on this machine: what runs, what waits for the human, what came before, and a reader for each conversation. Version 0.1.1; entrypoints: api, cli, worker.
 
 ## How it works
 - Sources: the files Claude Code keeps for itself in its configuration directory: `sessions/PID.json` (running sessions), `jobs/ID/state.json` (background sessions) and `projects/*/ID.jsonl` (conversations). The module reads them and never writes them. They are no public interface, so every field is read defensively: an unknown shape costs a title or a state, not the list.
@@ -16,7 +16,7 @@
 - Page (`ui/page.js`): the list with search and filter, the conversation with its tools folded, files, details with a command to continue in a terminal. It follows an open conversation every 10 seconds, only while its agent works.
 - `log_stdout` is false: conversations never land in the event log. Titles and reasons do, with the watcher's events.
 - Exit codes: 0 ok, 1 `internal`, 2 `invalid`, 3 `not_found`, 5 `config`, 7 `forbidden`.
-- Limits of 0.1.0: Claude Code only; no terminal in the browser and nothing that starts or stops a session.
+- Limits of 0.1: Claude Code only; no terminal in the browser and nothing that starts or stops a session.
 
 ## Configuration
 - `enabled` (boolean, default `false`) — whether the module is on before any `kombinat module enable` or `disable` ran.

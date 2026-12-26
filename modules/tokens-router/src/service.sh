@@ -4,6 +4,7 @@
 # It touches only what carries this module's mark; an endpoint somebody else set up is used, never changed.
 # shellcheck disable=SC2016 # the single-quoted programs are jq, not shell
 set -euo pipefail
+LC_ALL=C # ranges such as [!-~] mean ASCII, whatever the locale
 umask 077
 
 # The upstream version: a commit, whose hash covers every file in it; npm checks each package against its lock file.
@@ -25,7 +26,7 @@ usage() {
 Usage: bash src/service.sh COMMAND
   install                    download FreeLLMAPI $VERSION, build it and run it as a user service
   provider PLATFORM [LABEL]  give the service a provider's key (typed without echo, or on stdin)
-  key [endpoint|public]      keep the key of an endpoint that already runs (typed without echo, or on stdin)
+  key [endpoint|public|router]  keep the key of an endpoint that already runs (typed without echo, or on stdin)
   status                     keys, the endpoint, the service
   logs [-f]                  the service's journal
   uninstall                  remove the service and its program; its data stays
@@ -244,7 +245,7 @@ provider() {
 
 keep_key() {
   local backend=${1:-endpoint} file had=''
-  [[ $backend == endpoint || $backend == public ]] || die 2 "key takes endpoint or public"
+  [[ $backend == endpoint || $backend == public || $backend == router ]] || die 2 "key takes endpoint, public or router"
   file=$(secret_file "$backend")
   [[ ! -L $file && (! -e $file || -f $file) ]] || die 4 "secrets/${file##*/} is not a plain file"
   [[ ! -e $file ]] || had=' (the old one was replaced)'

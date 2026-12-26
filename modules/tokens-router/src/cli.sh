@@ -76,12 +76,13 @@ key_state() {
 }
 endpoint_key=$(key_state endpoint)
 public_key=$(key_state public)
+router_key=$(key_state router)
 
 # Every agent with what the fleet needs, and "missing" when it cannot run. The kind is "test" because the dispatcher
 # takes such agents only when somebody names them; as "api" it would count them as a paid cloud and share prompts unasked.
-agents=$(printf '%s' "$cfg" | jq -c --arg adapter "$here/adapter.sh" --arg secrets "$root/secrets/" --arg ek "$endpoint_key" --arg pk "$public_key" '
+agents=$(printf '%s' "$cfg" | jq -c --arg adapter "$here/adapter.sh" --arg secrets "$root/secrets/" --arg ek "$endpoint_key" --arg pk "$public_key" --arg rk "$router_key" '
   . as $c | .agents | map(
-    $c[.backend] as $b | (if .backend == "endpoint" then $ek else $pk end) as $key
+    $c[.backend] as $b | (if .backend == "endpoint" then $ek elif .backend == "router" then $rk else $pk end) as $key
     | {name, backend, model, timeout_seconds, url: $b.url, shares_prompts: true,
        description: ("Shares prompts with third parties. " + (.description // "")),
        missing: (if $b.url == "" then "\(.backend).url is empty"
@@ -135,10 +136,10 @@ EOF
     if [ -f "$file" ]; then
       service=$(systemctl --user is-active "$unit" 2>/dev/null) || service=${service:-unknown}
     fi
-    out=$(printf '%s' "$agents" | jq --arg url "$url" --arg ek "$endpoint_key" --arg pk "$public_key" --argjson models "$models" \
+    out=$(printf '%s' "$agents" | jq --arg url "$url" --arg ek "$endpoint_key" --arg pk "$public_key" --arg rk "$router_key" --argjson models "$models" \
       --arg problem "${problem:-}" --arg service "$service" --argjson cfg "$cfg" '
       {endpoint: {url: $url, key: $ek, answers: ($problem == ""), models: $models, problem: $problem},
-       public: {url: $cfg.public.url, key: $pk}, service: $service,
+       public: {url: $cfg.public.url, key: $pk}, router: {url: $cfg.router.url, key: $rk}, service: $service,
        agents: {ready: (map(select(.missing == "")) | length), all: length}}')
     if $json; then
       printf '%s\n' "$out"
@@ -149,6 +150,8 @@ EOF
         "  service       " + (if .service == "absent" then "not installed by this module" else .service end),
         "Public service  " + (if .public.url == "" then "off" else "\(.public.url) (not asked here)" end),
         "  key           \(.public.key)",
+        "Router          \(.router.url) (not asked here)",
+        "  key           \(.router.key)",
         "Agents          \(.agents.ready) of \(.agents.all) can run; prompts go to third parties"'
     fi
     ;;

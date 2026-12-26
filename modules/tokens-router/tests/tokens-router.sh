@@ -124,21 +124,25 @@ chmod 600 "$key"
 [[ $(requests | wc -l) == $((before + 1)) ]] || fail "a refused call still reached the service"
 
 # ---- the cli, standalone -----------------------------------------------------------------
-cfg() { jq -nc --arg u "$url" --arg p "http://localhost:$port/v1" "{endpoint: {url: \$u}, public: {url: \$p}} * (${1:-{\}})"; }
+cfg() { jq -nc --arg u "$url" --arg p "http://localhost:$port/v1" "{endpoint: {url: \$u}, public: {url: \$p}, router: {url: \$u}} * (${1:-{\}})"; }
 cli() { KOMBINAT_CONFIG=$given sh "$here/src/cli.sh" "$@"; }
 given=$(cfg)
 expect 0 cli --json agents
-is '.agents | length' 5
-is '[.agents[] | select(.missing == "") | .name] | join(",")' free-auto,free-smart,free-fast,free-fusion,pollinations
+is '.agents | length' 7
+is '[.agents[] | select(.missing == "") | .name] | join(",")' free-auto,free-smart,free-fast,free-fusion,pollinations,router-auto,router-web
 is '.agents | all(.shares_prompts and (.description | startswith("Shares prompts with third parties.")))' true
 expect 0 cli --json fleet-agents
 is 'map(.kind + .access + .tier) | unique | join(",")' testreadread
 is '.[0].command | join(" ")' "bash $here/src/adapter.sh --url $url --model auto --timeout 297 --key-file $key"
 is '.[4].command | index("--key-file")' null
+is '.[6].command | join(" ")' "bash $here/src/adapter.sh --url $url --model wrapi/auto --timeout 597"
 hasnt "$out" test-key-1
 given=$(cfg '{public: {url: ""}}')
 expect 0 cli --json fleet-agents
-is 'map(.name) | join(",")' free-auto,free-smart,free-fast,free-fusion
+is 'map(.name) | join(",")' free-auto,free-smart,free-fast,free-fusion,router-auto,router-web
+given=$(cfg '{router: {key_file: "tokens-router-szmelc"}}')
+expect 0 cli --json fleet-agents
+is 'map(.name) | join(",")' free-auto,free-smart,free-fast,free-fusion,pollinations
 given=$(cfg)
 expect 0 cli --json status
 is '[.endpoint.answers, .endpoint.models, .endpoint.key, .service] | join("|")' 'true|2|present|absent'
@@ -149,7 +153,7 @@ has "$out" 'HTTP 401'
 hasnt "$out" wrong-key-1
 rm -f "${key:?}"
 expect 0 cli --json fleet-agents
-is 'map(.name) | join(",")' pollinations
+is 'map(.name) | join(",")' pollinations,router-auto,router-web
 expect 0 cli agents
 has "$out" 'no key in secrets/tokens-router'
 expect 0 cli snippet
@@ -160,6 +164,7 @@ expect 2 cli agents extra
 for c in install uninstall provider key logs; do expect 7 cli "$c"; done
 for bad in '{endpoint: {url: "http://10.0.0.1:80/v1"}}' '{endpoint: {url: "https://example.com/v1"}}' '{public: {url: "http://example.com:80"}}' \
   '{endpoint: {key_file: "api_token"}}' '{public: {key_file: "../x"}}' '{public: {key_file: "tokens-router"}}' '{agents: {}}' \
+  '{router: {url: "https://example.com/v1"}}' '{router: {url: "http://10.0.0.1:8788/v1"}}' '{router: {key_file: "tokens-router"}}' \
   '{agents: [{name: "a", backend: "endpoint", model: "-x", timeout_seconds: 60}]}' '{agents: [{name: "a", backend: "x", model: "x", timeout_seconds: 60}]}' \
   '{agents: [{name: "a", backend: "public", model: "x", timeout_seconds: 60}, {name: "a", backend: "public", model: "x", timeout_seconds: 60}]}'; do
   given=$(cfg "$bad")
@@ -311,16 +316,23 @@ expect 0 sv key <<<'my-own-key-5'
 hasnt "$out$err" my-own-key-5
 [[ $(cat "$key") == my-own-key-5 && $(stat -c %a "$key") == 600 ]] || fail "key: $(ls -l "$key")"
 expect 5 sv key public <<<'my-own-key-5'
+expect 5 sv key router <<<'my-own-key-5' # no key_file for it in the config
+given=$(cfg '{router: {key_file: "tokens-router-szmelc"}}')
+expect 0 sv key router <<<'my-own-key-6'
+[[ $(cat "$key-szmelc") == my-own-key-6 && $(cat "$key") == my-own-key-5 ]] || fail "the router's key"
+rm -f "${key:?}-szmelc"
+given=$(cfg)
 
 # ---- in the core, with the fleet and the worker when they are there ----------------------------
 cp -R "$here" "$root/modules/tokens-router"
 "$bin" module check >/dev/null 2>&1 || fail "module check: $("$bin" module check 2>&1)"
 diff <("$bin" --json config show tokens-router | jq -S .) <(jq -S . "$here/src/defaults.json") >/dev/null || fail "config.default.toml and defaults.json disagree"
-printf '[endpoint]\nurl = "%s"\n[public]\nurl = ""\n' "$url" >"$root/config/tokens-router.toml"
+printf '[endpoint]\nurl = "%s"\n[public]\nurl = ""\n[router]\nurl = "%s"\n' "$url" "$url" >"$root/config/tokens-router.toml"
 "$bin" module enable tokens-router >/dev/null 2>&1
 expect 0 "$bin" module run tokens-router -- --json fleet-agents
 is '.[0].command[1]' "$root/modules/tokens-router/src/adapter.sh"
 is '.[0].command | last' "$key"
+is 'map(.name) | join(",")' free-auto,free-smart,free-fast,free-fusion,router-auto,router-web
 expect 0 env -u KOMBINAT_CONFIG KOMBINAT_BIN="$bin" bash "$root/modules/tokens-router/src/service.sh" status
 has "$out" "$url"
 if [[ -d $core/modules/fleet && -d $core/modules/worker ]]; then
@@ -332,7 +344,7 @@ if [[ -d $core/modules/fleet && -d $core/modules/worker ]]; then
   printf '[sources]\nmodules = ["tokens-router"]\n' >"$root/config/fleet.toml"
   expect 0 "$bin" module run fleet -- --json agents
   is '[.agents[] | select(.source == "module:tokens-router") | "\(.name):\(.tier):\(.access):\(.found)"] | join(",")' \
-    free-auto:read:read:true,free-smart:read:read:true,free-fast:read:read:true,free-fusion:read:read:true
+    free-auto:read:read:true,free-smart:read:read:true,free-fast:read:read:true,free-fusion:read:read:true,router-auto:read:read:true,router-web:read:read:true
   expect 0 "$bin" module run worker -- enqueue free-auto --prompt 'hello from a job'
   expect 0 "$bin" module run worker -- run --once
   expect 0 "$bin" module run worker -- output 1

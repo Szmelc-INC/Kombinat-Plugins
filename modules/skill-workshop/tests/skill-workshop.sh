@@ -112,7 +112,7 @@ printf 'late\n' >>"$src/shed/refs/colours.md"
 expect 4 api <<<"$(jq -nc --arg p "$src/shed" --arg s "$seen" '{op:"install",path:$p,replace:true,sha256:$s}')"
 expect 0 sw install "$src/shed" --replace
 t=$(jq -r .data.trash <<<"$out")
-[[ $(cd "$a/skills/shed" && find . -type f | sort | tr '\n' ' ') == './SKILL.md ./refs/colours.md ./run.sh ' && -x $a/skills/shed/run.sh ]] || fail "installed: $(ls -lR "$a/skills/shed")"
+[[ $(cd "$a/skills/shed" && find . -type f | LC_ALL=C sort | tr '\n' ' ') == './SKILL.md ./refs/colours.md ./run.sh ' && -x $a/skills/shed/run.sh ]] || fail "installed: $(ls -lR "$a/skills/shed")"
 expect 0 sw install "$src/fence" --home linux-2
 [[ -f $b/skills/fence/SKILL.md ]] || fail "not installed in the second home"
 

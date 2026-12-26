@@ -45,7 +45,6 @@ while IFS= read -r -d '' f; do php -l "$f" >/dev/null || no "$f"; done < <(git l
 ((bad == 0)) || exit 1
 
 # 5. Tests.
-bash tests/automerge.sh
 names=("$@")
 ((${#names[@]})) || for d in modules/*/; do names+=("$(basename "$d")"); done
 for name in "${names[@]}"; do

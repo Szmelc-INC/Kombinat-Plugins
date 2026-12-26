@@ -79,12 +79,12 @@ public_key=$(key_state public)
 router_key=$(key_state router)
 
 # Every agent with what the fleet needs, and "missing" when it cannot run. The kind is "test" because the dispatcher
-# takes such agents only when somebody names them; as "api" it would count them as a paid cloud and share prompts unasked.
+# takes such agents only when somebody names them; a dispatcher older than 0.3.0 would count them as a paid cloud as "api".
 agents=$(printf '%s' "$cfg" | jq -c --arg adapter "$here/adapter.sh" --arg secrets "$root/secrets/" --arg ek "$endpoint_key" --arg pk "$public_key" --arg rk "$router_key" '
   . as $c | .agents | map(
     $c[.backend] as $b | (if .backend == "endpoint" then $ek elif .backend == "router" then $rk else $pk end) as $key
     | {name, backend, model, timeout_seconds, url: $b.url, shares_prompts: true,
-       description: ("Shares prompts with third parties. " + (.description // "")),
+       description: (.description // ""),
        missing: (if $b.url == "" then "\(.backend).url is empty"
                  elif $key == "missing" then "no key in secrets/\($b.key_file)"
                  elif $key == "unsafe" then "secrets/\($b.key_file) must be a file only its owner can read (chmod 600)"
@@ -100,7 +100,7 @@ case $command in
   fleet-agents)
     # The fleet asks as the last hop of a chain of calls: no network and no other module here.
     printf '%s' "$agents" | jq -c 'map(select(.missing == "")
-      | {name, description, kind, access: "read", tier: "read", command, timeout_seconds, pool})'
+      | {name, description, shares_prompts, kind, access: "read", tier: "read", command, timeout_seconds, pool})'
     ;;
 
   agents)

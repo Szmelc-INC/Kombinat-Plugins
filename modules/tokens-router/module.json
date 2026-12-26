@@ -1,7 +1,7 @@
 {
   "name": "tokens-router",
   "display_name": "Tokens router",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Free models as agents without tools: a local multi-provider endpoint (FreeLLMAPI), a public model without a key and the Szmelc router (szmelc-router), offered to the fleet and marked as sharing prompts; the endpoint's own user service is installed by the human.",
   "depends": [],
   "provides": {

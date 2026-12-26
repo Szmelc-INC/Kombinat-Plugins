@@ -1,7 +1,7 @@
 # Tokens router — assertions
 > Deterministic invariants that gate every action.
 
-- Invariant: every agent has access `read`, tier `read` and a description beginning with "Shares prompts with third parties."; a request carries no tools.
+- Invariant: every agent has access `read`, tier `read` and `shares_prompts: true`, in `agents` and in `fleet-agents`; a request carries no tools.
 - Invariant: a key is never an argument, an output, an event or part of an error; check: `tests/tokens-router.sh` looks for each test key in all of them.
 - Precondition: a key file is `secrets/tokens-router` or `secrets/tokens-router-NAME`, readable by its owner only; the core's tokens in the same directory are refused.
 - Precondition: a request goes to `https`, or to `http` on this machine; redirects and proxies are refused.

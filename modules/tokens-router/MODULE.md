@@ -1,11 +1,11 @@
 # Tokens router
-> Free models as agents without tools: a local multi-provider endpoint (FreeLLMAPI) and a public model without a key. Version 0.1.0; entrypoints: cli.
+> Free models as agents without tools: a local multi-provider endpoint (FreeLLMAPI), a public model without a key and the Szmelc router. Version 0.2.0; entrypoints: cli.
 
 **Every prompt given to one of these agents leaves this machine.** It goes to third parties whose free tiers may keep it and train on it. Nothing confidential belongs there.
 
 ## How it works
 - Agents: the module ships them to the fleet, which asks for them with `--json fleet-agents` when `tokens-router` is in its `sources.modules`. Each is a command agent at access `read` and tier `read`; its description begins with "Shares prompts with third parties."
-- Backends: `endpoint` is an OpenAI-compatible service on this machine that spreads requests over the free tiers of many providers, one set up here or one that already runs. `public` is a service on the internet, asked without a key by default.
+- Backends: `endpoint` is an OpenAI-compatible service on this machine that spreads requests over the free tiers of many providers, one set up here or one that already runs. `public` is a service on the internet, asked without a key by default. `router` is szmelc-router, the Szmelc stack's one OpenAI-compatible endpoint on this machine (`http://127.0.0.1:8788/v1`; 8787 is WrAPI and never the default), asked without a key by default: its route `auto` picks API sources, and `wrapi/auto` is WrAPI's web chats, slow (10-90 s), so `router-web` waits up to 600 s. The module only asks it; it starts and installs nothing of it.
 - A job: the worker runs `src/adapter.sh` with the prompt on stdin. It sends one `chat/completions` request without tools and prints the answer. An empty answer, a wish for a tool, a redirect or an HTTP error fails the job with one line; a limit says `HTTP 429: rate limit`, which the fleet's meter understands.
 - Keys: files in the root's `secrets/`, named `tokens-router` or `tokens-router-NAME`, readable by their owner only. The adapter reads the key when it asks and hands it to curl through a pipe: it is never an argument and never in an answer, a message or an event. Agents whose key is missing are left out of the registry; `agents` says why.
 - Dispatcher: it takes these agents only when somebody names them, never by its own choice, whatever its `share` says. The registry has no field for "free external service": an agent with a command of its own and the kind `api` counts there as a paid cloud and would get work even with `share = false`. So the agents carry the kind `test`. Letting the dispatcher choose them needs such a field in the core.
@@ -15,11 +15,11 @@
   - `install` refuses, before anything is downloaded, when a FreeLLMAPI service, an unknown directory or unit under its names, a listener on the port or another endpoint's key is already there.
   - `provider` hands a provider's key to the service at a restart; the service keeps it encrypted and the file it came in is emptied.
   - The service itself contacts the providers, and its makers for a signed list of models.
-- Commands (`kombinat module run tokens-router -- [--json] COMMAND`): `agents`, `status` (asks the local endpoint only), `snippet`, `config`, `fleet-agents`. In a terminal, `bash modules/tokens-router/src/service.sh COMMAND`: `install`, `provider PLATFORM [LABEL]`, `key [endpoint|public]`, `status`, `logs [-f]`, `uninstall`.
+- Commands (`kombinat module run tokens-router -- [--json] COMMAND`): `agents`, `status` (asks the local endpoint only), `snippet`, `config`, `fleet-agents`. In a terminal, `bash modules/tokens-router/src/service.sh COMMAND`: `install`, `provider PLATFORM [LABEL]`, `key [endpoint|public|router]`, `status`, `logs [-f]`, `uninstall`.
 - Exit codes: 0 ok, 1 a failure, 2 usage, 3 nothing installed, 4 refused because of what is there, 5 config, 7 only for the human.
 - Pollinations: its makers now describe only a service with a key. When the address without a key stops answering, set `public.url = "https://gen.pollinations.ai/v1"`, `public.key_file = "tokens-router-public"` and a `model` from their list, then run `service.sh key public`.
 - It emits no events of its own; the worker's events cover the jobs.
-- Limits of 0.1.0: one answer per job, no streaming and no conversation; no choice of model per job (the fleet allows that only for its own drivers: add an agent instead). A chain of calls through the core is at most three deep, so agents shipped by any module are out of reach when another module, such as the schedule, sends work through the dispatcher (dispatcher, worker, fleet, this module): queue such work from the CLI or the web interface, or let the module call the worker itself.
+- Limits of 0.2.0: one answer per job, no streaming and no conversation; no choice of model per job (the fleet allows that only for its own drivers: add an agent instead). A chain of calls through the core is at most three deep, so agents shipped by any module are out of reach when another module, such as the schedule, sends work through the dispatcher (dispatcher, worker, fleet, this module): queue such work from the CLI or the web interface, or let the module call the worker itself.
 
 ## Configuration
 - `enabled` (boolean, default `false`) — whether the module is on before any `kombinat module enable` or `disable` ran.
@@ -27,7 +27,9 @@
 - `endpoint.key_file` (string, default `tokens-router`) — its key's file in `secrets/`; `""` = no key.
 - `public.url` (string, default `https://text.pollinations.ai/openai`) — the public service, `https`; `""` = off.
 - `public.key_file` (string, default `""`) — a key's file for it, e.g. `tokens-router-public`; `""` = no key.
-- `agents` (array of tables) — `name`, `backend` (`endpoint` or `public`), `model`, `timeout_seconds` (10–3600), `description` (at most 250 bytes). A list in `config/tokens-router.local.toml` replaces the shipped one whole: `free-auto`, `free-smart`, `free-fast`, `free-fusion` and `pollinations`.
+- `router.url` (string, default `http://127.0.0.1:8788/v1`) — szmelc-router; http on this machine only.
+- `router.key_file` (string, default `""`) — a key's file for it, e.g. `tokens-router-router`; `""` = no key; not the endpoint's or the public one.
+- `agents` (array of tables) — `name`, `backend` (`endpoint`, `public` or `router`), `model`, `timeout_seconds` (10–3600), `description` (at most 250 bytes). A list in `config/tokens-router.local.toml` replaces the shipped one whole: `free-auto`, `free-smart`, `free-fast`, `free-fusion`, `pollinations`, `router-auto` and `router-web`.
 
 An invalid value stops every command with exit code 5 and a message naming the key.
 

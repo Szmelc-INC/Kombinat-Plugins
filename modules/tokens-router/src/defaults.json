@@ -8,6 +8,10 @@
     "url": "https://text.pollinations.ai/openai",
     "key_file": ""
   },
+  "router": {
+    "url": "http://127.0.0.1:8788/v1",
+    "key_file": ""
+  },
   "agents": [
     {
       "name": "free-auto",
@@ -43,6 +47,20 @@
       "model": "openai-fast",
       "timeout_seconds": 180,
       "description": "A small public model from Pollinations, without an account or a key."
+    },
+    {
+      "name": "router-auto",
+      "backend": "router",
+      "model": "auto",
+      "timeout_seconds": 300,
+      "description": "The Szmelc router's own route auto: API sources picked and failed over by szmelc-router on this machine."
+    },
+    {
+      "name": "router-web",
+      "backend": "router",
+      "model": "wrapi/auto",
+      "timeout_seconds": 600,
+      "description": "The Szmelc router's web chats through WrAPI: free, slow (10-90 s) and without an API key."
     }
   ]
 }

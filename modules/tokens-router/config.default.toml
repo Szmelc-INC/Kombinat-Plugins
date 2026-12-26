@@ -15,9 +15,15 @@ url = "https://text.pollinations.ai/openai"
 # string — file in secrets/ with a key for it (tokens-router-NAME); "" = no key.
 key_file = ""
 
+[router]
+# string — base URL of szmelc-router, the Szmelc stack's one OpenAI-compatible endpoint (never WrAPI's 8787); loopback only.
+url = "http://127.0.0.1:8788/v1"
+# string — file in secrets/ with its key (tokens-router-NAME, not the endpoint's or the public one); "" = no key.
+key_file = ""
+
 # The agents. A list in config/tokens-router.local.toml replaces this one whole.
 #   name            kebab-case, unique
-#   backend         endpoint or public
+#   backend         endpoint, public or router
 #   model           the model name sent; letters, digits and ._:/@+-
 #   timeout_seconds 10-3600
 #   description     one line, at most 250 bytes; "Shares prompts with third parties." is put before it
@@ -55,3 +61,17 @@ backend = "public"
 model = "openai-fast"
 timeout_seconds = 180
 description = "A small public model from Pollinations, without an account or a key."
+
+[[agents]]
+name = "router-auto"
+backend = "router"
+model = "auto"
+timeout_seconds = 300
+description = "The Szmelc router's own route auto: API sources picked and failed over by szmelc-router on this machine."
+
+[[agents]]
+name = "router-web"
+backend = "router"
+model = "wrapi/auto"
+timeout_seconds = 600
+description = "The Szmelc router's web chats through WrAPI: free, slow (10-90 s) and without an API key."

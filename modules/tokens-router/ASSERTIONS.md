@@ -12,3 +12,4 @@
 - Precondition: nothing is built unless the download is the pinned commit and every package in its lock file has a checksum.
 - Invariant: `uninstall` removes only what carries the module's mark and the key the service gave; data stays.
 - Fallback: a provider key the service does not accept is dropped and the service starts as before.
+- Precondition: the `router` backend is reached on this machine only (`router.url` is loopback http); its key is optional, and an agent of it with `key_file = ""` runs without one; its key file is never the endpoint's or the public one.

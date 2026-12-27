@@ -1,0 +1,62 @@
+{
+  "name": "schedule",
+  "display_name": "Schedule",
+  "version": "0.3.0",
+  "description": "Spreads approved proposals over the day under per-hour, gap, active-hours, per-day and in-flight limits with the human's pinned times, and sends them to an agent through the worker only once the human switches it from plan mode to auto.",
+  "depends": [],
+  "provides": {
+    "api": [],
+    "events": [
+      "schedule.planned",
+      "schedule.replanned",
+      "schedule.edited",
+      "schedule.held",
+      "schedule.resumed",
+      "schedule.cancelled",
+      "schedule.sent",
+      "schedule.done",
+      "schedule.failed"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "mode",
+      "pace.per_hour",
+      "pace.min_gap_minutes",
+      "pace.per_day",
+      "pace.max_in_flight",
+      "pace.max_waiting_stamp",
+      "hours.from",
+      "hours.to",
+      "send.agent",
+      "send.model",
+      "send.effort",
+      "send.need",
+      "send.dir",
+      "plan.skip_hints",
+      "plan.hold_hints",
+      "plan.max_proposals",
+      "modules.proposals",
+      "modules.worker",
+      "gates.human_actors",
+      "gates.tick_actors",
+      "keep.slots"
+    ]
+  },
+  "entrypoints": {
+    "api": false,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": ["en", "pl"],
+  "grants": ["modules.call", "schedule"],
+  "log_stdout": false,
+  "schedule": [
+    {
+      "entrypoint": "cli",
+      "args": ["tick"],
+      "every_seconds": 300
+    }
+  ]
+}

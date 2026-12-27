@@ -1,0 +1,85 @@
+# Wiki — exhaustive defaults.
+# Every key the code reads appears here (AGENTS.md: no hidden state); runtime values come from the core config store.
+# src/cli.php mirrors these values for standalone runs; tests/wiki.sh checks that they match.
+enabled = false
+
+[raw]
+# array of strings, default [] — the raw units: absolute or ~ paths, globs allowed (~/notes, ~/code/*);
+# every matching directory is one unit and becomes one article. Anything listed becomes readable to whoever
+# may run this module, and through a pack to the agent that writes the article.
+units = []
+# array of strings, default below — directory and file names never read, on top of hidden paths, `secrets`
+# and secret-shaped names, which config cannot lift.
+exclude = ["node_modules", "vendor", "target", "build", "dist", "out", "var", "venv", "__pycache__", "site-packages", "coverage"]
+# array of strings, default below — file extensions (lowercase, no dot) read into a pack; "" means files
+# without an extension (Makefile, LICENSE).
+extensions = ["md", "markdown", "txt", "rst", "org", "adoc", "go", "php", "py", "js", "ts", "tsx", "jsx", "rs", "c", "h", "cpp", "hpp", "sh", "bash", "lua", "java", "kt", "rb", "nix", "toml", "yaml", "yml", "json", "sql", "css", "html", ""]
+# integer 0-20, default 6 — folder levels below a unit that are read.
+max_depth = 6
+# integer 1-100000, default 3000 — files listed per unit; the rest are counted as capped.
+max_files = 3000
+# integer 1-10240, default 256 — larger files are skipped.
+max_file_kb = 256
+
+[pack]
+# integer 2000-60000, default 7000 — bytes of raw data in one part; the prompt (about 3.5 KB) comes on top,
+# so the default fits the worker's 12000-byte prompt limit. Notes of all parts share part_bytes minus tree_bytes.
+part_bytes = 7000
+# integer 1-64, default 8 — parts per unit; files that do not fit are listed as omitted.
+max_parts = 8
+# integer 200-60000, default 2500 — the most bytes taken from the start of one file.
+file_bytes = 2500
+# integer 200-20000 and at most half of part_bytes, default 1500 — the most bytes of the file tree shown in
+# part 1 and in the reduce pack.
+tree_bytes = 1500
+
+[article]
+# string, default "en" — the language articles are written in (the pack header's `language`).
+language = "en"
+# integer 2000-60000, default 12000 — the largest article body (the ARTICLE header's `max_bytes`).
+max_bytes = 12000
+# string, default "" — absolute directory the articles are written to; empty means KOMBINAT_DATA/articles.
+# Point memory5 at this directory (a path source) so only the articles are indexed.
+dir = ""
+
+[redact]
+# array of strings, default [] — extra PCRE patterns (without delimiters) redacted from packs and articles,
+# on top of the built-in secret shapes. An invalid pattern stops the run with an error.
+patterns = []
+
+[run]
+# boolean, default false — whether the scheduled tick (every 5 minutes under `kombinat serve`) sends packs to an
+# agent. Off, the module only answers commands; a round in progress waits and goes on when it is on again.
+on = false
+# kebab-case fleet agent name, default "" — the one agent the packs go to; "" = a local model: the dispatcher's
+# best pick among the fleet's agents of kind local that can run here. An agent that is not local is used only
+# when named here, and then its provider receives the redacted packs.
+agent = ""
+# boolean, default false — allow an agent whose place in the dispatcher is "free": a service that may keep prompts
+# or train on them. The dispatcher's own `share` must allow it too.
+allow_sharing = false
+# integer 1-8760, default 24 — hours from the start of one round to the start of the next.
+every_hours = 24
+# integer 1-100, default 4 — the most new or stale units one round takes.
+units = 4
+# integer 1-10, default 3 — refused answers, failed jobs and lost sends one unit may cost in a round before it is left for a later one.
+tries = 3
+# HH:MM local time, defaults "00:00" and "00:00" — the hours in which packs are sent; equal = always, from after to
+# = over midnight. An answer that is ready is taken in at any hour.
+from = "00:00"
+to = "00:00"
+
+[modules]
+# module name, default "dispatcher" — where packs are queued.
+dispatcher = "dispatcher"
+# module name, default "worker" — where the answers are read.
+worker = "worker"
+# module name, default "fleet" — where the local models are listed.
+fleet = "fleet"
+
+[gates]
+# array of actor names, default ["cli", "web", "tui"] — the human's interfaces; they may run tick. A run by hand
+# without the core counts as the human.
+human_actors = ["cli", "web", "tui"]
+# array of actor names, default ["core:schedule"] — the actors besides the human that may run tick.
+tick_actors = ["core:schedule"]

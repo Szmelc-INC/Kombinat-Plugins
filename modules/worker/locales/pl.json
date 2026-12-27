@@ -1,0 +1,4 @@
+{
+  "module.worker.title": "Robotnik",
+  "module.worker.description": "Uruchamia zlecenia agentów z kolejki w ramach limitów, a te z bramkowanych poziomów dopiero po zatwierdzeniu."
+}

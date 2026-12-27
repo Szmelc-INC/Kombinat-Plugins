@@ -1,0 +1,4 @@
+{
+  "module.wiki.title": "Wiki",
+  "module.wiki.description": "Zamienia surowe katalogi w po jednym artykule wiki, pisanym przez dowolnego agenta według jednego promptu, aby memory5 indeksował artykuły zamiast surowych drzew."
+}

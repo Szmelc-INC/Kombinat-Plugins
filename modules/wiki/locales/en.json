@@ -1,0 +1,4 @@
+{
+  "module.wiki.title": "Wiki",
+  "module.wiki.description": "Turns raw folders into one wiki article each, written by any agent from one prompt, so memory5 indexes the articles instead of the raw trees."
+}

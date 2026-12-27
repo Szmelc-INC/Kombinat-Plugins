@@ -5,6 +5,10 @@
 # boolean — whether the module is on before any `kombinat module enable` or `disable` ran.
 enabled = false
 
+
+# array of tables, default [] — sources declared in config ([[sources]] in config/memory5.local.toml: id, target, and
+# optionally kind, about, enabled and the rule keys of [source_defaults]); the editor (`source ...`) shows them read-only.
+sources = []
 [index]
 # string, default "" — absolute directory that relative `files` entries resolve against; while empty,
 # relative entries are skipped (never resolved against the working directory).
@@ -26,6 +30,8 @@ chunk_bytes = 1200
 # integer, default 20 — an index run stops starting new work after this many seconds (the core kills runs
 # at runtime.timeout_seconds, 30 by default); the next run continues where this one stopped.
 budget_seconds = 20
+# boolean, default true — index the Kombinat root's own docs as the built-in source "kombinat" ([source_builtin]).
+kombinat_root = true
 
 [redact]
 # boolean, default true — redact the value of `key = value` and `key: value` pairs whose key looks like a
@@ -55,6 +61,9 @@ min_similarity = 0.45
 rrf_k = 60
 # integer, default 50 — candidates each ranking (full-text and vectors) contributes before fusion.
 candidates = 50
+# integer, default 1000 — vectors scored in full per query, picked by a fast first pass over the sign bits of all of
+# them; an index with no more vectors than this is always scored in full. Higher is slower and misses less.
+rescore = 1000
 
 [embed]
 # boolean, default false — compute vectors; full-text search works without them.
@@ -90,3 +99,65 @@ max_bytes = 4096
 [output]
 # string, default "en" — language of the data-not-instructions frame around results: "en" or "pl".
 locale = "en"
+
+[gates]
+# array of actor names, default ["cli", "web", "tui"] — who may add, edit, remove or rescan a source (a run by hand counts as the human).
+human_actors = ["cli", "web", "tui"]
+
+[source_defaults]
+# preset name, default "docs" — the include/extensions set a source uses unless it names another ([source_presets]).
+preset = "docs"
+# durations (Nm, Nh, Nd, Nw), defaults "1d", "7d", "7d" — how often a path, url or keyword source is scanned again.
+every_path = "1d"
+every_url = "7d"
+every_keyword = "7d"
+# duration, default "15m" — the shortest `every` a source may set.
+min_every = "15m"
+# integer 0-20, default 4 — folder levels below a project that are read.
+max_depth = 4
+# integer, default 300 — files taken per project (unit); the rest are counted as capped.
+max_files = 300
+# integer, default 20000 — files taken per source and pass.
+max_total_files = 20000
+# integer, default 512 — larger files are skipped.
+max_file_kb = 512
+# array of globs, default the usual build and dependency folders — never read; a glob without / matches a name at any depth.
+exclude = ["**/node_modules/**", "**/vendor/**", "**/target/**", "**/build/**", "**/dist/**", "**/out/**", "**/var/**", "**/venv/**", "**/__pycache__/**", "**/site-packages/**", "*.min.*", "*.lock"]
+# float 0.1-1, default 0.6 — the share of index.budget_seconds sources may take, so vectors keep moving.
+budget_share = 0.6
+# integer, default 1024 — the most KiB read from one web page.
+url_max_kb = 1024
+# integer, default 15 — seconds per web request.
+url_timeout_seconds = 15
+# integer, default 20 — pages per url source and pass.
+url_max_pages = 20
+# array of paths, default ["~"] — where a keyword source looks for matching folder and file names.
+keyword_roots = ["~"]
+# integer 0-10, default 4 — folder levels a keyword walk goes down.
+keyword_depth = 4
+# integer, default 50000 — folders a keyword walk lists at most.
+keyword_max_dirs = 50000
+
+[source_presets.docs]
+# Knowledge, not code: READMEs, notes and Markdown/plain-text docs.
+include = ["README*", "*.md", "*.markdown", "*.txt", "*.rst", "*.org", "*.adoc", "CHANGELOG*", "TODO*", "NOTES*"]
+extensions = ["md", "markdown", "txt", "rst", "org", "adoc", ""]
+
+[source_presets.text]
+# Every text document format, still no source code.
+include = ["**"]
+extensions = ["md", "markdown", "txt", "rst", "org", "adoc", "tex", "html", "htm", "csv", ""]
+
+[source_presets.code]
+# Docs plus source code and config.
+include = ["**"]
+extensions = ["md", "markdown", "txt", "rst", "org", "adoc", "go", "php", "py", "js", "ts", "tsx", "jsx", "rs", "c", "h", "cpp", "hpp", "sh", "bash", "zsh", "lua", "java", "kt", "rb", "nix", "toml", "yaml", "yml", "json", "sql", "css", "html", ""]
+
+[source_builtin]
+# The built-in source "kombinat": the Kombinat root's own docs (index.kombinat_root).
+about = "Kombinat v2: the agent rules, decisions, the porting queue, prompts and every module's docs"
+include = ["AGENTS.md", "README.md", "DECISIONS.md", "STATUS.md", "docs/**", "PROMPTS/*", "modules/*/MODULE.md", "modules/*/SKILL.md", "modules/*/ASSERTIONS.md", "templates/module/*.md"]
+exclude = ["var/**", "secrets/**", "PORTING.local.md"]
+extensions = ["md"]
+max_depth = 4
+every = "1h"

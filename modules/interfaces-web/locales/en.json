@@ -95,6 +95,7 @@
   "module.interfaces-web.settings.theme": "Theme",
   "module.interfaces-web.settings.theme.dark": "Dark",
   "module.interfaces-web.settings.theme.light": "Light",
+  "module.interfaces-web.settings.theme.signal": "Signal",
   "module.interfaces-web.settings.lang": "Language",
   "module.interfaces-web.settings.start": "Start place",
   "module.interfaces-web.settings.pulse": "Look for news every",

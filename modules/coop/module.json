@@ -1,0 +1,69 @@
+{
+  "name": "coop",
+  "display_name": "Co-op",
+  "version": "0.1.0",
+  "description": "Two Kombinat instances of two people: messages both ways and a shared list of goals over mutually authenticated TLS, with permissions per peer; off and closed until the human pairs, and what a peer sends is only ever text.",
+  "depends": [],
+  "provides": {
+    "api": [
+      "coop.status",
+      "coop.card",
+      "coop.pair",
+      "coop.remove",
+      "coop.address",
+      "coop.allow",
+      "coop.send",
+      "coop.messages",
+      "coop.seen",
+      "coop.goals",
+      "coop.goal-add",
+      "coop.goal-set",
+      "coop.sync",
+      "coop.config"
+    ],
+    "events": [
+      "coop.paired",
+      "coop.removed",
+      "coop.allowed",
+      "coop.sent",
+      "coop.received",
+      "coop.delivered",
+      "coop.refused",
+      "coop.connected",
+      "coop.unreachable",
+      "coop.stranger"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "listen.enabled",
+      "listen.address",
+      "listen.port",
+      "listen.public",
+      "sync.seconds",
+      "limits.message_bytes",
+      "limits.items_per_hour",
+      "limits.requests_per_minute",
+      "limits.kept_messages",
+      "notify.module",
+      "output.locale",
+      "gates.human_actors",
+      "gates.send_actors"
+    ]
+  },
+  "entrypoints": {
+    "api": true,
+    "cli": true,
+    "ui": false,
+    "worker": true
+  },
+  "locales": [
+    "en",
+    "pl"
+  ],
+  "grants": [
+    "worker",
+    "modules.call"
+  ],
+  "log_stdout": false
+}

@@ -821,3 +821,55 @@ func TestSlowAssertHoldsOnlyItsStep(t *testing.T) {
 	g.settle()
 	g.want(id, "done", "x=done")
 }
+
+// Every text of a built-in workflow that the page shows has a translation, and
+// the English pack says what the definition says.
+func TestLibraryTexts(t *testing.T) {
+	packs := map[string]map[string]string{}
+	for _, l := range []string{"en", "pl"} {
+		raw, err := os.ReadFile(filepath.Join("..", "..", "..", "locales", l+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var p map[string]string
+		if err := json.Unmarshal(raw, &p); err != nil {
+			t.Fatal(err)
+		}
+		packs[l] = p
+	}
+	files, err := library.ReadDir("library")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{}
+	for _, f := range files {
+		raw, err := library.ReadFile("library/" + f.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := parseDefinition(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		key := "module.workflows.library." + d.Name + "."
+		want[key+"title"], want[key+"description"], want[key+"when"] = d.Title, d.Description, d.When
+		for _, i := range d.Inputs {
+			want[key+"input."+i.Name] = i.Label
+		}
+	}
+	for k, v := range want {
+		if packs["en"][k] != v {
+			t.Errorf("en: %s is %q, the definition says %q", k, packs["en"][k], v)
+		}
+		if packs["pl"][k] == "" {
+			t.Errorf("pl: no %s", k)
+		}
+	}
+	for l, p := range packs {
+		for k := range p {
+			if _, ok := want[k]; !ok && strings.HasPrefix(k, "module.workflows.library.") {
+				t.Errorf("%s: nothing uses %s", l, k)
+			}
+		}
+	}
+}

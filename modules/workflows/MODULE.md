@@ -1,5 +1,5 @@
 # Workflows
-> Workflows written as data: agent steps, checks, bounded loops and human gates, up to whole projects in stages that the human accepts one by one. Agents run as jobs of the worker, under its limits and stamps. Version 0.3.0; entrypoints: api, cli, worker.
+> Workflows written as data: agent steps, checks, bounded loops and human gates, up to whole projects in stages that the human accepts one by one. Agents run as jobs of the worker, under its limits and stamps. Version 0.3.1; entrypoints: api, cli, worker.
 
 ## How it works
 - Library: definitions as JSON. Built in: `staged-project`, `code-change`, `code-review`, `research`, `write`. A saved definition (`save`) with the same name hides the built-in one until `forget`.
@@ -49,9 +49,9 @@ Both need a worker and a dispatcher that know the options (`kombinat module run 
 - `get` answers `status`, `waits` (`what`: `draft`, `start`, `review`, `gate`, `failed`, `stamp`, `budget`), `steps` with `path`, `status`, `round`, `job`, `report`, and `coordinator`.
 - Exit codes: 0 ok, 1 `internal`, 2 `invalid`, 3 `not_found`, 4 `conflict`, 5 `config`, 7 `forbidden`.
 - Events: `workflows.created`, `.started`, `.job`, `.step`, `.waiting`, `.begun`, `.approved`, `.rejected`, `.reopened`, `.retried`, `.noted`, `.paused`, `.resumed`, `.stopped`, `.done`, `.failed`. Waiting, paused by the budget, done and failed also become notifications.
-- Page (`ui/page.js`): what waits for the human first, the stages with their reports and decisions, the handoff, the library with a form per workflow, and the definition as JSON.
+- Page (`ui/page.js`): what waits for the human first, the stages with their reports and decisions, the handoff, the library with a form per workflow, and the definition as JSON. The names, descriptions and input labels of built-in workflows are shown in the reader's language (`library.*` in the language packs); step titles and everything stored stay as written.
 
-### Limits of 0.3.0
+### Limits of 0.3.1
 - A worker job is one prompt and one answer. Without `keep_session` an agent that is asked again starts anew, with its last report and the human's remarks. There is no terminal to type into.
 - Agents with `needs` `none` or `read` see their prompt only, not the project's files, and with `tools` what the set's servers show them.
 - No block editor, no workflow inside a workflow, no cost limit in money (the worker reports no cost).

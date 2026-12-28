@@ -130,8 +130,9 @@ given=$(cfg)
 expect 0 cli --json agents
 is '.agents | length' 7
 is '[.agents[] | select(.missing == "") | .name] | join(",")' free-auto,free-smart,free-fast,free-fusion,pollinations,router-auto,router-web
-is '.agents | all(.shares_prompts and (.description | startswith("Shares prompts with third parties.")))' true
+is '.agents | all(.shares_prompts == true and (.description | test("shares? prompts"; "i") | not))' true
 expect 0 cli --json fleet-agents
+is 'all(.shares_prompts == true)' true
 is 'map(.kind + .access + .tier) | unique | join(",")' testreadread
 is '.[0].command | join(" ")' "bash $here/src/adapter.sh --url $url --model auto --timeout 297 --key-file $key"
 is '.[4].command | index("--key-file")' null
@@ -345,6 +346,7 @@ if [[ -d $core/modules/fleet && -d $core/modules/worker ]]; then
   expect 0 "$bin" module run fleet -- --json agents
   is '[.agents[] | select(.source == "module:tokens-router") | "\(.name):\(.tier):\(.access):\(.found)"] | join(",")' \
     free-auto:read:read:true,free-smart:read:read:true,free-fast:read:read:true,free-fusion:read:read:true,router-auto:read:read:true,router-web:read:read:true
+  is '[.agents[] | select(.source == "module:tokens-router") | .shares_prompts] | unique | tostring' '[true]'
   expect 0 "$bin" module run worker -- enqueue free-auto --prompt 'hello from a job'
   expect 0 "$bin" module run worker -- run --once
   expect 0 "$bin" module run worker -- output 1
@@ -356,6 +358,8 @@ if [[ -d $core/modules/fleet && -d $core/modules/worker ]]; then
     expect 4 "$bin" module run dispatcher -- pick --hint write # nobody named: no free agent, whatever share says
     has "$out$err" 'a test agent'
     hasnt "$out" cloud
+    expect 4 "$bin" module run dispatcher -- pick --hint write --agent free-auto # named, but share is off
+    has "$out$err" 'it shares prompts with third parties: share is off'
   fi
   [[ $(requests | tail -n 1 | jq -r .auth) == 'Bearer my-own-key-5' ]] || fail "the job's key"
   hasnt "$("$bin" module run worker -- --json show 1; "$bin" --json log --tail 200)" my-own-key-5

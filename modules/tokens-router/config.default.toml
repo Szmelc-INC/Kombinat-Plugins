@@ -26,7 +26,7 @@ key_file = ""
 #   backend         endpoint, public or router
 #   model           the model name sent; letters, digits and ._:/@+-
 #   timeout_seconds 10-3600
-#   description     one line, at most 250 bytes; "Shares prompts with third parties." is put before it
+#   description     one line, at most 250 bytes
 [[agents]]
 name = "free-auto"
 backend = "endpoint"

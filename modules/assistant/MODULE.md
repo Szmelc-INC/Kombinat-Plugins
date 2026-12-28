@@ -1,5 +1,5 @@
 # Assistant
-> Talk to Kombinat in plain words. A sentence comes in, an answer comes out; what would change something is proposed as an action from a closed list and carried out only after the human confirms it. Version 0.1.0; entrypoints: api, cli, worker, and a page in the web panel.
+> Talk to Kombinat in plain words. A sentence comes in, an answer comes out; what would change something is proposed as an action from a closed list and carried out only after the human confirms it. Version 0.2.0; entrypoints: api, cli, worker, and a page in the web panel.
 
 ## How it works
 - The brain behind three mouths: this module's page and command line, and the plugins `discord` and `voice`, which call its `api` over the module bus.
@@ -50,7 +50,7 @@ The module writes `title` and `details` itself, from the checked arguments and f
 - `KOMBINAT_DATA/talks`, one file per conversation, mode 0600, bounded by `keep.*`. Sentences, answers and foreign texts are masked before they are kept, sent or shown. Masking knows common shapes, not every secret: say no secrets.
 - The worker keeps the prompt and the answer of each job until its own `queue.keep_finished` drops them; `forget` does not reach those. The agent's provider gets the prompt, with titles of tasks, jobs, requests and proposals in it.
 
-### Limits of 0.1.0
+### Limits
 - It answers from lists: what a task's comments or a workflow's reports say, it does not know.
 - `task.send` gives no working directory, so work in files stays with the human.
 - The whole schedule cannot be held: its mode is configuration.
@@ -72,6 +72,7 @@ The module writes `title` and `details` itself, from the checked arguments and f
 - `modules.worker`, `.fleet`, `.dispatcher`, `.tasks`, `.approvals`, `.proposals`, `.schedule`, `.workflows` (module names, defaults the same names) — `""` = not used; worker and fleet are needed.
 - `gates.talk_actors` (array of actors, default `["cli", "web", "tui", "module:discord", "module:voice"]`) — who may talk, read conversations and reject. An agent with the shared token (`api`) may not.
 - `gates.confirm_actors` (array of actors, default `["cli", "web", "tui"]`) — who may confirm. `module:voice` is refused as a setting.
+- `gates.low_risk_actors` (array of actors, default `[]`) — who may confirm actions of low risk only. With `module:voice` in it and `talk.do_at_once` of `voice`, a spoken "add a task" is done without a click. The model picks the action from the sentence and from titles others may have written, so such an actor also trusts it with every low-risk kind of `actions.allow`.
 
 An invalid value stops every operation with exit code 5 and a message naming the key.
 

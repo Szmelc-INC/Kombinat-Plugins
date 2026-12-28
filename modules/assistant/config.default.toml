@@ -57,5 +57,7 @@ workflows = "workflows"
 [gates]
 # arrays of actor names — who may talk to the assistant and read its conversations.
 talk_actors = ["cli", "web", "tui", "module:discord", "module:voice"]
-# who may confirm an action. module:voice is refused here: no voice ever confirms.
+# who may confirm any action. module:voice is refused here: no voice confirms what is of high risk.
 confirm_actors = ["cli", "web", "tui"]
+# who may confirm actions of low risk only, for example "module:voice", so that a spoken command needs no click.
+low_risk_actors = []

@@ -216,17 +216,17 @@ func TestStore(t *testing.T) {
 		return a
 	}
 	old := act(func(a *Action) { a.Expires = stamp(time.Now().Add(-time.Second)) })
-	if _, err := s.confirm(request{Action: old.ID, Digest: old.Digest}); codeOf(err) != "conflict" || !strings.Contains(err.Error(), "expired") {
+	if _, err := s.confirm(request{Action: old.ID, Digest: old.Digest}, false); codeOf(err) != "conflict" || !strings.Contains(err.Error(), "expired") {
 		t.Errorf("an expired action: %v", err)
 	}
 	a := act(nil)
-	if _, err := s.confirm(request{Action: a.ID, Digest: old.Digest}); codeOf(err) != "conflict" {
+	if _, err := s.confirm(request{Action: a.ID, Digest: old.Digest}, false); codeOf(err) != "conflict" {
 		t.Errorf("a wrong digest: %v", err)
 	}
 	if _, err := s.reject(request{Action: a.ID}); err != nil {
 		t.Error(err)
 	}
-	if _, err := s.confirm(request{Action: a.ID, Digest: a.Digest}); codeOf(err) != "conflict" {
+	if _, err := s.confirm(request{Action: a.ID, Digest: a.Digest}, false); codeOf(err) != "conflict" {
 		t.Errorf("confirmed after a rejection: %v", err)
 	}
 	for _, who := range []string{"module:discord", "module:voice", "api"} {
@@ -235,6 +235,14 @@ func TestStore(t *testing.T) {
 			t.Errorf("%s confirms: %v", who, err)
 		}
 	}
+	t.Setenv("KOMBINAT_ACTOR", "module:voice")
+	for risk, want := range map[string]string{riskHigh: "forbidden", riskLow: "conflict"} { // past the gate, the wrong digest stops it
+		b := act(func(a *Action) { a.Risk = risk })
+		if _, err := s.confirm(request{Action: b.ID, Digest: old.Digest}, true); codeOf(err) != want {
+			t.Errorf("an action of %s risk with the low gate: %v", risk, err)
+		}
+	}
+	t.Setenv("KOMBINAT_ACTOR", "api")
 	if _, err := handle(request{Op: "talks"}); codeOf(err) != "forbidden" {
 		t.Errorf("api reads the conversations: %v", err)
 	}

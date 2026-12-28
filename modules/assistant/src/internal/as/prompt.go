@@ -48,6 +48,9 @@ Answer with one JSON object and nothing around it:
 			fmt.Fprintf(&s, "- {\"kind\": %q, \"args\": %s} %s\n", k, kinds[k].args, kinds[k].help)
 		}
 	}
+	if from, _, _ := strings.Cut(t.Name, ":"); slices.Contains(c.Gates.LowRisk, "module:"+from) {
+		s.WriteString("In this conversation task.add, task.move, proposal.reject, schedule.hold and workflow.pause need no button: they are carried out right after your answer and the human then hears the result. For those say in one short sentence what you are about to do, and mention no button. The other kinds still wait for it.\n")
+	}
 	tail := fmt.Sprintf("\nThe human's sentence, as a JSON string:\n%s\n", jsonOf(x.Text))
 	frame := func(name, body string) string {
 		return fmt.Sprintf("\n%s:\n<data-%s>\n%s\n</data-%s>\n", name, n, body, n)

@@ -244,6 +244,15 @@ expect 0 as confirm "$(jq -r '.data.actions[0].id' <<<"$out")" "$(jq -r '.data.a
 is '.data.action.state' failed
 has 'gates.human_actors'
 
+# A mouth whose low risk needs no button: the model is told, and only there.
+says '{"answer": "ok"}'
+conf '[agent]' 'name = "brain"' '[gates]' 'low_risk_actors = ["module:voice"]'
+restart
+expect 0 as say --conversation voice:main 'add a task'
+prompt | grep -q 'need no button' || fail "the model still points to a button"
+expect 0 as say 'add a task'
+if prompt | grep -q 'need no button'; then fail "a button is needed in other conversations"; fi
+
 # The dispatcher as the way to the model, and agents that are never used.
 says '{"answer": "through the dispatcher"}'
 conf '[agent]' 'via = "dispatcher"' 'name = "brain"'

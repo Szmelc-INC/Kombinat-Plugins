@@ -1,0 +1,32 @@
+/* Assistant page: the conversation, and the kept ones beside it.
+   Colours come from the panel's tokens only, so the page follows every theme. */
+main:has(.as) { max-width: none; }
+.as { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 18rem); gap: 1.5rem; align-items: start; }
+.as-main { min-width: 0; display: grid; gap: 1rem; }
+.as-thread { display: grid; gap: 1.4rem; align-content: start; max-height: calc(100vh - 20rem); min-height: 12rem; overflow: auto; padding-right: .5rem; }
+.as-turn { display: grid; grid-template-columns: minmax(0, 1fr); gap: .7rem; }
+.as-human { justify-self: end; max-width: 85%; padding: .6rem .9rem; background: var(--tint); border-right: 3px solid var(--edge); }
+.as-human p { margin: 0; max-width: none; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-body); font-size: 1rem; }
+.as-answer { max-width: 46rem; white-space: pre-wrap; overflow-wrap: anywhere; font: 1rem/1.6 var(--font-body); }
+.as-think { margin: 0; }
+.as-problem { margin: 0; max-width: 46rem; padding: .6rem .8rem; white-space: pre-wrap; background: var(--ex-tint); border-left: 3px solid var(--ex-t); overflow-wrap: anywhere; }
+.as-action { max-width: 46rem; display: grid; gap: .6rem; padding: .8rem 1rem; background: var(--surface); border: 1px solid var(--line-3); }
+.as-high { border-left: 3px solid var(--ex-t); }
+.as-action header { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .8rem; }
+.as-action header b { color: var(--head); overflow-wrap: anywhere; }
+.as-action p { margin: 0; max-width: none; overflow-wrap: anywhere; }
+.as-look { color: var(--ex-t); }
+.as-details { max-height: 16rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-body); color: var(--sec); }
+.as-form { display: grid; gap: .6rem; }
+.as-form textarea { width: 100%; min-height: 3.6rem; padding: .7rem .8rem; resize: vertical; font: 1rem/1.5 var(--font-body); }
+.as-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }
+.as-side { min-width: 0; display: grid; gap: .7rem; justify-items: start; }
+.as-side h3 { margin: 0; font: 12px/1.6 var(--font); letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+.as-list { list-style: none; width: 100%; margin: 0; padding: 0; border: 1px solid var(--line); background: var(--surface); }
+.as-list li { max-width: none; border-bottom: 1px solid var(--line); }
+.as-list li:last-child { border-bottom: 0; }
+.as-list li[aria-current] { background: var(--tint); box-shadow: inset 3px 0 var(--edge); }
+.as-list button { display: grid; gap: .25rem; width: 100%; padding: .6rem .9rem; font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; overflow-wrap: anywhere; }
+.as-list button:hover { background: var(--s3); }
+.as-last { font-weight: 600; color: var(--head); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-width: 999px) { .as { grid-template-columns: minmax(0, 1fr); } .as-thread { max-height: none; } }

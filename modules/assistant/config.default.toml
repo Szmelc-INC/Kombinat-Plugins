@@ -1,0 +1,61 @@
+# Assistant — exhaustive defaults.
+# Every key the code reads appears here; runtime values come from the core config store.
+enabled = false
+
+[agent]
+# "worker" or "dispatcher" — who runs the model. The worker runs the agent `name`; the dispatcher may pick one itself.
+via = "worker"
+# string — an agent of the fleet with tier read and without full access; with the dispatcher also "auto".
+name = "claude"
+# string — a model and an effort from the agent's own lists in the fleet; "" = the agent's default.
+model = ""
+effort = ""
+# boolean — true lets the conversation and the state of Kombinat go to an agent that may share them with third parties.
+share = false
+# integer 20-900 — how long one answer may take, counted from the sentence.
+timeout_seconds = 120
+
+[talk]
+# integer 0-20 — earlier turns of the conversation that go along with each sentence.
+turns = 6
+
+[prompt]
+# integer 6000-60000 — the longest prompt; keep it at or under the worker's queue.prompt_max_bytes.
+max_bytes = 12000
+
+[actions]
+# array — the kinds that may be proposed at all; a kind left out is never offered.
+allow = ["task.add", "task.move", "task.send", "job.cancel", "proposal.approve", "proposal.reject", "schedule.hold", "schedule.resume", "workflow.pause", "workflow.resume", "workflow.stop"]
+# integer 1-1440 — how long a proposed action can be confirmed.
+valid_minutes = 30
+# integer 1-10 — actions one answer may propose.
+max = 3
+
+[keep]
+# integer 1-500 — conversations kept; the ones silent for longest go first.
+conversations = 50
+# integer 1-200 — turns kept per conversation.
+turns = 40
+# integer 1-3650 — days after which a silent conversation is deleted.
+days = 30
+
+[redact]
+# array of RE2 patterns — extra text masked before it is kept, sent to the model or shown.
+patterns = []
+
+[modules]
+# strings — the modules asked and used; "" = not used (worker and fleet are always needed).
+worker = "worker"
+fleet = "fleet"
+dispatcher = "dispatcher"
+tasks = "tasks"
+approvals = "approvals"
+proposals = "proposals"
+schedule = "schedule"
+workflows = "workflows"
+
+[gates]
+# arrays of actor names — who may talk to the assistant and read its conversations.
+talk_actors = ["cli", "web", "tui", "module:discord", "module:voice"]
+# who may confirm an action. module:voice is refused here: no voice ever confirms.
+confirm_actors = ["cli", "web", "tui"]

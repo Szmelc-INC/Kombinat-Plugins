@@ -1,0 +1,75 @@
+{
+  "name": "proposals",
+  "display_name": "Proposals",
+  "version": "0.2.0",
+  "description": "Proposals for work that only the human decides on, and a proposer that packs capped digests of Kombinat and the projects, asks an agent through the worker, keeps the valid ideas and learns from the human's reasons.",
+  "depends": [],
+  "provides": {
+    "api": [],
+    "events": [
+      "proposals.added",
+      "proposals.edited",
+      "proposals.commented",
+      "proposals.approved",
+      "proposals.rejected",
+      "proposals.reopened",
+      "proposals.purged",
+      "proposals.run.started",
+      "proposals.run.done",
+      "proposals.run.failed"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "lenses",
+      "proposer.agent",
+      "proposer.model",
+      "proposer.effort",
+      "proposer.count",
+      "proposer.language",
+      "proposer.every_hours",
+      "proposer.max_open",
+      "proposer.lenses",
+      "proposer.seed",
+      "proposer.stale_minutes",
+      "modules.worker",
+      "modules.fleet",
+      "modules.tasks",
+      "gates.human_actors",
+      "gates.run_actors",
+      "gates.agent_tiers",
+      "pack.max_bytes",
+      "pack.feedback",
+      "pack.modules",
+      "pack.tasks",
+      "pack.log_days",
+      "pack.log_recent",
+      "pack.log_max_events",
+      "pack.project_roots",
+      "pack.projects_recent",
+      "pack.projects_forgotten",
+      "pack.projects_max",
+      "pack.deny",
+      "pack.files",
+      "keep.runs",
+      "keep.history",
+      "categories"
+    ]
+  },
+  "entrypoints": {
+    "api": false,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": ["en", "pl"],
+  "grants": ["modules.call", "events.read", "schedule"],
+  "log_stdout": false,
+  "schedule": [
+    {
+      "entrypoint": "cli",
+      "args": ["tick"],
+      "every_seconds": 300
+    }
+  ]
+}

@@ -1,0 +1,58 @@
+# Schedule — exhaustive defaults.
+# Every key the code reads appears here (`AGENTS.md`: no hidden state); runtime values come from the core config store.
+enabled = false
+# off | plan | auto, default "plan" — off: nothing is planned or sent (plan and send refuse); plan: slots are laid out, only the human's `send` sends; auto: due slots go out under the pace. Switch it in config/schedule.toml.
+mode = "plan"
+
+[pace]
+# integer 1-12, default 2 — at most this many sends in any hour; slots are at least 60/per_hour minutes apart (the tick runs every 5 minutes).
+per_hour = 2
+# integer 0-1440, default 20 — the least minutes between two slots and between two automatic sends.
+min_gap_minutes = 20
+# integer 1-1000, default 16 — at most this many slots, and automatic sends, on one local calendar day.
+per_day = 16
+# integer 1-100, default 3 — no automatic send while this many sent jobs are queued or running.
+max_in_flight = 3
+# integer 1-100, default 3 — no automatic send while this many sent jobs wait for a stamp in the approvals module.
+max_waiting_stamp = 3
+
+[hours]
+# HH:MM local time (TZ), defaults "09:00" and "23:30" — the window slots and automatic sends stay in; from = to: always open; from after to: over midnight.
+from = "09:00"
+to = "23:30"
+
+[send]
+# kebab-case agent name, default "claude" — the agent a slot is queued for unless the slot names its own; with modules.worker = "dispatcher", "auto" lets the dispatcher pick.
+agent = "claude"
+# string, default "" — the worker's --model for a send (from the agent's models list); "" = the agent's own.
+model = ""
+# string, default "" — the worker's --effort for a send (from the agent's efforts list); "" = the agent's own.
+effort = ""
+# boolean, default false — pass the proposal's need along as --hint (agent_hint), --category and --size (effort), each only when set; only for a target that takes them (modules.worker = "dispatcher"), the plain worker refuses them.
+need = false
+# boolean, default false — pass a proposal's project as --dir for work of plan.hold_hints, so such slots are planned instead of held; needs send.need = true and the dispatcher as modules.worker, whose gates.dir_actors must list "module:schedule" (and the worker's workdir.actors "module:dispatcher", inside workdir.roots).
+dir = false
+
+[plan]
+# array of agent hints, default ["human"] — approved proposals with these hints are never planned: they are the human's own work.
+skip_hints = ["human"]
+# array of agent hints, default ["code", "ops"] — planned as held: the schedule cannot choose a working directory (the worker's --dir is the human's), and the dispatcher maps both to work that needs full tools.
+hold_hints = ["code", "ops"]
+# integer 1-10000, default 500 — the most approved proposals read per pass; a longer list skips the orphan check.
+max_proposals = 500
+
+[modules]
+# module name, default "proposals" — the module the approved proposals come from.
+proposals = "proposals"
+# module name, default "worker" — the module a send queues the work at (`enqueue AGENT --stdin`).
+worker = "worker"
+
+[gates]
+# array of actor names, default ["cli", "web", "tui"] — the actors that plan, replan, send, edit, hold, resume and cancel. A run by hand without the core counts as the human.
+human_actors = ["cli", "web", "tui"]
+# array of actor names, default ["core:schedule"] — the actors besides the human that may run tick.
+tick_actors = ["core:schedule"]
+
+[keep]
+# integer 10-100000, default 1000 — slots kept; the oldest finished ones go first.
+slots = 1000

@@ -95,6 +95,7 @@
   "module.interfaces-web.settings.theme": "Motyw",
   "module.interfaces-web.settings.theme.dark": "Ciemny",
   "module.interfaces-web.settings.theme.light": "Jasny",
+  "module.interfaces-web.settings.theme.signal": "Signal",
   "module.interfaces-web.settings.lang": "Język",
   "module.interfaces-web.settings.start": "Miejsce na start",
   "module.interfaces-web.settings.pulse": "Sprawdzaj nowości co",

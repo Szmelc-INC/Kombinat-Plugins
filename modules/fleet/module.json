@@ -1,0 +1,44 @@
+{
+  "name": "fleet",
+  "display_name": "Fleet",
+  "version": "0.2.0",
+  "description": "The agent registry: configured, discovered and module-shipped agents with the exact command each runs as, probes through the worker, statistics, an allowance meter and who works now.",
+  "depends": [],
+  "provides": {
+    "api": [],
+    "events": [
+      "fleet.scanned",
+      "fleet.probe.requested",
+      "fleet.probe.checked"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "registry.disabled",
+      "registry.adapters_dir",
+      "sources.modules",
+      "discover.harnesses",
+      "discover.ollama_url",
+      "discover.timeout_ms",
+      "probe.prompt",
+      "probe.expect",
+      "probe.keep",
+      "stats.days",
+      "stats.max_events",
+      "meter.caps",
+      "meter.cooldown_minutes",
+      "meter.limit_pattern",
+      "meter.low_ratio",
+      "gates.scan_actors",
+      "agents"
+    ]
+  },
+  "entrypoints": {
+    "api": false,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": ["en", "pl"],
+  "grants": ["modules.call", "events.read"]
+}

@@ -1,0 +1,46 @@
+{
+  "name": "policies",
+  "display_name": "Policies",
+  "version": "0.1.0",
+  "description": "One question for every module and agent: may this actor do this action, and does it need nothing, a stamp of the human, or is it never allowed. The human's rules are the config; every answer names the rule that decided.",
+  "depends": [],
+  "provides": {
+    "api": [
+      "policies.check",
+      "policies.request",
+      "policies.claim",
+      "policies.preview",
+      "policies.rules"
+    ],
+    "events": [],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "risk.needs",
+      "risk.unknown",
+      "actions.risk_0",
+      "actions.risk_1",
+      "actions.risk_2",
+      "actions.risk_3",
+      "exceptions",
+      "gates.human_actors",
+      "gates.vouch_actors",
+      "modules.approvals",
+      "preview.events"
+    ]
+  },
+  "entrypoints": {
+    "api": true,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": [
+    "en",
+    "pl"
+  ],
+  "grants": [
+    "modules.call",
+    "events.read"
+  ]
+}

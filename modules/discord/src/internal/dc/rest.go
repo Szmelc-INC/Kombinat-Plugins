@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	version   = "0.1.0"
+	version   = "0.3.0"
 	userAgent = "DiscordBot (https://github.com/Szmelc-INC/Kombinat-Plugins, " + version + ")"
 	ephemeral = 64
 )
@@ -232,14 +232,26 @@ func rows(btns []component) []component {
 type message struct {
 	Embeds  []embed
 	Buttons []component
+	Nonce   string // Discord takes a message with the same nonce only once in some minutes
+	Key     string // of the buttons of Ask; never sent
+	Ask     *ask   // the proposal this message shows; never sent
 }
 
 func (m message) MarshalJSON() ([]byte, error) {
-	return json.Marshal(map[string]any{"embeds": m.Embeds, "components": rows(m.Buttons),
-		"allowed_mentions": map[string]any{"parse": []string{}}})
+	out := map[string]any{"embeds": m.Embeds, "components": rows(m.Buttons),
+		"allowed_mentions": map[string]any{"parse": []string{}}}
+	if m.Nonce != "" {
+		out["nonce"], out["enforce_nonce"] = m.Nonce, true
+	}
+	return json.Marshal(out)
 }
 
-func (r *rest) send(ctx context.Context, channel string, m message) error {
+// send posts a message and returns its id.
+func (r *rest) send(ctx context.Context, channel string, m message) (string, error) {
 	p := "/channels/" + channel + "/messages"
-	return r.call(ctx, http.MethodPost, "POST "+p, p, m, nil)
+	var got struct {
+		ID string `json:"id"`
+	}
+	err := r.call(ctx, http.MethodPost, "POST "+p, p, m, &got)
+	return got.ID, err
 }

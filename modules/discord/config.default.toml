@@ -25,7 +25,7 @@ logs = ""
 waiting = ["approvals.request"]
 # array of event actions — failures, sent to channels.logs.
 failures = ["worker.failed", "proposals.run.failed", "core.module.worker.exit"]
-# array of event actions — finished work, sent to channels.logs.
+# array of event actions — finished work, sent to channels.logs. Jobs that only answer the chat are left out of both lists.
 finished = ["worker.done"]
 # integer 0-10080 — after a pause, events older than this many minutes are only counted; 0 = no limit.
 max_age_minutes = 60
@@ -33,6 +33,11 @@ max_age_minutes = 60
 [share]
 # boolean — send titles of requests and tasks. A title may repeat the start of a prompt; false sends numbers and states only.
 titles = true
+
+[chat]
+# boolean — true lets the owner talk to the module assistant: mention the bot in channels.controls or write to it directly.
+# The sentences and the answers then pass through Discord.
+enabled = false
 
 [approve]
 # array of tiers (read, write, exec) — requests the owner may approve or reject from Discord; [] = none.

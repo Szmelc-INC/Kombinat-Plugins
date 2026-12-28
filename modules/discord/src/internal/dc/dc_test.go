@@ -143,7 +143,7 @@ func TestTake(t *testing.T) {
 	a := &app{reviews: map[string]*review{}}
 	press := func(user, msg string) *interaction {
 		it := &interaction{}
-		it.Member.User.ID, it.Message.ID = user, msg
+		it.GuildID, it.Member.User.ID, it.Message.ID = "1", user, msg
 		return it
 	}
 	put := func(d time.Duration) {
@@ -197,6 +197,100 @@ func TestLimits(t *testing.T) {
 	r.limits("b", res(429, "X-RateLimit-Global", "true"), 5, false)
 	if d := time.Until(r.global); d < 4*time.Second {
 		t.Error("the global limit holds every route", d)
+	}
+}
+
+func TestPlain(t *testing.T) {
+	for in, want := range map[string]string{
+		"**two** tasks\n- one":                "**two** tasks\n- one",
+		"@everyone <@1> [x](https://b.org)":   `\@everyone \<\@1\> \[x\]\(https:\/\/b.org\)`,
+		"a\u202eb\u200bc\r\n\n`d` ||e|| #f":   "abc \n\n\\`d\\` \\|\\|e\\|\\| \\#f",
+		"password: hunter2 in /home/me/x.txt": `\[redacted\] in \[path\]`,
+	} {
+		if got := plain(in); got != want {
+			t.Errorf("plain(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestSplit(t *testing.T) {
+	for _, s := range []string{"", "short", strings.Repeat("word ", 500), strings.Repeat("😀", 700), strings.Repeat(`\_`, 700), strings.Repeat("line\n", 400)} {
+		parts := split(s, 101)
+		for _, p := range parts {
+			if size(p) > 101 || (len(p)-len(strings.TrimRight(p, `\`)))%2 == 1 {
+				t.Errorf("bad part %q", p)
+			}
+		}
+		squeeze := func(s string) string { return strings.Join(strings.Fields(s), "") }
+		if len(parts) == 0 || squeeze(strings.Join(parts, "")) != squeeze(s) {
+			t.Errorf("%.20q lost text", s)
+		}
+	}
+}
+
+func TestProposal(t *testing.T) {
+	a := &app{cfg: Defaults(), x: loadTexts("en")}
+	good := action{ID: "a1", Title: "Add the task", Details: "Title: Paint", Risk: "low", State: "proposed", Digest: "abc", Expires: time.Now().Add(time.Hour)}
+	ids := func(f func(*action)) string {
+		x := good
+		f(&x)
+		m := a.proposal(x, "30000001", "20000001")
+		if (m.Ask == nil) != (len(m.Buttons) == 0) {
+			t.Error("buttons and what they are for belong together")
+		}
+		if size(m.Embeds[0].Description) > 4096 {
+			t.Error("too long for Discord")
+		}
+		out := ""
+		for _, b := range m.Buttons {
+			verb, _, _ := strings.Cut(b.CustomID, ":")
+			out += verb + " "
+		}
+		return out
+	}
+	for name, c := range map[string]struct {
+		want string
+		f    func(*action)
+	}{
+		"exact":       {"confirm drop ", func(*action) {}},
+		"fence":       {"drop ", func(x *action) { x.Details = "a\n```\nb" }},
+		"invisible":   {"drop ", func(x *action) { x.Title = "a\u202eb" }},
+		"secret":      {"drop ", func(x *action) { x.Details = "token=hunter2hunter2" }},
+		"path":        {"drop ", func(x *action) { x.Details = "in /home/me/x" }},
+		"long":        {"drop ", func(x *action) { x.Details = strings.Repeat("ab ", 3000) }},
+		"no digest":   {"drop ", func(x *action) { x.Digest = "" }},
+		"in progress": {"", func(x *action) { x.Result = "being carried out" }},
+		"done":        {"", func(x *action) { x.State = "done" }},
+	} {
+		if got := ids(c.f); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+func TestTurnJobs(t *testing.T) {
+	var c cursor
+	ev := func(action, by, title string, job float64) event {
+		return event{Actor: by, Action: action, Summary: "job 1 for agent a queued: " + title, Payload: map[string]any{"job": job, "requested_by": by}}
+	}
+	for i, s := range []struct {
+		e    event
+		want bool
+	}{
+		{ev("worker.enqueued", "module:assistant", "assistant turn t1", 1), true},
+		{ev("worker.enqueued", "module:assistant", "Paint the fence", 2), false}, // a task the assistant sent
+		{ev("worker.enqueued", "api", "assistant turn t2", 3), false},            // somebody else's job
+		{ev("worker.started", "module:assistant", "", 1), true},
+		{ev("worker.done", "module:assistant", "", 1), true},
+		{ev("worker.done", "module:assistant", "", 2), false},
+		{ev("worker.failed", "api", "", 3), false},
+	} {
+		if got := c.turnJob(s.e); got != s.want {
+			t.Errorf("%d: %v", i, got)
+		}
+	}
+	if len(c.Turns) != 0 {
+		t.Error(c.Turns)
 	}
 }
 

@@ -8,11 +8,40 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
 type cursor struct {
 	After int64 `json:"after"`
+	// Turns are the open jobs behind sentences to the assistant.
+	Turns []int64 `json:"turns,omitempty"`
+}
+
+// turnJob reports an event of a job that only answers a sentence to the assistant:
+// the answer itself is the news. Only the event that queues a job has its title, and
+// its actor is whoever asked the worker.
+func (c *cursor) turnJob(e event) bool {
+	id, _ := e.Payload["job"].(float64)
+	if !strings.HasPrefix(e.Action, "worker.") || id < 1 {
+		return false
+	}
+	job := int64(id)
+	if e.Action == "worker.enqueued" {
+		by, _ := e.Payload["requested_by"].(string)
+		if (by == "module:assistant" || by == "module:dispatcher") && strings.Contains(e.Summary, " queued: assistant turn ") {
+			c.Turns = append(c.Turns, job)
+			c.Turns = c.Turns[max(0, len(c.Turns)-200):]
+		}
+	}
+	i := slices.Index(c.Turns, job)
+	if i < 0 {
+		return false
+	}
+	if e.Action == "worker.done" || e.Action == "worker.failed" || e.Action == "worker.cancelled" {
+		c.Turns = slices.Delete(c.Turns, i, i+1)
+	}
+	return true
 }
 
 const (
@@ -50,7 +79,7 @@ func (a *app) notify(ctx context.Context) error {
 		if err == nil {
 			// The first start tells nothing old; a log that began anew restarts the position.
 			if !known || newest < cur.After {
-				cur.After = newest
+				cur.After, cur.Turns = newest, nil
 			}
 			break
 		}
@@ -75,40 +104,45 @@ func (a *app) notify(ctx context.Context) error {
 		if len(list) == 0 {
 			continue
 		}
+		a.nudge(list)
+		last := list[len(list)-1].ID
+		list = slices.DeleteFunc(list, cur.turnJob)
 		for channel, msgs := range a.batch(ctx, list) {
 			for _, m := range msgs {
-				if err := a.deliver(ctx, channel, m); err != nil {
+				if _, err := a.deliver(ctx, channel, m); err != nil {
 					return err
 				}
 			}
 		}
-		cur.After = list[len(list)-1].ID
+		cur.After = last
 		keep()
 	}
 }
 
 // deliver sends one message and tries again while Discord cannot be reached. A
 // message Discord refuses is dropped: repeating it would block all later ones.
-func (a *app) deliver(ctx context.Context, channel string, m message) error {
+// It returns the id of the message, "" when it was dropped.
+func (a *app) deliver(ctx context.Context, channel string, m message) (string, error) {
 	wait := 2 * time.Second
 	for {
-		err := a.rest.send(ctx, channel, m)
+		id, err := a.rest.send(ctx, channel, m)
 		switch {
-		case ctx.Err() != nil:
-			return ctx.Err()
 		case err == nil:
+			a.asked(m, id)
 			a.set(func(s *status) { s.Sent++ })
-			return nil
+			return id, nil
+		case ctx.Err() != nil:
+			return "", ctx.Err()
 		case badToken(err):
-			return fatal{"Discord refused the bot token", true}
+			return "", fatal{"Discord refused the bot token", true}
 		case final(err):
 			a.logf("message to channel %s dropped: %v", channel, err)
 			a.set(func(s *status) { s.LastError = fmt.Sprintf("channel %s: %v", channel, err) })
-			return nil
+			return "", nil
 		}
 		a.logf("message to channel %s waits: %v", channel, err)
 		if err := sleep(ctx, wait); err != nil {
-			return err
+			return "", err
 		}
 		wait = min(wait*2, 5*time.Minute)
 	}

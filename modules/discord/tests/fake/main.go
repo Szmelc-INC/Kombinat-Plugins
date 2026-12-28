@@ -15,9 +15,13 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"unicode/utf16"
 )
 
-const appID = "900000000000000001"
+const (
+	appID = "900000000000000001"
+	botID = "900000000000000002" // old applications have a bot with another id
+)
 
 type call struct {
 	Method string          `json:"method"`
@@ -42,12 +46,13 @@ type fake struct {
 	conn   *peer
 	modes  map[string]int // one-time faults: name → how often
 	nextID int
+	nonces map[string]string // nonce → the message that has it
 	beats  int
 	hello  int
 }
 
 func main() {
-	f := &fake{token: os.Args[1], acked: map[string]bool{}, modes: map[string]int{}, hello: 300}
+	f := &fake{token: os.Args[1], acked: map[string]bool{}, modes: map[string]int{}, nonces: map[string]string{}, hello: 300}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		panic(err)
@@ -82,6 +87,10 @@ func main() {
 	mux.HandleFunc("POST /ctl/interaction", func(_ http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		f.dispatch("INTERACTION_CREATE", b)
+	})
+	mux.HandleFunc("POST /ctl/message", func(_ http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		f.dispatch("MESSAGE_CREATE", b)
 	})
 	mux.HandleFunc("POST /ctl/gateway/{what}", f.steer)
 	mux.HandleFunc("/api/", f.rest)
@@ -128,16 +137,20 @@ func (f *fake) rest(w http.ResponseWriter, r *http.Request) {
 				Parse []string `json:"parse"`
 			} `json:"allowed_mentions"`
 			Content string            `json:"content"`
+			Nonce   string            `json:"nonce"`
+			Once    bool              `json:"enforce_nonce"`
 			Embeds  []json.RawMessage `json:"embeds"`
 		}
 		return json.Unmarshal(b, &m) == nil && m.Mentions != nil && m.Mentions.Parse != nil && len(m.Mentions.Parse) == 0 &&
-			m.Content == "" && len(m.Embeds) > 0 && len(m.Embeds) <= 10
+			m.Content == "" && len(m.Embeds) > 0 && len(m.Embeds) <= 10 && len(m.Nonce) <= 25 && m.Once == (m.Nonce != "") && fits(m.Embeds)
 	}
 	switch {
 	case path == "/gateway/bot":
 		fmt.Fprintf(w, `{"url":"ws://%s/gw","shards":1,"session_start_limit":{"total":1000,"remaining":999,"reset_after":1000,"max_concurrency":1}}`, f.base)
 	case r.Method == "PUT" && parts[0] == "applications" && parts[len(parts)-1] == "commands":
 		_, _ = w.Write([]byte("[]"))
+	case r.Method == "POST" && parts[0] == "channels" && parts[2] == "typing":
+		w.WriteHeader(204)
 	case r.Method == "POST" && parts[0] == "channels":
 		switch {
 		case f.once("limit"):
@@ -151,8 +164,19 @@ func (f *fake) rest(w http.ResponseWriter, r *http.Request) {
 		case !strict():
 			fail(400, 50035)
 		default:
-			f.nextID++
-			fmt.Fprintf(w, `{"id":"7000%d"}`, f.nextID)
+			var m struct {
+				Nonce string `json:"nonce"`
+			}
+			_ = json.Unmarshal(b, &m)
+			id := f.nonces[m.Nonce]
+			if id == "" {
+				f.nextID++
+				id = fmt.Sprintf("7000%d", f.nextID)
+				if m.Nonce != "" {
+					f.nonces[m.Nonce] = id
+				}
+			}
+			fmt.Fprintf(w, `{"id":"%s"}`, id)
 		}
 	case r.Method == "POST" && parts[0] == "interactions":
 		if f.acked[parts[1]] {
@@ -170,6 +194,24 @@ func (f *fake) rest(w http.ResponseWriter, r *http.Request) {
 	default:
 		fail(404, 0)
 	}
+}
+
+// fits checks Discord's lengths of embeds.
+func fits(list []json.RawMessage) bool {
+	all := 0
+	for _, raw := range list {
+		var e struct {
+			Title       string `json:"title"`
+			Description string `json:"description"`
+		}
+		_ = json.Unmarshal(raw, &e)
+		t, d := len(utf16.Encode([]rune(e.Title))), len(utf16.Encode([]rune(e.Description)))
+		if t > 256 || d > 4096 || t+d == 0 {
+			return false
+		}
+		all += t + d
+	}
+	return all <= 6000
 }
 
 // ---- gateway ------------------------------------------------------------------------
@@ -325,7 +367,7 @@ func (f *fake) gateway(w http.ResponseWriter, r *http.Request) {
 			}
 			note("identify", map[string]any{"intents": d.Intents})
 			f.conn, f.seq, f.events = p, 1, nil
-			p.send([]byte(fmt.Sprintf(`{"op":0,"t":"READY","s":1,"d":{"v":10,"session_id":"sess","resume_gateway_url":"ws://%s/gw","application":{"id":"%s"}}}`, f.base, appID)))
+			p.send([]byte(fmt.Sprintf(`{"op":0,"t":"READY","s":1,"d":{"v":10,"session_id":"sess","resume_gateway_url":"ws://%s/gw","application":{"id":"%s"},"user":{"id":"%s","bot":true}}}`, f.base, appID, botID)))
 		case 6:
 			_ = json.Unmarshal(m.D, &d)
 			note("resume", map[string]any{"seq": d.Seq, "session": d.Session})

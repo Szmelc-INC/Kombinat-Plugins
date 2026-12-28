@@ -23,6 +23,10 @@ turns = 6
 # integer 6000-60000 — the longest prompt; keep it at or under the worker's queue.prompt_max_bytes.
 max_bytes = 12000
 
+[look]
+# array — what the model may look up in a second step when the overview is not enough; all of it only reads.
+allow = ["conversation", "conversations", "evaluation", "evaluations", "friends", "health", "job", "log", "memory", "proposal", "request", "skills", "task", "workflow"]
+
 [actions]
 # array — the kinds that may be proposed at all; a kind left out is never offered.
 allow = ["task.add", "task.move", "task.send", "job.cancel", "proposal.approve", "proposal.reject", "schedule.hold", "schedule.resume", "workflow.pause", "workflow.resume", "workflow.stop"]
@@ -53,6 +57,12 @@ approvals = "approvals"
 proposals = "proposals"
 schedule = "schedule"
 workflows = "workflows"
+sessions = "sessions"
+memory = "memory5"
+evaluations = "evaluations"
+skills = "skills"
+coop = "coop"
+control = "control"
 
 [gates]
 # arrays of actor names — who may talk to the assistant and read its conversations.

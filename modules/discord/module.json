@@ -1,7 +1,7 @@
 {
   "name": "discord",
   "display_name": "Discord",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A two-way channel for the owner in a private Discord server: what waits, failures and finished work go out as embeds, a few owner commands come in, and approving from Discord is possible but off by default.",
   "depends": [],
   "provides": {

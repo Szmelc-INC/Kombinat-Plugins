@@ -1,5 +1,5 @@
 # Discord
-> Your private Discord server as a channel to Kombinat: what waits for you, failures and finished work go out, a few commands come in. Version 0.1.0; entrypoints: cli, worker.
+> Your private Discord server as a channel to Kombinat: what waits for you, failures and finished work go out, a few commands come in. Version 0.2.0; entrypoints: cli, worker.
 
 ## How it works
 - The bot (`src/worker/main.go`, standard library only) runs under `kombinat serve`. It connects out to Discord's gateway and REST API; nothing listens on this computer.
@@ -12,7 +12,7 @@
 - Why slash commands: they and buttons reach a bot without any gateway intent. The bot never sees anybody's chat messages and needs no privileged intent.
 - Who: every command, button and form must come from a user id in `owner.ids`, in the configured server and in the controls channel. Everyone else is ignored without an answer; the log gets `discord.ignored` with their id at most once an hour.
 - What leaves the computer: event names, states, numbers, agent and module names, and with `share.titles` the titles of requests and tasks. In titles, secret shapes and absolute paths are masked; masking knows common shapes, not every secret, and a title may repeat the start of a prompt. Summaries, errors, prompts, answers and details are never part of a notification. Foreign text stands in inline code and every message has empty `allowed_mentions`, so nothing in it pings, links or formats.
-- Approving from Discord is off by default (`approve.tiers = []`). The approvals module itself has no gate on who stamps; it keeps the actor of each stamp, here `module:discord` with `by` `discord`, and `discord.stamped` adds the Discord user id. When a tier is listed:
+- Approving from Discord is off by default (`approve.tiers = []`). The approvals module (0.2.0 or newer) takes stamps only from the actors of its `gates.human_actors`, which does not list this module by default, so approving takes two decisions of yours. Each stamp there keeps the actor `module:discord`, `by` `discord` and the Discord user id as `user`; `discord.stamped` has the id too. When a tier is listed:
   - its requests get a Review button. Only pressing it sends the full text of that one request, shown to you alone.
   - Approve and Reject (with a reason) work once, for the user who pressed Review, on that one message, for `approve.window_seconds`, and carry the digest of the shown text: if the request is another one by then, the stamp fails. A restart ends all open reviews.
   - A text that is too long to show whole, that Discord would not show exactly (code fences, invisible characters) or that looks like it holds a secret is not sent and gets no buttons: decide on the computer.
@@ -22,7 +22,7 @@
 - Token: only in `secrets/discord_bot_token` at the Kombinat root, a plain file with mode 0600. It is sent to Discord alone: `discord.api_url` accepts only Discord's address or a loopback one (tests), gateways only under `discord.gg`, and redirects are not followed. It never enters config, arguments, events or logs.
 - Events: `discord.online` (once a start), `discord.problem` (state, problem), `discord.command` (command, user), `discord.stamped` (approval, verdict, tier, digest, user), `discord.ignored` (user, what matched).
 - Commands (`kombinat module run discord -- [--json] COMMAND`): `status`, `check` (settings and token file; sends nothing), `config`. Exit codes: 0 ok, 1 internal, 2 usage, 5 config.
-- Limits of 0.1.0: one server; no tickets, no chat with agents, no editing of tasks; the config is read when the bot starts; Discord must be reachable directly (no proxy). Tickets, direct messages and a sink for the notifications module are for a later version.
+- Limits of 0.2.0: one server; no tickets, no chat with agents, no editing of tasks; the config is read when the bot starts; Discord must be reachable directly (no proxy). Tickets, direct messages and a sink for the notifications module are for a later version.
 - Tests: `tests/discord.sh` against a stand-in for Discord on 127.0.0.1 (`tests/fake`), and `go test ./...`. They never contact Discord.
 
 ## Configuration
@@ -70,7 +70,7 @@ An invalid value keeps the bot from connecting; `check` and `status` name the ke
 - After a change of the config: `kombinat module stop discord`, wait two seconds (the core looks once a second), then `kombinat module start discord`.
 - Prerequisites: Go to build. The modules `approvals` and `tasks` are optional: without them the bot says that they do not answer.
 - Phone notifications: the bot never pings, so set the controls channel to notify for all messages.
-- To approve from Discord, add `[approve]` with `tiers = ["write"]`, for example. Think first: whoever gets into your Discord account can then approve that tier, so protect the account with two-factor login, and `exec` lets agents run programs on this computer.
+- To approve from Discord, add `[approve]` with `tiers = ["write"]`, for example. Then let this module stamp, in `config/approvals.local.toml`: `[gates]` with `human_actors = ["cli", "web", "tui", "module:discord"]`. Without that a press says that the bot may not stamp, and the request keeps waiting. Think first: whoever gets into your Discord account can then approve that tier, so protect the account with two-factor login, and `exec` lets agents run programs on this computer.
 
 ## Agent setup
 You may run `status` and `check` to tell the human what the bot does. Never read or ask for the token, never change `owner.ids`, `approve.tiers` or the grants, and never try to press buttons or stamp a request through Discord: those belong to the human. Tasks added from Discord are data like any other task. `ASSERTIONS.md` lists the invariants.

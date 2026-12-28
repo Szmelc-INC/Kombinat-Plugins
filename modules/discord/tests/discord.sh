@@ -50,7 +50,11 @@ pids+=("$!")
 wait_for test -s "$root/addr" || fail "the stand-in did not start"
 url=http://$(cat "$root/addr")
 mkdir -p "$root/modules" "$root/config" "$root/secrets"
-for m in discord approvals tasks; do cp -R "$mods/$m" "$root/modules/$m"; done
+cp -R "$mods/discord" "$root/modules/discord"
+# approvals 0.2.0 has the gate; the copy beside this plugin may be older than the core's own
+core=$(cd "$(dirname "$bin")/.." && pwd)
+[[ -d $core/modules/approvals ]] || core=$here/../..
+for m in approvals tasks; do cp -R "$core/modules/$m" "$root/modules/$m"; done
 diff <("$bin" --json config show discord | jq -S .) <("$root/dc" config | jq -S .) >/dev/null || fail "config.default.toml and src/internal/dc/config.go disagree"
 grant() { printf '[api]\nport = 0\n[modules]\ngrants = [%s]\n' "$1" >"$root/config/core.toml"; }
 settings() { # settings TIERS
@@ -217,11 +221,16 @@ own 3 "{\"custom_id\":\"approve:$key\"}" msg-other
 says "no longer work"
 [[ $(stateof 5) == pending ]] || fail "a wrong press stamped"
 own 3 "{\"custom_id\":\"approve:$key\"}" "$msg"
+says "does not let the bot stamp"
+[[ $(stateof 5) == pending ]] || fail "stamped without the human's word in approvals"
+printf '[gates]\nhuman_actors = ["cli", "web", "tui", "module:discord"]\n' >"$root/config/approvals.local.toml"
+review 5 $'```text\nmake away\n```'
+own 3 "{\"custom_id\":\"approve:$key\"}" "$msg"
 says "Approved."
 [[ $(jq -c .components <<<"$ans") == '[]' && $(stateof 5) == approved ]] || fail "approve: $ans"
 own 3 "{\"custom_id\":\"approve:$key\"}" "$msg"
 says "no longer work"
-"$bin" --json log --action approvals.approve | jq -e 'length == 1 and .[0].actor == "module:discord" and .[0].payload.by == "discord"' >/dev/null || fail "exactly one stamp, by discord"
+"$bin" --json log --action approvals.approve | jq -e 'length == 1 and .[0].actor == "module:discord" and .[0].payload.by == "discord" and .[0].payload.user == "20000001"' >/dev/null || fail "exactly one stamp, by discord"
 "$bin" --json log --action discord.stamped | jq -e 'length == 1 and .[0].subject == "approval/5" and .[0].payload.user == "20000001"' >/dev/null || fail "the stamp is not recorded"
 
 ask write "Say no" "make mess"

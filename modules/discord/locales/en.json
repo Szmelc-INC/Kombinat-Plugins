@@ -59,5 +59,6 @@
   "module.discord.stamp.approved": "Approved.",
   "module.discord.stamp.rejected": "Rejected.",
   "module.discord.stamp.refused": "Not saved: the request changed or no longer waits, or the reason was not accepted. Press Review again.",
+  "module.discord.stamp.forbidden": "Not saved: approvals does not let the bot stamp. On the computer, add module:discord to gates.human_actors in config/approvals.local.toml, or decide there.",
   "module.discord.stamp.expired": "These buttons no longer work. Press Review again."
 }

@@ -186,9 +186,9 @@ func (b *bus) approval(ctx context.Context, id int64) (approval, error) {
 	return out.Request, err
 }
 
-// stamp approves or rejects exactly the text behind digest.
-func (b *bus) stamp(ctx context.Context, op string, id int64, digest, reason string) error {
-	req := map[string]any{"op": op, "id": id, "by": "discord", "digest": digest}
+// stamp approves or rejects exactly the text behind digest, for the Discord user who pressed.
+func (b *bus) stamp(ctx context.Context, op string, id int64, digest, user, reason string) error {
+	req := map[string]any{"op": op, "id": id, "by": "discord", "user": user, "digest": digest}
 	if reason != "" {
 		req["reason"] = reason
 	}

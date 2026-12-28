@@ -1,8 +1,8 @@
 {
   "name": "sessions",
   "display_name": "Sessions",
-  "version": "0.1.1",
-  "description": "Coding-agent sessions on this machine, live and past: a list with what waits for the human, a conversation reader for the human alone, and state changes as events and notifications; reads the agent's own files and never writes them.",
+  "version": "0.2.0",
+  "description": "Coding-agent sessions on this machine, live and past: a list with what waits for the human, a conversation page for the human alone with pictures in place and a box that writes on through the worker, and state changes as events and notifications; reads the agent's own files and never writes them.",
   "depends": [],
   "provides": {
     "api": [

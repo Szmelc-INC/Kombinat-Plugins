@@ -145,3 +145,26 @@ func TestCompare(t *testing.T) {
 	m = step(m, s("ready"), 5*time.Second, "started")
 	step(m, nil, time.Hour, "")
 }
+
+// A Windows directory is found under the mount, a Linux one as it is, and a
+// directory that is not there gives nothing.
+func TestLocalDir(t *testing.T) {
+	mnt := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(mnt, "c", "Users", "me", "Desk"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ host, dir, want string }{
+		{"windows", `C:\Users\me\Desk`, filepath.Join(mnt, "c", "Users", "me", "Desk")},
+		{"windows", `c:/Users/me/Desk/`, filepath.Join(mnt, "c", "Users", "me", "Desk")},
+		{"windows", `D:\gone`, ""},
+		{"windows", `\\server\share`, ""},
+		{"windows", `C:`, ""},
+		{"linux", mnt, mnt},
+		{"linux", "relative", ""},
+		{"linux", "", ""},
+	} {
+		if got := localDir(c.host, c.dir, mnt); got != c.want {
+			t.Errorf("localDir(%q, %q) = %q, want %q", c.host, c.dir, got, c.want)
+		}
+	}
+}

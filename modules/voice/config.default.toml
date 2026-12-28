@@ -7,6 +7,8 @@ enabled = false
 program = "~/.local/share/kombinat-voice/whisper-cli"
 # string — its model file, the same way.
 model = "~/.local/share/kombinat-voice/ggml-large-v3-turbo-q8_0.bin"
+# string — whisper.cpp's small model that tells speech from noise; without the file noise can become words. "" = off.
+speech_model = "~/.local/share/kombinat-voice/silero-vad.bin"
 # "pl", "en" or "auto" — the language you speak; also the language of the answers. "auto" takes the panel's for them.
 language = "pl"
 # integer 0-64 — processor threads; 0 takes up to 8.
@@ -16,7 +18,7 @@ timeout_seconds = 26
 # string, at most 600 bytes — names and words to expect; it steers the spelling.
 prompt = "Kombinat, zadania, agenci, moduły, zatwierdzenia, worker, Claude, Codex."
 # array of phrases — a text that is only one of these counts as silence: the recogniser invents them from noise.
-ignore = ["Dziękuję za oglądanie", "Dziękuję za uwagę", "Dzięki za obejrzenie", "Napisy stworzone przez społeczność Amara.org", "Thanks for watching"]
+ignore = ["Dziękuję", "Dziękuje", "Dziękuję bardzo", "Dzięki", "Dziękuję za oglądanie", "Dziękuje za oglądanie", "Dziękuję za uwagę", "Dziękuje za uwagę", "Wszelkie prawa zastrzeżone", "Dzięki za obejrzenie", "Napisy stworzone przez społeczność Amara.org", "Thanks for watching"]
 
 [record]
 # integer 1-24 — the longest recording; 24 seconds are what fits into one request.

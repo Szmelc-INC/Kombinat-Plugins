@@ -19,6 +19,7 @@ type Config struct {
 	Recognition struct {
 		Program        string   `json:"program"`
 		Model          string   `json:"model"`
+		SpeechModel    string   `json:"speech_model"`
 		Language       string   `json:"language"`
 		Threads        int      `json:"threads"`
 		TimeoutSeconds int      `json:"timeout_seconds"`
@@ -75,10 +76,11 @@ func loadConfig() (Config, error) {
 	var c Config
 	c.Recognition.Program = "~/.local/share/kombinat-voice/whisper-cli"
 	c.Recognition.Model = "~/.local/share/kombinat-voice/ggml-large-v3-turbo-q8_0.bin"
+	c.Recognition.SpeechModel = "~/.local/share/kombinat-voice/silero-vad.bin"
 	c.Recognition.Language = "pl"
 	c.Recognition.TimeoutSeconds = 26
 	c.Recognition.Prompt = "Kombinat, zadania, agenci, moduły, zatwierdzenia, worker, Claude, Codex."
-	c.Recognition.Ignore = []string{"Dziękuję za oglądanie", "Dziękuję za uwagę", "Dzięki za obejrzenie", "Napisy stworzone przez społeczność Amara.org", "Thanks for watching"}
+	c.Recognition.Ignore = []string{"Dziękuję", "Dziękuje", "Dziękuję bardzo", "Dzięki", "Dziękuję za oglądanie", "Dziękuje za oglądanie", "Dziękuję za uwagę", "Dziękuje za uwagę", "Wszelkie prawa zastrzeżone", "Dzięki za obejrzenie", "Napisy stworzone przez społeczność Amara.org", "Thanks for watching"}
 	c.Record.MaxSeconds = 24
 	c.Talk.Speak = true
 	c.Talk.Read = "all"
@@ -129,7 +131,10 @@ func loadConfig() (Config, error) {
 	for _, f := range []struct {
 		key  string
 		path *string
-	}{{"recognition.program", &c.Recognition.Program}, {"recognition.model", &c.Recognition.Model}} {
+	}{{"recognition.program", &c.Recognition.Program}, {"recognition.model", &c.Recognition.Model}, {"recognition.speech_model", &c.Recognition.SpeechModel}} {
+		if f.key == "recognition.speech_model" && *f.path == "" {
+			continue
+		}
 		if !strings.HasPrefix(*f.path, "~/") && !filepath.IsAbs(*f.path) {
 			return c, fail("config", "%s must be an absolute path or start with ~/", f.key)
 		}

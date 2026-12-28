@@ -1,0 +1,43 @@
+# Voice — exhaustive defaults.
+# Every key the code reads appears here; runtime values come from the core config store.
+enabled = false
+
+[recognition]
+# string — whisper.cpp's whisper-cli: an absolute path, or one that starts with ~/.
+program = "~/.local/share/kombinat-voice/whisper-cli"
+# string — its model file, the same way.
+model = "~/.local/share/kombinat-voice/ggml-large-v3-turbo-q8_0.bin"
+# "pl", "en" or "auto" — the language you speak; also the language of the answers. "auto" takes the panel's for them.
+language = "pl"
+# integer 0-64 — processor threads; 0 takes up to 8.
+threads = 0
+# integer 1-28 — when to give up; the core ends every run after 30 seconds.
+timeout_seconds = 26
+# string, at most 600 bytes — names and words to expect; it steers the spelling.
+prompt = "Kombinat, zadania, agenci, moduły, zatwierdzenia, worker, Claude, Codex."
+# array of phrases — a text that is only one of these counts as silence: the recogniser invents them from noise.
+ignore = ["Dziękuję za oglądanie", "Dziękuję za uwagę", "Dzięki za obejrzenie", "Napisy stworzone przez społeczność Amara.org", "Thanks for watching"]
+
+[record]
+# integer 1-24 — the longest recording; 24 seconds are what fits into one request.
+max_seconds = 24
+
+[talk]
+# boolean — send the recognised text at once instead of showing it for correction first.
+send_at_once = false
+# boolean — read the answers aloud.
+speak = true
+# string — part of the name of the voice to prefer; only voices installed on the computer are used.
+voice = "Paulina"
+# number 0.5-2 — how fast it speaks.
+rate = 1.0
+
+[modules]
+# string — the module that understands sentences and answers.
+assistant = "assistant"
+# string — the module that keeps tasks.
+tasks = "tasks"
+
+[gates]
+# array of actors — who may speak for the human; everybody else gets `status` only.
+human_actors = ["cli", "web", "tui"]

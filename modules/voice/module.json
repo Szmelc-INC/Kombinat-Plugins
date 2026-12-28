@@ -1,0 +1,56 @@
+{
+  "name": "voice",
+  "display_name": "Voice",
+  "version": "0.1.0",
+  "description": "Talk to Kombinat: push to talk in the web panel, speech recognised on this computer by whisper.cpp, the text sent to the assistant or saved as a task, and the answer read aloud. Voice never confirms anything.",
+  "depends": [],
+  "provides": {
+    "api": [
+      "voice.status",
+      "voice.config",
+      "voice.hear",
+      "voice.say",
+      "voice.turn",
+      "voice.task",
+      "voice.forget"
+    ],
+    "events": [
+      "voice.heard",
+      "voice.said",
+      "voice.task"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "recognition.program",
+      "recognition.model",
+      "recognition.language",
+      "recognition.threads",
+      "recognition.timeout_seconds",
+      "recognition.prompt",
+      "recognition.ignore",
+      "record.max_seconds",
+      "talk.send_at_once",
+      "talk.speak",
+      "talk.voice",
+      "talk.rate",
+      "modules.assistant",
+      "modules.tasks",
+      "gates.human_actors"
+    ]
+  },
+  "entrypoints": {
+    "api": true,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": [
+    "en",
+    "pl"
+  ],
+  "grants": [
+    "modules.call"
+  ],
+  "log_stdout": false
+}

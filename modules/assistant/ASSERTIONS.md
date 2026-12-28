@@ -1,0 +1,16 @@
+# Assistant — assertions
+> Deterministic invariants that gate every action.
+
+- Precondition: nothing changes in another module without a confirmation by an actor of `gates.confirm_actors`, with the digest of what was shown, before the proposal expires; it works once. `module:voice` as a confirming actor is an invalid configuration.
+- Precondition: only kinds of the closed list are proposed, only while the module that carries them out runs, and gated ones only while that module's own `gates.human_actors` lists `module:assistant`.
+- Precondition: arguments are decoded strictly; an unknown field, a wrong type or a value outside its list leaves the action out, with the reason in `problem`.
+- Invariant: `title` and `details` come from the checked arguments and from the modules, never from the model's prose.
+- Invariant: right before the deed the plan is made again; when it differs from what was confirmed, nothing is done and the action is `failed`.
+- Invariant: an action is marked before it begins, so a crash never repeats it; a confirmed action that was not begun is never begun later.
+- Invariant: the model is a job of the worker or the dispatcher with tier `read`, without tools and without a directory. A job of another tier, or one that waits for a stamp, is cancelled and the turn fails.
+- Invariant: a turn sends at most one job, also across a restart of the engine.
+- Invariant: titles, results, answers and earlier turns reach the model only as JSON inside a frame with a random name; `<` and `>` are escaped in it.
+- Invariant: sentences, answers and foreign texts are masked before they are kept, sent or shown; events and the log never hold them (`log_stdout` is false); files have mode 0600.
+- Invariant: conversations, turns and days are bounded by `keep.*`; a conversation with open work is not pruned.
+- Invariant: it never stamps a request, never changes a module's lifecycle, configuration, secrets or grants, and has no action for it.
+- Fallback: an unreadable answer, a slow or missing model, a used-up limit or a missing module fails the turn with `problem` and proposes nothing.

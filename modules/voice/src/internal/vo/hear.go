@@ -1,0 +1,230 @@
+package vo
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"errors"
+	"math"
+	"os"
+	"os/exec"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+)
+
+// The one accepted format: what a page can record and what the recogniser
+// needs, so nothing here converts sound.
+const (
+	sampleRate  = 16000
+	bytesPerSec = sampleRate * 2
+	// maxSeconds is what fits: a request is at most 1 MiB, base64 takes 4
+	// bytes for 3, and 24 s are 1 024 060 of the 1 048 576 bytes.
+	maxSeconds = 24
+	// quiet is the loudest tenth of a second (RMS, full scale 1) that still
+	// counts as silence. The recogniser invents sentences from silence.
+	quiet = 0.004
+)
+
+type heard struct {
+	Text    string  `json:"text"`
+	Silent  bool    `json:"silent"`
+	Seconds float64 `json:"seconds"`
+	TookMS  int64   `json:"took_ms"`
+}
+
+// samples returns the sound data of a WAV file of the one accepted format.
+func samples(wav []byte) ([]byte, error) {
+	bad := func(why string) ([]byte, error) {
+		return nil, fail("invalid", "not a usable recording (%s): want WAV, PCM 16 bit, mono, 16000 Hz", why)
+	}
+	if len(wav) < 12 || string(wav[:4]) != "RIFF" || string(wav[8:12]) != "WAVE" {
+		return bad("no WAV header")
+	}
+	known := false
+	for rest := wav[12:]; len(rest) >= 8; {
+		id, size := string(rest[:4]), uint64(binary.LittleEndian.Uint32(rest[4:8]))
+		rest = rest[8:]
+		if size > uint64(len(rest)) {
+			return bad("cut off")
+		}
+		part := rest[:size]
+		switch id {
+		case "fmt ":
+			if size < 16 || binary.LittleEndian.Uint16(part) != 1 || binary.LittleEndian.Uint16(part[2:]) != 1 ||
+				binary.LittleEndian.Uint32(part[4:]) != sampleRate || binary.LittleEndian.Uint16(part[14:]) != 16 {
+				return bad("another format")
+			}
+			known = true
+		case "data":
+			if !known || size == 0 || size%2 != 0 {
+				return bad("no sound")
+			}
+			return part, nil
+		}
+		rest = rest[min(size+size%2, uint64(len(rest))):]
+	}
+	return bad("no sound")
+}
+
+// container writes samples as a WAV file with nothing else in it.
+func container(pcm []byte) []byte {
+	b := make([]byte, 0, 44+len(pcm))
+	le := binary.LittleEndian
+	b = append(b, "RIFF"...)
+	b = le.AppendUint32(b, uint32(36+len(pcm)))
+	b = append(b, "WAVEfmt "...)
+	b = le.AppendUint32(b, 16)
+	b = le.AppendUint16(b, 1)
+	b = le.AppendUint16(b, 1)
+	b = le.AppendUint32(b, sampleRate)
+	b = le.AppendUint32(b, bytesPerSec)
+	b = le.AppendUint16(b, 2)
+	b = le.AppendUint16(b, 16)
+	b = append(b, "data"...)
+	b = le.AppendUint32(b, uint32(len(pcm)))
+	return append(b, pcm...)
+}
+
+// loudest is the RMS of the loudest tenth of a second.
+func loudest(pcm []byte) float64 {
+	var top float64
+	for step := bytesPerSec / 10; len(pcm) > 0; {
+		part := pcm[:min(step, len(pcm))]
+		pcm = pcm[len(part):]
+		var sum float64
+		for i := 0; i+1 < len(part); i += 2 {
+			v := float64(int16(binary.LittleEndian.Uint16(part[i:]))) / 32768
+			sum += v * v
+		}
+		top = max(top, math.Sqrt(sum/float64(len(part)/2)))
+	}
+	return top
+}
+
+// missing says what the recogniser lacks: "", "program" or "model".
+func (c Config) missing() string {
+	if info, err := os.Stat(home(c.Recognition.Program)); err != nil || info.IsDir() || info.Mode()&0o111 == 0 {
+		return "program"
+	}
+	if info, err := os.Stat(home(c.Recognition.Model)); err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+		return "model"
+	}
+	return ""
+}
+
+// hear turns one recording into text. The sound goes to the program through a
+// pipe: it is never written to a disk.
+func (c Config) hear(wav []byte) (heard, error) {
+	pcm, err := samples(wav)
+	if err != nil {
+		return heard{}, err
+	}
+	h := heard{Seconds: math.Round(float64(len(pcm))/bytesPerSec*10) / 10}
+	if len(pcm) > c.Record.MaxSeconds*bytesPerSec {
+		return h, fail("invalid", "the recording has %.1f s, more than record.max_seconds (%d)", h.Seconds, c.Record.MaxSeconds)
+	}
+	switch c.missing() {
+	case "program":
+		return h, fail("config", "no recogniser at recognition.program (%s): see Setup in MODULE.md", c.Recognition.Program)
+	case "model":
+		return h, fail("config", "no model at recognition.model (%s): see Setup in MODULE.md", c.Recognition.Model)
+	}
+	if h.Silent = loudest(pcm) < quiet; h.Silent {
+		return h, nil
+	}
+	start := time.Now()
+	out, err := c.recognise(container(pcm))
+	h.TookMS = time.Since(start).Milliseconds()
+	if err != nil {
+		return h, err
+	}
+	h.Text = c.spoken(out)
+	h.Silent = h.Text == ""
+	emit("heard", "voice", "a recording became text", map[string]any{"seconds": h.Seconds, "took_ms": h.TookMS, "characters": len([]rune(h.Text))})
+	return h, nil
+}
+
+func (c Config) recognise(wav []byte) (string, error) {
+	threads := c.Recognition.Threads
+	if threads == 0 {
+		threads = min(8, runtime.NumCPU())
+	}
+	args := []string{"-m", home(c.Recognition.Model), "-l", c.Recognition.Language, "-t", strconv.Itoa(threads), "-nt", "-np", "-sns"}
+	if c.Recognition.Prompt != "" {
+		args = append(args, "--prompt", c.Recognition.Prompt)
+	}
+	limit := time.Duration(c.Recognition.TimeoutSeconds) * time.Second
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, home(c.Recognition.Program), append(args, "-f", "-")...)
+	cmd.WaitDelay = time.Second
+	cmd.Stdin = bytes.NewReader(wav)
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "KOMBINAT_") {
+			cmd.Env = append(cmd.Env, kv)
+		}
+	}
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	err := cmd.Run()
+	var exit *exec.ExitError
+	switch {
+	case ctx.Err() != nil:
+		return "", fail("internal", "the recogniser took longer than %d s (recognition.timeout_seconds): record less, or use a smaller model", c.Recognition.TimeoutSeconds)
+	case errors.As(err, &exit):
+		// The log keeps this message: only the last line of its errors, never its output.
+		last := strings.TrimSpace(errOut.String())
+		return "", fail("internal", "the recogniser failed (exit %d): %s", exit.ExitCode(), clean(last[strings.LastIndexByte(last, '\n')+1:], 300))
+	case err != nil:
+		return "", fail("internal", "the recogniser did not run: %v", err)
+	}
+	return out.String(), nil
+}
+
+// spoken is the text without what the recogniser is known to invent.
+func (c Config) spoken(out string) string {
+	text := clean(out, maxText)
+	if text == "[BLANK_AUDIO]" {
+		return ""
+	}
+	for _, p := range c.Recognition.Ignore {
+		if bare(p) == bare(text) {
+			return ""
+		}
+	}
+	return text
+}
+
+// bare is a phrase for comparing: lower case, letters and digits only.
+func bare(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, s)
+}
+
+// clean makes one line of at most n characters without control and
+// bidirectional characters.
+func clean(s string, n int) string {
+	s = strings.Join(strings.Fields(plain(s)), " ")
+	if r := []rune(s); len(r) > n {
+		s = string(r[:n])
+	}
+	return s
+}
+
+// plain drops invalid bytes, control characters but line ends and tabs, and
+// invisible format characters.
+func plain(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r != '\n' && r != '\t' && (unicode.IsControl(r) || unicode.Is(unicode.Cf, r)) {
+			return -1
+		}
+		return r
+	}, strings.ToValidUTF8(s, ""))
+}

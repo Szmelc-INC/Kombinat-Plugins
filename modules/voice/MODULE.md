@@ -1,0 +1,73 @@
+# Voice
+> Talk to Kombinat: hold a button in the web panel, speak, read or correct the text, and send it to the assistant or save it as a task. The answer is read aloud. Version 0.1.0; entrypoints: api, cli, and a page in the web panel.
+
+## How it works
+- Hold to talk: the button or the space bar. A press shorter than a third of a second records until the next press. The microphone is open only from the press to the end of the recording; there is no listening in the background, and leaving the window ends a recording.
+- Sound: the page records 16 kHz mono in the browser and builds a WAV file itself, so no converter is needed. The WAV travels inside one module run on the loopback address, and the recogniser reads it from a pipe. This module never writes sound to a disk or sends it off the computer; it is gone when the run ends. Browser speech recognition is not used, because it can send the sound to a cloud.
+- Recognition: `whisper-cli` of whisper.cpp, started for each recording. It loads its model each time; in exchange nothing holds memory between recordings and no server runs. A recording without a loud tenth of a second is not recognised at all, and a text that is only one of `recognition.ignore` counts as silence, because the model invents such sentences from noise.
+- Length: a request is at most 1 MiB in the panel, the core and a run. As base64 that is 24 seconds of 16 kHz, 16 bit, mono. The page counts down and stops there; the next recording is added to the same text, so a longer dictation is several recordings.
+- The text lands in a field and can be corrected or typed. `Send` passes it to the assistant; with `Send at once` that happens without a second look. `Save as a task` puts it into the tasks module as an idea: the first line is the title, and a text too long for a title is kept whole as `body.prompt`.
+- Answers: the page asks for the answer every 1 to 2 seconds and reads its `speech` aloud with a voice installed on the computer. Browsers can also offer voices that send the text to a cloud; those are never used. Without an installed voice for the language the page says so and stays silent. A new recording stops the reading.
+- Actions the assistant proposes are shown with their details and state, and a button opens the assistant's own page, where the human decides by hand. This module cannot confirm: it has no such operation, does not pass on the digest, and the assistant refuses its actor. Back on this page the new state is shown.
+- Without the assistant everything but `Send` works: dictate and save as a task. Without the recogniser the page says what is missing and the field still takes typed text.
+- Nothing is kept: no file, no history. The page holds the conversation until it is reloaded; what the assistant keeps is described there, and `New conversation` makes it forget.
+- Who: a sentence passed on from here counts as the human's own, so only `gates.human_actors` may use anything but `status`, `config` and `help`. Agents and the shared token `api` are refused.
+- Operations of the `api` entrypoint, one JSON request on stdin, `{"ok": true, "op": OP, "data": ...}` or `{"ok": false, "op": OP, "error": {"code", "message"}}` back: `status`; `config`; `hear` (`audio`: a WAV as base64) → `{text, silent, seconds, took_ms}`; `say` (`text`, `locale`) → the assistant's `{turn, state}`; `turn` (`turn`) → `{turn, state, answer, speech, problem, actions}`; `task` (`text`) → `{task}`; `forget`.
+- Codes and exit codes: `internal` 1, `invalid` 2, `not_found` and `busy` 4, `config` 5, `forbidden` 7. The cli also exits 3: `status` when speech is not recognised yet, `hear` when nothing was heard.
+- Events: `voice.heard` (seconds, time taken, number of characters), `voice.said` (turn, number of characters), `voice.task` (task id). They never hold sound or text. A saved task's title is in the log through the tasks module, as always.
+
+## Limits
+- Each look for an answer is two module runs, and the core logs every run.
+- The page needs the panel at `http://127.0.0.1` or `http://localhost`: browsers give the microphone to secure pages only.
+- One recording at a time per page; two pages can run two recognisers at once.
+
+## A key for the whole of Windows (not built)
+`desktop-windows` could offer it later. `RegisterHotKey` reports only the press, so the program would register the key, then watch `GetAsyncKeyState` until it is released, and tell its own window with two page events, for example `kombinat:talk` and `kombinat:talk-end`. This page would answer them as it answers the space bar. The window must also allow the microphone to the panel's address (`PermissionRequested` of WebView2), and this page must be open in it. The rest, recording included, stays here.
+
+## Configuration
+- `enabled` (boolean, default `false`) — whether the module is on before any `kombinat module enable` or `disable` ran.
+- `recognition.program` (path, default `~/.local/share/kombinat-voice/whisper-cli`) — whisper.cpp's `whisper-cli`; absolute or starting with `~/`.
+- `recognition.model` (path, default `~/.local/share/kombinat-voice/ggml-large-v3-turbo-q8_0.bin`) — its model file.
+- `recognition.language` (`pl`, `en` or `auto`, default `pl`) — the language you speak and get answers in. With `auto` the answers follow the panel's language.
+- `recognition.threads` (integer 0–64, default `0`) — processor threads; `0` takes up to 8.
+- `recognition.timeout_seconds` (integer 1–28, default `26`) — when to give up; the core ends every run after 30 seconds.
+- `recognition.prompt` (string of at most 600 bytes) — names and words to expect; it steers the spelling. Add the names of your projects.
+- `recognition.ignore` (array of phrases) — a text that is only one of these counts as silence; case and punctuation do not matter.
+- `record.max_seconds` (integer 1–24, default `24`) — the longest recording.
+- `talk.send_at_once` (boolean, default `false`) — send without correcting first; the page has a switch for the moment.
+- `talk.speak` (boolean, default `true`) — read answers aloud; the page has a switch for the moment.
+- `talk.voice` (string, default `Paulina`) — part of the name of the installed voice to prefer.
+- `talk.rate` (number 0.5–2, default `1.0`) — how fast it speaks.
+- `modules.assistant`, `modules.tasks` (module names, defaults `assistant`, `tasks`) — who answers and who keeps tasks.
+- `gates.human_actors` (array, default `["cli", "web", "tui"]`) — who may speak for the human.
+
+## Setup
+1. Prerequisites: Go; for whisper.cpp git, cmake, a C++ compiler and curl; `interfaces-web` for the page; a browser on Chromium (Edge, Chrome). `tasks` and `assistant` are optional.
+2. whisper.cpp v1.9.6 from its official repository, by commit, so git itself verifies what it gets. No root, everything in one directory:
+
+   ```sh
+   D=~/.local/share/kombinat-voice; mkdir -p "$D/src"; cd "$D/src"
+   git init -q . && git fetch -q --depth 1 https://github.com/ggml-org/whisper.cpp 96ec4d9823e9d0211944172da35f9f29134af990 && git checkout -q FETCH_HEAD
+   cmake -B "$D/build-cpu" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF
+   cmake --build "$D/build-cpu" --target whisper-cli -j 8
+   cp "$D/build-cpu/bin/whisper-cli" "$D/whisper-cli"
+   ```
+
+   With an NVIDIA card and the CUDA toolkit (`nvcc --version` answers) add `-DGGML_CUDA=ON` to the first `cmake`. The driver alone is not enough to build. Without the toolkit it runs on the processor.
+3. The model, 874 188 075 bytes, from the model repository that whisper.cpp names, at a fixed revision:
+
+   ```sh
+   curl -fL -o "$D/model.part" https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q8_0.bin
+   echo "317eb69c11673c9de1e1f0d459b253999804ec71ac4c23c17ecf5fbe24e259a1  $D/model.part" | sha256sum -c && mv "$D/model.part" "$D/ggml-large-v3-turbo-q8_0.bin"
+   ```
+
+   Why this one: the large-v3 family makes fewer mistakes in Polish than `medium` and `small`; `turbo` keeps its whole encoder and shortens the decoder, so it is much faster; and 8 bits halve the file, which counts because every recording loads it. On a slow computer: `ggml-large-v3-turbo-q5_0.bin` (574 041 195 bytes, sha256 `394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2`). For another file set `recognition.model`.
+4. Grant: `modules.call`. Add `"voice:modules.call"` to `modules.grants` in `config/core.local.toml` (repeat the entries of `config/core.toml`: lists are replaced, not merged) and restart the core.
+5. Enable: `kombinat module enable voice`.
+6. Verify: `kombinat module run voice -- status` says `recognition: ready`, and `kombinat module run voice -- hear ~/.local/share/kombinat-voice/src/samples/jfk.wav` prints a sentence (the speech is English, so set `recognition.language` to `auto` for a fair test). Then open the page and allow the microphone when the browser asks.
+7. Remove: disable the module and delete `~/.local/share/kombinat-voice`.
+
+Voices: Windows Settings, Time & language, Speech, Add voices, Polish; restart the browser afterwards.
+
+## Agent setup
+You may run `status` and tell the human what is missing. You may not use the rest: a sentence sent from here counts as the human's own. Never install the recogniser, change the grant or add yourself to `gates.human_actors` without the human. `ASSERTIONS.md` lists the invariants.

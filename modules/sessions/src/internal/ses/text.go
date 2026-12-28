@@ -1,7 +1,10 @@
 package ses
 
 import (
+	"os"
+	"path/filepath"
 	"regexp"
+	"runtime"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -64,4 +67,44 @@ func line(s string, max int) string {
 		return strings.TrimSpace(short) + "…"
 	}
 	return short
+}
+
+// withLocal fills in LocalDir, asking the disk once per directory.
+func withLocal(ss []Session) []Session {
+	seen := map[string]string{}
+	for i := range ss {
+		key := ss[i].Host + "\x00" + ss[i].Dir
+		dir, ok := seen[key]
+		if !ok {
+			dir = localDir(ss[i].Host, ss[i].Dir, "/mnt")
+			seen[key] = dir
+		}
+		ss[i].LocalDir = dir
+	}
+	return ss
+}
+
+// localDir is a session's directory as programs here reach it: a Linux path
+// as it is, a Windows path X:\a\b under WSL as MOUNT/x/a/b. "" when the
+// directory is not there, or this is no Linux.
+func localDir(host, dir, mount string) string {
+	if runtime.GOOS != "linux" || dir == "" {
+		return ""
+	}
+	p := dir
+	if host == "windows" {
+		c := dir[0] | 0x20
+		if len(dir) < 3 || c < 'a' || c > 'z' || dir[1] != ':' || (dir[2] != '\\' && dir[2] != '/') {
+			return ""
+		}
+		p = mount + "/" + string(c) + "/" + strings.ReplaceAll(strings.TrimLeft(dir[2:], `\/`), `\`, "/")
+	}
+	p = filepath.Clean(p)
+	if !filepath.IsAbs(p) {
+		return ""
+	}
+	if st, err := os.Stat(p); err != nil || !st.IsDir() {
+		return ""
+	}
+	return p
 }

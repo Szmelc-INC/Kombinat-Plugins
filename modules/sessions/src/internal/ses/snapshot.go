@@ -42,6 +42,9 @@ type Session struct {
 	Version    string `json:"version,omitempty"`
 	Entrypoint string `json:"entrypoint,omitempty"`
 	Resume     string `json:"resume,omitempty"` // a command for the human to copy
+	// LocalDir is Dir as programs on this machine reach it: under WSL a
+	// Windows path is under /mnt. Empty when it is not there.
+	LocalDir string `json:"local_dir,omitempty"`
 }
 
 // Most urgent first.

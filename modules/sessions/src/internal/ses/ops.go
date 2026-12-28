@@ -38,9 +38,9 @@ func handle(q request) (any, error) {
 		r := newReading(c)
 		defer r.save()
 		if q.Op == "history" {
-			return map[string]any{"sessions": r.History()}, nil
+			return map[string]any{"sessions": withLocal(r.History())}, nil
 		}
-		all := r.List()
+		all := withLocal(r.List())
 		counts := map[string]int{}
 		for _, s := range statuses[:5] {
 			counts[s] = 0

@@ -57,7 +57,7 @@ printf ' Dodaj zadanie:\n kup żółtą farbę.\n' >"$root/text"
 
 # ---- standalone ------------------------------------------------------------------------
 (cd "$here" && CGO_ENABLED=0 go build -o "$root/voice" ./src/cli && CGO_ENABLED=0 go build -o "$root/api" ./src/api)
-conf() { jq -cn --arg p "$root/whisper" --arg m "$root/model.bin" "{recognition: ({program: \$p, model: \$m} + ${1:-{\}})}"; }
+conf() { jq -cn --arg p "$root/whisper" --arg m "$root/model.bin" "{recognition: ({program: \$p, model: \$m, speech_model: \"\"} + ${1:-{\}})}"; }
 v() { KOMBINAT_CONFIG=$(conf "${config:-}") "$root/voice" "$@"; }
 expect 0 "$root/voice" help
 expect 2 "$root/voice" nope

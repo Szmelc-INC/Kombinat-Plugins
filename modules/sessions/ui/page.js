@@ -1,13 +1,22 @@
-// Sessions page: what runs and what came before on the left, one conversation on the right.
-// Everything shown is data from somebody's conversations: it only ever becomes text nodes.
+// Conversations page: sessions on the left; on the right one conversation with its pictures in place
+// and a box to write in at the bottom. Everything shown is data from somebody's conversations: it only
+// ever becomes text nodes or canvas pixels. Writing goes through the worker module, as the panel's own
+// actor (ctx.call), so the worker's rules and stamps decide; this page stamps nothing.
 const MARKS = { waiting: 'needs', failed: 'failed', working: 'working', ready: 'idle', done: 'done', history: 'idle' };
-const LIST_MS = 30000;
-const TALK_MS = 10000;
+const LIST_MS = 15000; // the list of sessions and of the worker's jobs
+const LIVE_MS = 2000; // an open conversation, only while its agent works or a message of it waits
+const THUMB_W = 480;
+const THUMB_H = 320;
+const ACTIVE = ['pending_approval', 'queued', 'running'];
+const MINE = ['cli', 'web', 'tui', 'api']; // requesters a page may be; modules continue their own talks
 
 export default async function mount(root, ctx) {
-  const { h, t, api, status, panel, guarded, when, copyBox, onEvents } = ctx;
+  const { h, t, api, status, panel, guarded, when, copyBox, onEvents, toast } = ctx;
   let running = [];
   let past = [];
+  let jobs = [];
+  let registry = null;
+  let workerWhy = typeof ctx.call === 'function' ? '' : t('ui.send.oldpanel');
   let open = null;
   let view = 'talk';
   let filter = '';
@@ -15,24 +24,86 @@ export default async function mount(root, ctx) {
   let end = 0;
   let talking = false;
   let following = false; // an open conversation is read on only while its agent works
+  let tracked = null; // the worker job of the last message sent here: {id, session, text}
   const unfolded = new Set();
+  const places = new WeakMap(); // picture element -> where its bytes are
 
   const search = h('input.grow', { type: 'search', placeholder: t('ui.search'), 'aria-label': t('ui.search'), autocomplete: 'off', oninput: () => drawList() });
   const chips = h('div.ses-chips', { role: 'group', 'aria-label': t('ui.filter') });
+  const fresh = h('button.btn.primary.ses-new', { type: 'button', onclick: guarded(() => startNew()) }, t('ui.new'));
   const list = h('div.ses-list');
   const main = h('div.ses-main');
-  root.replaceChildren(h('div.ses', {}, h('section.ses-side', { 'aria-label': t('title') }, h('div.ses-tools', {}, search, chips), list), main));
+  root.replaceChildren(h('div.ses', {}, h('section.ses-side', { 'aria-label': t('title') }, h('div.ses-tools', {}, h('div.ses-row', {}, search, fresh), chips), list), main));
 
   const everyone = () => [...running, ...past.filter((p) => !running.some((r) => r.id === p.id))];
   const matches = (s) => (!filter || s.status === filter) && search.value.trim().toLowerCase().split(/\s+/)
     .every((w) => `${s.title} ${s.project} ${s.dir} ${s.last_prompt ?? ''} ${s.reason ?? ''}`.toLowerCase().includes(w));
+  const firstLine = (s) => (s ?? '').trim().split('\n')[0].slice(0, 160);
+  const plural = (base, n) => t(`${base}.${new Intl.PluralRules(ctx.lang === 'pl' ? 'pl' : 'en').select(n)}`, { count: n });
+
+  // ---- the worker, as the panel's own actor ------------------------------------------------
+
+  async function wk(...args) {
+    const res = await ctx.call('worker', '--json', ...args);
+    let doc = null;
+    try { doc = JSON.parse(res.stdout); } catch { /* the reason is on stderr */ }
+    if (res.exit_code !== 0 || doc === null) throw new Error(firstLine(res.stderr || res.error || res.status).replace(/^worker:\s*/, ''));
+    return doc;
+  }
+
+  async function loadJobs() {
+    if (typeof ctx.call !== 'function') return;
+    try {
+      jobs = await wk('list', '--limit', '500');
+      if (!registry) registry = await wk('registry');
+      workerWhy = '';
+    } catch (err) {
+      jobs = [];
+      workerWhy = t('ui.send.noworker', { why: err.message });
+    }
+  }
+
+  // A conversation the worker keeps runs in a folder named by its id: name the worker instead.
+  const byWorker = (s) => jobs.some((j) => j.session === s.id && !j.dir && !j.resumes);
+  const where = (s) => (byWorker(s) ? t('ui.byworker') : s.project);
+  const newest = (xs) => xs.reduce((a, b) => (b.id > a.id ? b : a));
+  const inRoot = (dir, roots) => roots.some((r) => dir === r || dir.startsWith(r.endsWith('/') ? r : r + '/'));
+
+  // How the human may write on in conversation s, or why not.
+  function how(s) {
+    if (workerWhy) return { why: workerWhy };
+    const turns = jobs.filter((j) => j.session === s.id);
+    if (turns.length) {
+      const last = newest(turns);
+      if (ACTIVE.includes(last.state)) return { wait: last };
+      const ran = turns.filter((j) => j.started_at);
+      if (!MINE.includes(last.requested_by)) return { why: t('ui.send.module', { who: last.requested_by }) };
+      if (ran.length) {
+        const from = newest(ran);
+        return { args: ['--continue', String(from.id)], agent: from.agent, gated: from.tier === 'exec' || !!from.dir || !!from.tools || !!from.resumes };
+      }
+      if (!last.resumes) return { why: t('ui.send.never') };
+    }
+    if (s.live && !(s.entrypoint ?? '').startsWith('sdk')) return { why: t(s.kind === 'background' ? 'ui.send.background' : 'ui.send.terminal', { pid: s.pid ?? '?' }), terminal: true };
+    if (s.live) return { why: t('ui.send.program') };
+    if (s.kind === 'background') return { why: t('ui.send.background', { pid: s.pid ?? '?' }) };
+    const full = (registry?.agents ?? []).filter((a) => a.access === 'full' && a.found);
+    const agent = full.find((a) => a.name.includes('claude')) ?? full[0];
+    if (!s.local_dir) return { why: t('ui.send.nodir') };
+    if (!agent) return { why: t('ui.send.noagent') };
+    const wd = registry.workdir ?? {};
+    if (!wd.allowed || !inRoot(s.local_dir, wd.roots ?? [])) return { why: t('ui.send.roots', { dir: s.local_dir }), setting: true };
+    return { args: ['--resume', s.id, '--dir', s.local_dir], agent: agent.name, gated: true, resume: true };
+  }
+
+  // ---- the list ---------------------------------------------------------------------------
 
   function item(s) {
     return h('li', { 'aria-current': s.id === open?.id ? 'true' : null },
       h('button.ses-item', { type: 'button', onclick: guarded(() => choose(s)) },
         h('span.ses-title', {}, s.title),
         h('span.ses-meta', {}, s.status !== 'history' && status(MARKS[s.status] ?? 'idle', t('status.' + s.status)),
-          h('span', {}, s.project), s.since && h('time', {}, when(s.since).slice(5, 16))),
+          h('span', {}, where(s)), s.since && h('time', {}, when(s.since).slice(5, 16))),
         s.reason && s.status !== 'done' && h('span.ses-why', {}, s.reason)));
   }
 
@@ -49,8 +120,9 @@ export default async function mount(root, ctx) {
     const now = running.filter(matches);
     const groups = new Map();
     for (const s of past.filter((p) => !running.some((r) => r.id === p.id)).filter(matches)) {
-      if (!groups.has(s.dir)) groups.set(s.dir, []);
-      groups.get(s.dir).push(s);
+      const key = byWorker(s) ? '\u0000worker' : s.dir;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(s);
     }
     const part = (key, items) => items.length > 0 && [h('h3', {}, `${t(key)} · ${items.length}`), h('ul', {}, items.map(item))];
     const searching = search.value.trim() !== '' || filter === 'history';
@@ -59,42 +131,53 @@ export default async function mount(root, ctx) {
       groups.size > 0 && [h('h3', {}, t('ui.history')), ...[...groups].map(([dir, items]) => h('details', {
         open: searching || unfolded.has(dir),
         ontoggle: (e) => { if (!searching) unfolded[e.target.open ? 'add' : 'delete'](dir); },
-      }, h('summary', { title: dir }, `${items[0].project} · ${items.length}`), h('ul', {}, items.map(item))))],
+      }, h('summary', { title: dir.startsWith('\u0000') ? '' : dir }, `${where(items[0])} · ${items.length}`), h('ul', {}, items.map(item))))],
       now.length + groups.size === 0 && h('p.empty', {}, t('ui.none')),
     ].flat().filter(Boolean));
   }
 
   async function load(withPast) {
-    const [a, b] = await Promise.all([api({ op: 'list' }), withPast ? api({ op: 'history' }) : null]);
+    const [a, b] = await Promise.all([api({ op: 'list' }), withPast ? api({ op: 'history' }) : null, loadJobs()]);
     running = a.sessions;
     if (b) past = b.sessions;
     if (open) {
-      const fresh = everyone().find((s) => s.id === open.id);
-      if (fresh?.status === 'working' && end > 0) following = true;
-      if (fresh && (fresh.status !== open.status || fresh.title !== open.title)) { open = fresh; drawHead(); } else if (fresh) open = fresh;
+      const now = everyone().find((s) => s.id === open.id);
+      if (now?.status === 'working' && end > 0) following = true;
+      if (now && (now.status !== open.status || now.title !== open.title)) { open = now; drawHead(); } else if (now) open = now;
+      if (view === 'talk') drawCompose();
     }
     drawList();
   }
 
+  // ---- one conversation -------------------------------------------------------------------
+
   const head = h('header.ses-head');
   const body = h('div.ses-body');
+  const talk = h('div.ses-talk', { role: 'log', 'aria-live': 'polite' });
+  const sending = h('div.ses-sending');
+  const compose = h('div.ses-compose-box');
+  let tailOps = null; // the open block of operations at the end, which new ones join
 
   function drawHead() {
     head.replaceChildren(h('h2', {}, open.title), h('div.ses-headrow', {}, status(MARKS[open.status] ?? 'idle', t('status.' + open.status)),
-      h('span.small.mute', {}, open.project), h('div.ses-chips', { role: 'tablist' }, ['talk', 'files', 'facts'].map((v) => h('button', {
+      h('span.small.mute', {}, where(open)), h('div.ses-chips', { role: 'tablist' }, ['talk', 'files', 'facts'].map((v) => h('button', {
         type: 'button', role: 'tab', 'aria-selected': String(v === view), onclick: guarded(() => { view = v; return choose(open); }),
       }, t('ui.' + v))))));
   }
 
-  async function choose(s) {
+  async function choose(s, force = false) {
     const mine = ++gen;
     following = false;
-    if (open?.id !== s.id && !everyone().includes(s)) return;
+    if (!force && open?.id !== s.id && !everyone().includes(s)) return;
+    if (open?.id !== s.id) view = 'talk';
+    if (tracked && tracked.session !== s.id) tracked = null;
     open = s;
+    viewer.close();
     drawHead();
     drawList();
     body.replaceChildren(h('p.empty', {}, t('ui.loading')));
-    main.replaceChildren(head, body);
+    compose.replaceChildren();
+    main.replaceChildren(head, body, compose);
     try {
       await fill(s, mine);
     } catch (err) {
@@ -109,22 +192,38 @@ export default async function mount(root, ctx) {
       if (mine === gen) body.replaceChildren(fileList(s.id, files));
       return;
     }
-    const page = await api({ op: 'page', id: s.id });
+    let page;
+    try {
+      page = await api({ op: 'page', id: s.id });
+    } catch (err) {
+      if (!tracked) throw err;
+      page = { entries: [], start: 0, end: 0, more: false }; // a new conversation whose agent has not written yet
+    }
     if (mine !== gen) return;
     end = page.end;
-    following = s.status === 'working';
+    following = s.status === 'working' || !!tracked;
     let start = page.start;
-    const more = h('button.btn', { type: 'button', hidden: !page.more, onclick: guarded(async () => {
+    tailOps = null;
+    talk.replaceChildren();
+    const more = h('button.btn.ses-older', { type: 'button', hidden: !page.more, onclick: guarded(async () => {
       const older = await api({ op: 'page', id: s.id, before: start });
       if (mine !== gen) return;
       const tall = body.scrollHeight;
-      more.after(...draw(s.id, older.entries));
+      const keep = tailOps;
+      const box = document.createDocumentFragment();
+      tailOps = null;
+      draw(s.id, older.entries, box);
+      tailOps = keep;
+      talk.prepend(box);
       start = older.start;
       more.hidden = !older.more;
       body.scrollTop += body.scrollHeight - tall;
     }) }, t('ui.older'));
-    body.replaceChildren(more, ...draw(s.id, page.entries));
-    if (page.entries.length === 0 && !page.more) body.append(h('p.empty', {}, t('ui.silent')));
+    draw(s.id, page.entries, talk);
+    body.replaceChildren(more, talk, sending);
+    if (page.entries.length === 0 && !page.more && !tracked) talk.append(h('p.empty', {}, t('ui.silent')));
+    drawSending();
+    drawCompose();
     body.scrollTop = body.scrollHeight;
   }
 
@@ -136,12 +235,20 @@ export default async function mount(root, ctx) {
     try {
       let page;
       do {
-        page = await api({ op: 'page', id: open.id, after: end });
+        try {
+          page = await api({ op: 'page', id: open.id, after: end });
+        } catch (err) {
+          if (tracked && end === 0) return; // not written yet
+          throw err;
+        }
         if (mine !== gen) return;
         end = page.end;
-        following = open.status === 'working'; // one more look after the work ended
+        following = open.status === 'working' || !!tracked; // one more look after the work ended
         const atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 80;
-        body.append(...draw(open.id, page.entries));
+        if (page.entries.length) talk.querySelector(':scope > p.empty')?.remove();
+        draw(open.id, page.entries, talk);
+        if (tracked && page.entries.some((e) => e.kind === 'user')) tracked.seen = true;
+        drawSending();
         if (atEnd) body.scrollTop = body.scrollHeight;
       } while (page.more);
     } finally {
@@ -149,47 +256,75 @@ export default async function mount(root, ctx) {
     }
   }
 
-  // A run of tool calls and results folds into one line, so the talk stays readable.
-  function draw(id, entries) {
-    const out = [];
-    let tools = [];
-    const flush = () => {
-      const calls = tools.filter((e) => e.kind === 'tool');
-      const names = [...new Set(calls.map((e) => e.tool))].slice(0, 4).join(', ');
-      if (tools.length > 2) out.push(h('details.ses-group', {}, h('summary', {}, `${t('ui.tools', { count: calls.length })} ${names}`), drawEach(id, tools)));
-      else out.push(...drawEach(id, tools));
-      tools = [];
-    };
+  // Messages are bubbles, the human's on the right; a run of tool calls and results folds into one
+  // block of operations, whose pictures stay visible below it.
+  function draw(id, entries, into) {
     for (const e of entries) {
-      if (e.kind === 'tool' || e.kind === 'result') { tools.push(e); continue; }
-      flush();
-      out.push(...drawEach(id, [e]));
-    }
-    flush();
-    return out;
-  }
-
-  function drawEach(id, entries) {
-    return entries.map((e) => {
-      const time = e.at && h('time', {}, when(e.at).slice(5, 16));
-      const pictures = (e.pictures ?? []).map((p) => pictureButton(id, p));
-      const text = () => {
-        const box = h('div.ses-text', {}, prose(e.text ?? ''));
-        return e.length ? [box, wholeButton(id, e, (full) => box.replaceChildren(...prose(full)))] : [box];
-      };
-      if (e.kind === 'user' || e.kind === 'agent') {
-        return h('article.ses-' + e.kind, {}, h('div.ses-who', {}, t('who.' + e.kind), ' ', time), ...text(), ...pictures);
+      if (e.kind === 'tool' || e.kind === 'result') {
+        if (!tailOps) {
+          tailOps = opsBlock();
+          into.append(tailOps.el);
+        }
+        tailOps.add(id, e);
+        continue;
       }
-      if (e.kind === 'interrupted') return h('p.ses-note', {}, t('ui.interrupted'));
-      if (e.kind === 'summary') return h('details.ses-tool', {}, h('summary', {}, t('ui.summary')), ...text());
-      const out = h('pre.out', {}, e.kind === 'tool' ? e.detail || e.text || '' : e.text || t('ui.quiet'));
-      return h('details.ses-tool' + (e.failed ? '.ses-failed' : ''), {},
-        h('summary', {}, e.kind === 'tool' ? [h('b', {}, e.tool), ' ', e.text] : `↳ ${firstLine(e.text) || t(pictures.length ? 'ui.picture' : 'ui.quiet')}`),
-        out, e.length && wholeButton(id, e, (full) => { out.textContent = full; }), ...pictures);
-    });
+      tailOps = null;
+      into.append(message(id, e));
+    }
   }
 
-  const firstLine = (s) => (s ?? '').trim().split('\n')[0].slice(0, 160);
+  function message(id, e) {
+    const time = e.at && h('time', {}, when(e.at).slice(5, 16));
+    if (e.kind === 'interrupted') return h('p.ses-note', {}, t('ui.interrupted'));
+    if (e.kind === 'summary') return h('details.ses-note.ses-summary', {}, h('summary', {}, t('ui.summary')), h('div.ses-text', {}, prose(e.text ?? '')));
+    const who = e.kind === 'user' ? 'user' : 'agent';
+    const box = h('div.ses-text', {}, prose(e.text ?? ''));
+    const pics = (e.pictures ?? []).map((p) => picture(id, p));
+    return h('article.ses-msg.ses-' + who, {},
+      h('div.ses-who', {}, t('who.' + who), time && ' · ', time),
+      h('div.ses-bubble', {}, box, e.length ? wholeButton(id, e, (full) => box.replaceChildren(...prose(full))) : null,
+        pics.length ? h('div.ses-strip', {}, pics) : null));
+  }
+
+  function opsBlock() {
+    const rows = h('ol.ses-oplist');
+    const strip = h('div.ses-strip');
+    const label = h('span.ses-opsum');
+    const det = h('details.ses-opgroup', {}, h('summary', {}, label), rows);
+    const el = h('div.ses-ops', {}, det, strip);
+    let calls = 0;
+    let bad = 0;
+    const names = [];
+    const update = () => {
+      label.replaceChildren(h('b', {}, plural('ui.ops', calls || rows.children.length)),
+        names.length ? ` · ${names.slice(0, 4).join(', ')}${names.length > 4 ? '…' : ''}` : '',
+        bad ? h('span.ses-bad', {}, ` · ${plural('ui.opsbad', bad)}`) : '');
+      el.classList.toggle('ses-ops-bad', bad > 0);
+      strip.hidden = strip.children.length === 0;
+    };
+    return {
+      el,
+      add(id, e) {
+        if (e.kind === 'tool') {
+          calls++;
+          if (e.tool && !names.includes(e.tool)) names.push(e.tool);
+        }
+        if (e.failed) bad++;
+        rows.append(op(id, e));
+        for (const p of e.pictures ?? []) strip.append(picture(id, p));
+        update();
+      },
+    };
+  }
+
+  function op(id, e) {
+    const out = h('pre.out', {}, e.kind === 'tool' ? e.detail || e.text || '' : e.text || t('ui.quiet'));
+    const line = e.kind === 'tool'
+      ? [h('span.ses-tag', {}, e.tool || '?'), h('span.ses-optext', {}, firstLine(e.text))]
+      : [h('span.ses-tag.ses-res', {}, e.failed ? t('ui.error') : '↳'), h('span.ses-optext', {}, firstLine(e.text) || t((e.pictures ?? []).length ? 'ui.picture' : 'ui.quiet'))];
+    return h('li', {}, h('details.ses-op' + (e.failed ? '.ses-op-bad' : ''), {}, h('summary', {}, line), out,
+      e.length ? wholeButton(id, e, (full) => { out.textContent = full; }) : null));
+  }
 
   function wholeButton(id, e, put) {
     const b = h('button.btn.ghost', { type: 'button', onclick: guarded(async () => {
@@ -199,34 +334,258 @@ export default async function mount(root, ctx) {
     return b;
   }
 
+  // ---- pictures: drawn by themselves when they come near, a few at a time ----------------------
   // The page's security policy loads no pictures by address, so the bytes are drawn on a canvas.
-  function pictureButton(id, p) {
-    const b = h('button.btn.ghost', { type: 'button', onclick: guarded(async () => {
-      const got = await api({ op: 'picture', id, ...p });
-      const bitmap = await createImageBitmap(new Blob([Uint8Array.from(atob(got.data), (c) => c.charCodeAt(0))], { type: got.type }));
-      const canvas = h('canvas.ses-picture', { width: bitmap.width, height: bitmap.height, role: 'img', 'aria-label': t('ui.picture') });
-      canvas.getContext('2d').drawImage(bitmap, 0, 0);
-      b.replaceWith(canvas);
-    }) }, t('ui.picture'));
-    return b;
+
+  const near = new IntersectionObserver((seen) => {
+    for (const x of seen) if (x.isIntersecting) { near.unobserve(x.target); waiting.push(x.target); pump(); }
+  }, { root: body, rootMargin: '800px 0px' });
+  const waiting = [];
+  let loading = 0;
+
+  function picture(id, p) {
+    const el = h('button.ses-pic', { type: 'button', title: t('ui.picture.open'), 'aria-label': t('ui.picture.open'), onclick: () => viewer.show(el) },
+      h('span.ses-picwait', {}, t('ui.picture')));
+    places.set(el, { id, p });
+    near.observe(el);
+    return el;
   }
+
+  function pump() {
+    while (loading < 2 && waiting.length) {
+      const el = waiting.shift();
+      if (!el.isConnected) continue;
+      loading++;
+      thumb(el).finally(() => { loading--; pump(); });
+    }
+  }
+
+  async function bitmap(place) {
+    const got = await api({ op: 'picture', id: place.id, ...place.p });
+    return createImageBitmap(new Blob([Uint8Array.from(atob(got.data), (c) => c.charCodeAt(0))], { type: got.type }));
+  }
+
+  async function thumb(el) {
+    try {
+      const bmp = await bitmap(places.get(el));
+      const k = Math.min(1, THUMB_W / bmp.width, THUMB_H / bmp.height);
+      const c = h('canvas', { width: Math.max(1, Math.round(bmp.width * k)), height: Math.max(1, Math.round(bmp.height * k)), 'aria-hidden': 'true' });
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      el.dataset.size = `${bmp.width}×${bmp.height}`;
+      el.title = `${t('ui.picture.open')} (${el.dataset.size})`;
+      bmp.close();
+      el.replaceChildren(c);
+    } catch (err) {
+      el.dataset.bad = '1';
+      el.replaceChildren(h('span.ses-picwait.ses-bad', {}, t('ui.picture.bad', { why: err.message })));
+    }
+  }
+
+  // The whole picture over the panel: fitted to the window or 1:1, the others of this conversation with the arrows.
+  const viewer = (() => {
+    let el = null;
+    let all = [];
+    let at = 0;
+    let one = false;
+    let turn = 0;
+    const stage = h('div.ses-view-stage');
+    const count = h('span');
+    const size = h('span.mute');
+    const scale = h('button.btn', { type: 'button', onclick: () => setOne(!one) });
+    const keys = (e) => {
+      if (!el) return;
+      const go = { Escape: close, ArrowLeft: () => step(-1), ArrowRight: () => step(1) }[e.key];
+      if (!go) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      go();
+    };
+    const setOne = (v) => {
+      one = v;
+      el?.classList.toggle('one', one);
+      el?.classList.toggle('fit', !one);
+      scale.textContent = t(one ? 'ui.view.fit' : 'ui.view.one');
+    };
+    let drag = null;
+    stage.addEventListener('pointerdown', (e) => { if (one && e.target.tagName === 'CANVAS') { drag = { x: e.clientX, y: e.clientY, l: stage.scrollLeft, t: stage.scrollTop, moved: false }; stage.setPointerCapture(e.pointerId); } });
+    stage.addEventListener('pointermove', (e) => { if (!drag) return; const dx = e.clientX - drag.x; const dy = e.clientY - drag.y; if (Math.abs(dx) + Math.abs(dy) > 4) drag.moved = true; stage.scrollLeft = drag.l - dx; stage.scrollTop = drag.t - dy; });
+    stage.addEventListener('pointerup', () => { setTimeout(() => { drag = null; }); });
+    stage.addEventListener('click', (e) => {
+      if (e.target === stage) return close();
+      if (e.target.tagName === 'CANVAS' && !drag?.moved) setOne(!one);
+    });
+    async function draw() {
+      const mine = ++turn;
+      const place = places.get(all[at]);
+      count.textContent = `${at + 1} / ${all.length}`;
+      size.textContent = all[at].dataset.size ?? '';
+      stage.replaceChildren(h('p.empty', {}, t('ui.loading')));
+      try {
+        const bmp = await bitmap(place); // the whole picture again, never the small one
+        if (mine !== turn || !el) return bmp.close();
+        const c = h('canvas', { width: bmp.width, height: bmp.height, role: 'img', 'aria-label': t('ui.picture') });
+        c.getContext('2d').drawImage(bmp, 0, 0);
+        size.textContent = `${bmp.width}×${bmp.height}`;
+        bmp.close();
+        stage.replaceChildren(c);
+        stage.scrollTo(0, 0);
+      } catch (err) {
+        if (mine === turn) stage.replaceChildren(h('p.empty.ses-bad', {}, t('ui.picture.bad', { why: err.message })));
+      }
+    }
+    function step(d) {
+      if (all.length < 2) return;
+      at = (at + d + all.length) % all.length;
+      draw();
+    }
+    function show(pic) {
+      all = [...talk.querySelectorAll('.ses-pic:not([data-bad])')];
+      at = Math.max(0, all.indexOf(pic));
+      if (!all.length) return;
+      if (!el) {
+        el = h('div.ses-view', { role: 'dialog', 'aria-modal': 'true', 'aria-label': t('ui.picture') },
+          h('div.ses-view-bar', {}, count, size, h('span.grow'),
+            h('button.btn', { type: 'button', 'aria-label': t('ui.view.prev'), title: '←', onclick: () => step(-1) }, '←'),
+            h('button.btn', { type: 'button', 'aria-label': t('ui.view.next'), title: '→', onclick: () => step(1) }, '→'),
+            scale, h('button.btn.ses-view-close', { type: 'button', 'aria-label': t('ui.view.close'), title: 'Esc', onclick: close }, '×')),
+          stage);
+        document.body.append(el);
+        window.addEventListener('keydown', keys, true);
+      }
+      setOne(false);
+      draw();
+      el.querySelector('.ses-view-close').focus();
+    }
+    function close() {
+      if (!el) return;
+      turn++;
+      window.removeEventListener('keydown', keys, true);
+      el.remove();
+      el = null;
+      stage.replaceChildren();
+      all[at]?.focus?.();
+    }
+    return { show, close };
+  })();
+
+  // ---- writing ---------------------------------------------------------------------------
+
+  // The message sent last, until the conversation itself shows it, with what its job does.
+  function drawSending() {
+    if (!tracked) return sending.replaceChildren();
+    const j = jobs.find((x) => x.id === tracked.id);
+    const st = j?.state ?? 'queued';
+    const bad = st === 'failed' || st === 'cancelled';
+    const mark = { running: 'working', failed: 'failed', cancelled: 'failed', done: 'done' }[st] ?? 'needs';
+    sending.replaceChildren(...[!tracked.seen && tracked.text && h('article.ses-msg.ses-user.ses-wait', {}, h('div.ses-who', {}, t('who.user')), h('div.ses-bubble', {}, h('div.ses-text', {}, prose(tracked.text)))),
+      h('p.ses-state' + (bad ? '.ses-bad' : ''), {}, status(mark, t('ui.job.' + st)),
+        st === 'pending_approval' && h('a.btn', { href: '#/m/approvals' }, t('ui.send.approve')),
+        bad && j?.error && h('span', {}, firstLine(j.error)))].filter(Boolean));
+  }
+
+  function drawCompose() {
+    if (!open || view !== 'talk') return compose.replaceChildren();
+    const way = how(open);
+    if (way.wait && (!tracked || tracked.id !== way.wait.id)) tracked = { id: way.wait.id, session: open.id, text: '', seen: true };
+    const was = compose.querySelector('textarea');
+    if (!way.args) {
+      const why = way.wait ? t('ui.send.busy') : way.why;
+      compose.replaceChildren(h('div.ses-lock', { role: 'note' }, h('b', {}, t(!way.wait ? 'ui.send.readonly' : way.wait.state === 'pending_approval' ? 'ui.send.stamp' : 'ui.send.waiting')), ' ', why,
+                way.setting && h('p.small.mute', {}, t('ui.send.roots.how')),
+        way.terminal && open.resume && h('p.small.mute', {}, t('ui.send.terminal.how'))));
+      return;
+    }
+    if (was && compose.firstChild?.dataset.how === way.args.join(' ')) return; // keep what is being typed
+    const text = h('textarea', { rows: 3, placeholder: t('ui.send.placeholder'), 'aria-label': t('ui.send.placeholder'), value: was?.value ?? '' });
+    const form = h('form.ses-compose', { 'data-how': way.args.join(' '), onsubmit: guarded(async () => {
+      const said = text.value.trim();
+      if (!said) return;
+      const j = await wk('enqueue', way.agent, ...way.args, '--prompt', said);
+      tracked = { id: j.id, session: open.id, text: said, seen: false };
+      jobs = [j, ...jobs.filter((x) => x.id !== j.id)];
+      text.value = '';
+      following = true;
+      drawSending();
+      drawCompose();
+      body.scrollTop = body.scrollHeight;
+    }) },
+    h('p.ses-how', {}, t(way.resume ? 'ui.send.how.resume' : way.gated ? 'ui.send.how.gated' : 'ui.send.how', { agent: way.agent })),
+    text, h('button.btn.primary', { type: 'submit' }, t('ui.send')));
+    text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); } });
+    compose.replaceChildren(form);
+  }
+
+  // A new conversation: the worker keeps it, so the next message continues it here.
+  async function startNew() {
+    if (workerWhy) throw new Error(workerWhy);
+    await loadJobs();
+    if (workerWhy) throw new Error(workerWhy);
+    gen++;
+    open = null;
+    viewer.close();
+    drawList();
+    const agents = (registry?.agents ?? []).filter((a) => a.found);
+    const pick = h('select', { 'aria-label': t('ui.new.agent') }, agents.map((a) => h('option', { value: a.name, selected: a.name === 'claude' }, `${a.name}${a.gated ? ' · ' + t('ui.new.gated') : ''}`)));
+    const text = h('textarea', { rows: 6, placeholder: t('ui.send.placeholder'), 'aria-label': t('ui.send.placeholder') });
+    const form = h('form.ses-compose.ses-first', { onsubmit: guarded(async () => {
+      const said = text.value.trim();
+      if (!said) return;
+      const j = await wk('enqueue', pick.value, '--keep-session', '--prompt', said);
+      tracked = { id: j.id, session: j.session, text: said, seen: false };
+      jobs = [j, ...jobs.filter((x) => x.id !== j.id)];
+      await choose({ id: j.session, title: j.title, status: 'working', project: '', dir: '', kind: 'history', live: false }, true);
+    }) }, h('label', {}, t('ui.new.agent'), ' ', pick), h('p.ses-how', {}, t('ui.new.help')), text, h('button.btn.primary', { type: 'submit' }, t('ui.send')));
+    text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); } });
+    main.replaceChildren(h('header.ses-head', {}, h('h2', {}, t('ui.new'))), h('div.ses-body', {}, agents.length ? form : h('p.empty', {}, t('ui.send.noagent'))));
+    text.focus();
+  }
+
+  // While a message of this page waits or runs, its job and the conversation are looked at often.
+  async function live() {
+    if (!open || view !== 'talk') return;
+    if (tracked) {
+      try {
+        const j = await wk('show', String(tracked.id));
+        jobs = [j, ...jobs.filter((x) => x.id !== j.id)];
+        if (!ACTIVE.includes(j.state)) {
+          following = true;
+          await follow();
+          if (j.state === 'done') tracked = null;
+          following = open.status === 'working';
+          await load(true);
+        }
+      } catch { /* the next look tries again */ }
+      drawSending();
+      drawCompose();
+    }
+    await follow();
+  }
+
+  // ---- files and details ------------------------------------------------------------------
 
   // A small part of Markdown, as nodes: fenced code, headings, lists, bold and inline code.
   function prose(text) {
     const out = [];
     let code = null;
     let para = [];
+    let items = null;
     const flush = () => { if (para.length) out.push(h('p', {}, inline(para.join('\n')))); para = []; };
+    const close = () => { if (items) out.push(items); items = null; };
     for (const l of text.split('\n')) {
       if (/^\s*```/.test(l)) {
-        if (code) { out.push(h('pre.out', {}, code.join('\n'))); code = null; } else { flush(); code = []; }
+        if (code) { out.push(h('pre.out', {}, code.join('\n'))); code = null; } else { flush(); close(); code = []; }
       } else if (code) code.push(l);
-      else if (l.trim() === '') flush();
-      else if (/^#{1,6}\s/.test(l)) { flush(); out.push(h('h4', {}, inline(l.replace(/^#+\s+/, '')))); }
-      else if (/^\s*([-*]|\d+\.)\s/.test(l)) { flush(); out.push(h('p.ses-li', {}, inline(l.trim().replace(/^[-*]\s/, '• ')))); }
-      else para.push(l);
+      else if (l.trim() === '') { flush(); close(); }
+      else if (/^#{1,6}\s/.test(l)) { flush(); close(); out.push(h('h4', {}, inline(l.replace(/^#+\s+/, '')))); }
+      else if (/^\s*([-*]|\d+\.)\s/.test(l)) {
+        flush();
+        const numbered = /^\s*\d+\./.test(l);
+        if (!items || (items.tagName === 'OL') !== numbered) { close(); items = h(numbered ? 'ol' : 'ul'); }
+        items.append(h('li', {}, inline(l.trim().replace(/^([-*]|\d+\.)\s+/, ''))));
+      } else { close(); para.push(l); }
     }
     flush();
+    close();
     if (code) out.push(h('pre.out', {}, code.join('\n')));
     return out;
   }
@@ -253,8 +612,9 @@ export default async function mount(root, ctx) {
 
   main.replaceChildren(h('p.empty', {}, t('ui.choose')));
   await load(true);
+  if (workerWhy && typeof ctx.call === 'function') toast(workerWhy, true);
   onEvents(() => load(true).catch(() => {}));
   const seen = (fn) => () => { if (!document.hidden) fn().catch(() => {}); };
-  const timers = [setInterval(seen(() => load(false)), LIST_MS), setInterval(seen(follow), TALK_MS)];
-  return () => { gen++; open = null; timers.forEach(clearInterval); };
+  const timers = [setInterval(seen(() => load(false)), LIST_MS), setInterval(seen(live), LIVE_MS)];
+  return () => { gen++; open = null; viewer.close(); near.disconnect(); timers.forEach(clearInterval); };
 }

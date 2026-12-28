@@ -718,6 +718,7 @@ type stepView struct {
 	Skill    string   `json:"skill,omitempty"`
 	Tools    string   `json:"tools,omitempty"`
 	Keeps    bool     `json:"keep_session,omitempty"`
+	Assert   *Assert  `json:"assert,omitempty"`
 	Job      *Job     `json:"job,omitempty"`
 	Error    string   `json:"error,omitempty"`
 	Started  string   `json:"started_at,omitempty"`
@@ -766,7 +767,7 @@ func (r *Run) view(words bool) runView {
 	}
 	room := 500 << 10 // the answer of a run is at most 1 MiB
 	r.walk(func(s *Step, p string, depth int) {
-		x := stepView{Path: p, ID: s.ID, Title: s.title(), Kind: s.kind(), Section: s.Section, Depth: depth, Status: "pending", Needs: s.Needs, Skill: s.Skill, Tools: s.Tools, Keeps: s.Keep, Agent: s.Agent}
+		x := stepView{Path: p, ID: s.ID, Title: s.title(), Kind: s.kind(), Section: s.Section, Depth: depth, Status: "pending", Needs: s.Needs, Skill: s.Skill, Tools: s.Tools, Keeps: s.Keep, Assert: s.Assert, Agent: s.Agent}
 		st := r.Steps[p]
 		if st != nil && st.Status != "" {
 			x.Status, x.Round, x.Job, x.Error, x.Started, x.Finished = st.Status, st.Round, st.Job, st.Error, st.Started, st.Finished

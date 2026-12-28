@@ -80,7 +80,8 @@ type Step struct {
 	Message string `json:"message,omitempty"`
 
 	// check
-	Condition *Cond `json:"condition,omitempty"`
+	Condition *Cond   `json:"condition,omitempty"`
+	Assert    *Assert `json:"assert,omitempty"` // instead of a condition: the assertions module looks at the world
 
 	// loop and foreach
 	Until       *Cond  `json:"until,omitempty"`
@@ -89,6 +90,19 @@ type Step struct {
 	Items       string `json:"items,omitempty"`
 	Parallel    int    `json:"parallel,omitempty"`
 	Steps       []Step `json:"steps,omitempty"`
+}
+
+// Assert is a question for the assertions module: Name, an assertion of the
+// human's config there, or one declared here. That module checks the fields.
+type Assert struct {
+	Name    string `json:"name,omitempty"`
+	Kind    string `json:"kind,omitempty"` // file, json, git or port; never a command
+	Path    string `json:"path,omitempty"`
+	Matches string `json:"matches,omitempty"`
+	Clean   bool   `json:"clean,omitempty"`
+	Since   string `json:"since,omitempty"`
+	Port    int    `json:"port,omitempty"`
+	Not     bool   `json:"not,omitempty"`
 }
 
 // Cond compares two texts, or joins conditions.
@@ -120,9 +134,10 @@ var (
 
 var (
 	reserved  = []string{"run", "item", "loop"}
-	runFields = []string{"id", "title", "dir", "papers"}
+	runFields = []string{"id", "title", "dir", "papers", "started"}
 	kinds     = []string{"agent", "gate", "check", "loop", "foreach"}
 	ops       = []string{"equals", "not_equals", "contains", "not_contains", "matches", "empty", "not_empty", "gt", "lt", "yes", "no"}
+	asserts   = []string{"file", "json", "git", "port"}
 	roles     = []string{"classify", "extract", "summarize", "translate", "chat", "write", "research", "review", "plan", "code"}
 )
 
@@ -361,9 +376,10 @@ func (c *checker) block(steps []Step, around []string) {
 			c.text(key+" message", s.Message, 8000, true)
 			c.refs(key+" message", s.Message, around)
 		case "check":
-			if s.Condition == nil {
-				c.no("%s: a check needs a condition", key)
+			if (s.Condition == nil) == (s.Assert == nil) {
+				c.no("%s: a check needs a condition or an assert, one of them", key)
 			}
+			c.assert(key+" assert", s.Assert, around)
 			c.cond(key+" condition", s.Condition, around)
 			c.oneOf(key+" on_fail", s.OnFail, "stop", "continue", "wait")
 		case "loop":
@@ -397,12 +413,12 @@ func (c *checker) fields(key string, s Step) {
 	used := map[string]bool{
 		"prompt": s.Prompt != "", "skill": s.Skill != "", "test": s.Test != "", "needs": s.Needs != "", "agent": s.Agent != "", "model": s.Model != "",
 		"effort": s.Effort != "", "role": s.Role != "", "complexity": s.Complexity != 0, "output": s.Output != "", "retries": s.Retries != 0,
-		"start": s.Start != "", "review": s.Review, "tools": s.Tools != "", "keep_session": s.Keep, "on_fail": s.OnFail != "", "message": s.Message != "", "condition": s.Condition != nil,
+		"start": s.Start != "", "review": s.Review, "tools": s.Tools != "", "keep_session": s.Keep, "on_fail": s.OnFail != "", "message": s.Message != "", "condition": s.Condition != nil, "assert": s.Assert != nil,
 		"until": s.Until != nil, "max": s.Max != 0, "on_exhausted": s.OnExhausted != "", "items": s.Items != "", "parallel": s.Parallel != 0, "steps": s.Steps != nil,
 	}
 	reads, known := map[string][]string{
 		"agent": {"prompt", "skill", "test", "needs", "agent", "model", "effort", "role", "complexity", "output", "retries", "start", "review", "on_fail", "tools", "keep_session"},
-		"gate":  {"message"}, "check": {"condition", "on_fail"}, "loop": {"until", "max", "on_exhausted", "steps"}, "foreach": {"items", "max", "parallel", "steps"},
+		"gate":  {"message"}, "check": {"condition", "assert", "on_fail"}, "loop": {"until", "max", "on_exhausted", "steps"}, "foreach": {"items", "max", "parallel", "steps"},
 	}[s.kind()]
 	var odd []string
 	for f, on := range used {
@@ -441,6 +457,32 @@ func (c *checker) agent(key string, s Step, around []string) {
 	}
 	if s.Retries < 0 || s.Retries > maxRetries {
 		c.no("%s: retries must be 0 to %d", key, maxRetries)
+	}
+}
+
+func (c *checker) assert(key string, a *Assert, around []string) {
+	if a == nil {
+		return
+	}
+	if a.Name != "" {
+		if *a != (Assert{Name: a.Name}) {
+			c.no("%s: a named assertion takes no other field", key)
+		}
+		if !nameRE.MatchString(a.Name) || len(a.Name) > 64 {
+			c.no("%s: %q is not the name of an assertion (lower-case words joined by hyphens)", key, a.Name)
+		}
+		return
+	}
+	if !slices.Contains(asserts, a.Kind) {
+		c.no("%s: give the name of an assertion, or a kind: %s", key, strings.Join(asserts, ", "))
+	}
+	c.text(key+" path", a.Path, 1000, a.Kind == "file" || a.Kind == "json")
+	c.text(key+" matches", a.Matches, 1000, false)
+	c.text(key+" since", a.Since, 200, false)
+	c.refs(key+" path", a.Path, around)
+	c.refs(key+" since", a.Since, around)
+	if _, err := regexp.Compile(a.Matches); err != nil {
+		c.no("%s matches: %v", key, err)
 	}
 }
 

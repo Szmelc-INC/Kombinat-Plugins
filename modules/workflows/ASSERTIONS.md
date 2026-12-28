@@ -12,6 +12,7 @@
 - Invariant: a step's `tools` is only the name of a set; the worker holds the sets, decides who may name one and asks for a stamp. No definition can carry a command or an address.
 - Invariant: only a step with `keep_session` keeps its conversation, and only that step goes on with it, in the same place of the same run.
 - Invariant: a round that cannot go on with its conversation waits for the human with the reason, whatever `on_fail` and `retries` say; only their `retry` starts a new one.
+- Invariant: a check with `assert` passes only on the verdict `true` of the assertions module; no answer, no module and an empty value count as `unknown`, which fails the step. No definition can carry a command there either.
 - Invariant: papers are written only inside the run's directory, in a folder made for that run, also when a link leads out.
 - Invariant: prompts, reports and notes never enter the event log.
 - Fallback: when the worker cannot be reached, the step stays `ready`, says why and is sent later; when notifications fail, the run goes on.

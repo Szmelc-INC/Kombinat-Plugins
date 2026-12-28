@@ -16,6 +16,8 @@ worker = "worker"
 dispatcher = "dispatcher"
 # string — the module that tells the human; "" = none.
 notifications = "notifications"
+# string — the module that answers a check step's "assert"; "" = none, then such a check never holds.
+assertions = "assertions"
 
 [engine]
 # integer 5-3600 — how often the engine looks at a job when no event told it to.

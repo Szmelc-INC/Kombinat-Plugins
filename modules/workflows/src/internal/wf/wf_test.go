@@ -12,7 +12,9 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 // fakeWorker answers like the worker's cli over a fake bus.
@@ -26,6 +28,10 @@ type fakeWorker struct {
 	refuse  func(args []string) string // why the next enqueue is refused, "" = it is not
 	cancels int
 	notices []string
+
+	mu      sync.Mutex
+	asked   []string                                    // what the assertions module was asked
+	verdict func(request string) (exit int, doc string) // its answer
 }
 
 func (f *fakeWorker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -35,6 +41,23 @@ func (f *fakeWorker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if r.URL.Path == "/events" {
 		out(201, map[string]any{"ok": true, "data": map[string]any{}})
+		return
+	}
+	if strings.Contains(r.URL.Path, "/assertions/") {
+		var q struct {
+			Entrypoint string `json:"entrypoint"`
+			Stdin      string `json:"stdin"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&q)
+		f.mu.Lock()
+		f.asked = append(f.asked, q.Entrypoint+" "+q.Stdin)
+		f.mu.Unlock()
+		if f.verdict == nil {
+			out(404, map[string]any{"ok": false, "error": "assertions is not running"})
+			return
+		}
+		exit, doc := f.verdict(q.Stdin)
+		out(200, map[string]any{"ok": true, "data": map[string]any{"status": map[bool]string{true: "ok", false: "failed"}[exit == 0], "exit_code": exit, "stdout": doc}})
 		return
 	}
 	if f.down {
@@ -218,6 +241,13 @@ func TestCheckFindsMistakes(t *testing.T) {
 		"the name of a set":    `{"name":"a","title":"A","steps":[{"id":"x","prompt":"p","tools":"--dir"}]}`,
 		"does not use tools":   `{"name":"a","title":"A","steps":[{"id":"x","kind":"gate","message":"m","tools":"cad"}]}`,
 		"plain name":           `{"name":"a","title":"A","steps":[{"id":"x","prompt":"p","agent":"--dir"}]}`,
+		"one of them":          `{"name":"a","title":"A","steps":[{"id":"x","kind":"check","assert":{"name":"n"},"condition":{"op":"yes"}}]}`,
+		"no other field":       `{"name":"a","title":"A","steps":[{"id":"x","kind":"check","assert":{"name":"n","kind":"file"}}]}`,
+		"or a kind":            `{"name":"a","title":"A","steps":[{"id":"x","kind":"check","assert":{"kind":"command"}}]}`,
+		"field \"command\"":    `{"name":"a","title":"A","steps":[{"id":"x","kind":"check","assert":{"name":"n","command":["true"]}}]}`,
+		"assert path: missing": `{"name":"a","title":"A","steps":[{"id":"x","kind":"check","assert":{"kind":"json"}}]}`,
+		"assert since":         `{"name":"a","title":"A","steps":[{"id":"x","kind":"check","assert":{"kind":"git","since":"{{nope}}"}}]}`,
+		"does not use assert":  `{"name":"a","title":"A","steps":[{"id":"x","prompt":"p","assert":{"name":"n"}}]}`,
 		"deeper than":          `{"name":"a","title":"A","steps":[` + strings.Repeat(`{"id":"x","kind":"loop","max":1,"steps":[`, 6) + `{"id":"y","prompt":"p"}` + strings.Repeat(`]}`, 6) + `]}`,
 	} {
 		if _, err := parseDefinition([]byte(raw)); err == nil || !strings.Contains(err.Error(), want) {
@@ -654,4 +684,140 @@ func TestLostAnswerOfAContinuingJob(t *testing.T) {
 		t.Fatalf("asked again: %v", g.f.args)
 	}
 	g.want(1, "running", "model=review")
+}
+
+// settle takes turns until no check of the world is on its way.
+func (g *rig) settle() {
+	g.t.Helper()
+	for range 30 {
+		moved, err := g.e.turn(context.Background(), nil)
+		if err != nil {
+			g.t.Fatal(err)
+		}
+		if !g.e.await(context.Background()) && !moved {
+			return
+		}
+	}
+	g.t.Fatal("the checks never end")
+}
+
+func says(verdict, evidence, head string) func(string) (int, string) {
+	return func(string) (int, string) {
+		return 0, quote(map[string]any{"ok": true, "op": "check", "data": map[string]any{"verdict": verdict, "evidence": evidence, "head": head}})
+	}
+}
+
+func TestAssertPassesOnlyOnTrue(t *testing.T) {
+	const def = `{"op":"create","start":true,"definition":{"name":"a","title":"A","steps":[
+		{"id":"pre","kind":"check","assert":{"kind":"git","clean":true}},
+		{"id":"work","prompt":"go"},
+		{"id":"post","kind":"check","assert":{"kind":"git","since":"{{pre.head}}"}}]}}`
+	g := newRig(t, func(int, string, string) (string, string) { return "done", "I did it, honestly" })
+	g.f.verdict = says("true", "the tree is clean", "abc1234")
+	id := g.ask(def).ID
+	g.settle()
+	g.want(id, "done", "pre=done", "work=done", "post=done")
+	if len(g.f.asked) != 2 || !strings.HasPrefix(g.f.asked[0], "api ") || !strings.Contains(g.f.asked[1], `"since":"abc1234"`) {
+		t.Fatalf("asked: %q", g.f.asked)
+	}
+
+	for name, answer := range map[string]func(string) (int, string){
+		"is false":            says("false", "3 paths changed", ""),
+		"cannot be decided":   says("unknown", "true, says nobody", ""),
+		"no such permission":  func(string) (int, string) { return 7, `{"ok":false,"error":{"message":"no such permission"}}` },
+		"assertions: exit 1":  func(string) (int, string) { return 1, "" },
+		"counts as not held:": says("yes", "an odd word", ""),
+		"cannot be reached":   nil,
+	} {
+		g.f.verdict = answer
+		before := len(g.f.jobs)
+		id := g.ask(def).ID
+		g.settle()
+		v := g.want(id, "failed", "pre=failed", "work=pending")
+		if !strings.Contains(v.Error, name) || len(g.f.jobs) != before {
+			t.Errorf("%s: %q, %d jobs", name, v.Error, len(g.f.jobs)-before)
+		}
+	}
+
+	// The human's retry asks again.
+	id = g.ask(def).ID
+	g.settle()
+	g.want(id, "failed", "pre=failed")
+	g.f.verdict = says("true", "fine", "abc1234")
+	g.ask(fmt.Sprintf(`{"op":"retry","id":%d}`, id))
+	g.settle()
+	g.want(id, "done", "pre=done")
+}
+
+func TestAssertWithAnEmptyValueIsNotAsked(t *testing.T) {
+	g := newRig(t, nil)
+	g.f.verdict = says("true", "fine", "") // no commit yet, so no head
+	id := g.ask(`{"op":"create","start":true,"definition":{"name":"a","title":"A","steps":[
+		{"id":"pre","kind":"check","assert":{"kind":"port","port":8080}},
+		{"id":"post","kind":"check","assert":{"kind":"git","clean":true,"since":"{{pre.head}}"}}]}}`).ID
+	g.settle()
+	v := g.want(id, "failed", "pre=done", "post=failed")
+	if !strings.Contains(v.Error, "since is empty") || len(g.f.asked) != 1 {
+		t.Fatalf("%q, asked %q", v.Error, g.f.asked)
+	}
+}
+
+func TestAssertEndsALoop(t *testing.T) {
+	g := newRig(t, func(int, string, string) (string, string) { return "done", "fixed" })
+	n := 0
+	g.f.verdict = func(q string) (int, string) {
+		if n++; n < 2 {
+			return says("false", "exit 1", "")(q)
+		}
+		return says("true", "exit 0", "")(q)
+	}
+	id := g.ask(`{"op":"create","start":true,"definition":{"name":"a","title":"A","steps":[{"id":"fix","kind":"loop","max":3,
+		"until":{"left":"{{tests.verdict}}","op":"equals","right":"true"},"steps":[
+		{"id":"work","prompt":"last time: {{tests.evidence}}"},{"id":"tests","kind":"check","on_fail":"continue","assert":{"name":"tests-pass"}}]}]}}`).ID
+	g.settle()
+	g.want(id, "done", "fix=done", "fix/1/tests=done", "fix/2/tests=done")
+	if len(g.f.prompts) != 2 || !strings.Contains(g.f.prompts[1], "exit 1") {
+		t.Fatalf("prompts: %q", g.f.prompts)
+	}
+}
+
+func TestSlowAssertHoldsOnlyItsStep(t *testing.T) {
+	g := newRig(t, func(int, string, string) (string, string) { return "done", "ok" })
+	gate := make(chan struct{})
+	g.f.verdict = func(q string) (int, string) { <-gate; return says("false", "late", "")(q) }
+	slow := g.ask(`{"op":"create","start":true,"definition":{"name":"a","title":"A","steps":[{"id":"x","kind":"check","assert":{"name":"slow"}}]}}`).ID
+	gone := g.ask(`{"op":"create","start":true,"definition":{"name":"a","title":"A","steps":[{"id":"x","kind":"check","assert":{"name":"slow"}}]}}`).ID
+	other := g.ask(`{"op":"create","start":true,"definition":{"name":"b","title":"B","steps":[{"id":"y","prompt":"p"}]}}`).ID
+	start := time.Now()
+	g.turns(3)
+	if time.Since(start) > 5*time.Second {
+		t.Error("a slow check held the turns")
+	}
+	g.want(slow, "running", "x=checking")
+	g.want(other, "done", "y=done")
+	g.ask(fmt.Sprintf(`{"op":"stop","id":%d}`, gone))
+	g.f.mu.Lock()
+	n := len(g.f.asked)
+	g.f.mu.Unlock()
+	if n > 2 {
+		t.Errorf("asked %d times while the first is on its way", n)
+	}
+	close(gate)
+	g.settle()
+	g.want(slow, "failed", "x=failed")
+	g.want(gone, "stopped", "x=cancelled") // its late answer changes nothing
+	if len(g.e.probing) != 0 {
+		t.Errorf("still counted as on their way: %v", g.e.probing)
+	}
+
+	// After a crash the step asks again.
+	g.f.verdict = says("true", "fine", "")
+	id := g.ask(`{"op":"create","start":true,"definition":{"name":"a","title":"A","steps":[{"id":"x","kind":"check","assert":{"name":"slow"}}]}}`).ID
+	if err := g.e.each(func(r *Run) { g.e.advance(r) }); err != nil {
+		t.Fatal(err)
+	}
+	g.want(id, "running", "x=checking")
+	g.restart()
+	g.settle()
+	g.want(id, "done", "x=done")
 }

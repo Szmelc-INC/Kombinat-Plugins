@@ -29,6 +29,7 @@ type Config struct {
 		Worker        string `json:"worker"`
 		Dispatcher    string `json:"dispatcher"`
 		Notifications string `json:"notifications"`
+		Assertions    string `json:"assertions"`
 	} `json:"modules"`
 	Engine struct {
 		RecheckSeconds int `json:"recheck_seconds"`
@@ -82,6 +83,7 @@ func loadConfig() (Config, error) {
 	var c Config
 	c.Agents = Agents{"auto", "auto"}
 	c.Modules.Worker, c.Modules.Dispatcher, c.Modules.Notifications = "worker", "dispatcher", "notifications"
+	c.Modules.Assertions = "assertions"
 	c.Engine.RecheckSeconds = 30
 	c.Limits.MaxJobs, c.Limits.Parallel = 200, 4
 	c.Limits.PromptMaxBytes, c.Limits.ValueMaxBytes, c.Limits.MaxDrafts = 12000, 16000, 50
@@ -117,6 +119,7 @@ func loadConfig() (Config, error) {
 		{"modules.worker", c.Modules.Worker, false},
 		{"modules.dispatcher", c.Modules.Dispatcher, true},
 		{"modules.notifications", c.Modules.Notifications, true},
+		{"modules.assertions", c.Modules.Assertions, true},
 	} {
 		if !moduleRE.MatchString(r.v) && (!r.empty || r.v != "") {
 			return c, fail("config", "%s: %q is not a module name", r.key, r.v)

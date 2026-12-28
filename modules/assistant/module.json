@@ -1,0 +1,75 @@
+{
+  "name": "assistant",
+  "display_name": "Assistant",
+  "version": "0.1.0",
+  "description": "Talk to Kombinat in plain words: a sentence comes in, an answer comes out, and what would change something is proposed as an action from a closed list and carried out only after the human confirms it. The shared brain behind the panel page, Discord and voice.",
+  "depends": [],
+  "provides": {
+    "api": [
+      "assistant.say",
+      "assistant.turn",
+      "assistant.confirm",
+      "assistant.reject",
+      "assistant.forget",
+      "assistant.talks",
+      "assistant.history",
+      "assistant.status",
+      "assistant.config"
+    ],
+    "events": [
+      "assistant.asked",
+      "assistant.answered",
+      "assistant.failed",
+      "assistant.confirmed",
+      "assistant.rejected",
+      "assistant.action.done",
+      "assistant.action.failed",
+      "assistant.forgotten"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "agent.via",
+      "agent.name",
+      "agent.model",
+      "agent.effort",
+      "agent.share",
+      "agent.timeout_seconds",
+      "talk.turns",
+      "prompt.max_bytes",
+      "actions.allow",
+      "actions.valid_minutes",
+      "actions.max",
+      "keep.conversations",
+      "keep.turns",
+      "keep.days",
+      "redact.patterns",
+      "modules.worker",
+      "modules.fleet",
+      "modules.dispatcher",
+      "modules.tasks",
+      "modules.approvals",
+      "modules.proposals",
+      "modules.schedule",
+      "modules.workflows",
+      "gates.talk_actors",
+      "gates.confirm_actors"
+    ]
+  },
+  "entrypoints": {
+    "api": true,
+    "cli": true,
+    "ui": false,
+    "worker": true
+  },
+  "locales": [
+    "en",
+    "pl"
+  ],
+  "grants": [
+    "worker",
+    "modules.call",
+    "events.read"
+  ],
+  "log_stdout": false
+}

@@ -29,6 +29,7 @@ type facts struct {
 	info    row
 	missing []string
 	offered []string // the kinds of actions that would work here now
+	looks   []string // what can be looked up here now
 }
 
 func (f *facts) add(name string, items []row) {
@@ -374,6 +375,13 @@ func (d *desk) gather(ctx context.Context, sentence string) *facts {
 		f.add("limits", rows)
 		return nil
 	})
+	if d.has(m.Sessions) { // a machine without it is not worth a word
+		ask(m.Sessions, "conversations with coding agents", func() error {
+			rows, err := d.sessionRows(ctx, "list", "", 12)
+			f.add("open_conversations", rows)
+			return err
+		})
+	}
 	gate(m.Proposals, "proposal.")
 	gate(m.Schedule, "schedule.")
 	gate(m.Workflows, "workflow.")
@@ -387,6 +395,7 @@ func (d *desk) gather(ctx context.Context, sentence string) *facts {
 			f.offered = append(f.offered, k)
 		}
 	}
+	f.looks = d.readable()
 	slices.Sort(f.missing)
 	return f
 }

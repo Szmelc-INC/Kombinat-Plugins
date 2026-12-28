@@ -29,6 +29,9 @@ type Config struct {
 	Prompt struct {
 		MaxBytes int `json:"max_bytes"`
 	} `json:"prompt"`
+	Look struct {
+		Allow []string `json:"allow"`
+	} `json:"look"`
 	Actions struct {
 		Allow        []string `json:"allow"`
 		ValidMinutes int      `json:"valid_minutes"`
@@ -43,14 +46,20 @@ type Config struct {
 		Patterns []string `json:"patterns"`
 	} `json:"redact"`
 	Modules struct {
-		Worker     string `json:"worker"`
-		Fleet      string `json:"fleet"`
-		Dispatcher string `json:"dispatcher"`
-		Tasks      string `json:"tasks"`
-		Approvals  string `json:"approvals"`
-		Proposals  string `json:"proposals"`
-		Schedule   string `json:"schedule"`
-		Workflows  string `json:"workflows"`
+		Worker      string `json:"worker"`
+		Fleet       string `json:"fleet"`
+		Dispatcher  string `json:"dispatcher"`
+		Tasks       string `json:"tasks"`
+		Approvals   string `json:"approvals"`
+		Proposals   string `json:"proposals"`
+		Schedule    string `json:"schedule"`
+		Workflows   string `json:"workflows"`
+		Sessions    string `json:"sessions"`
+		Memory      string `json:"memory"`
+		Evaluations string `json:"evaluations"`
+		Skills      string `json:"skills"`
+		Coop        string `json:"coop"`
+		Control     string `json:"control"`
 	} `json:"modules"`
 	Gates struct {
 		Talk    []string `json:"talk_actors"`
@@ -102,6 +111,13 @@ func loadConfig() (Config, error) {
 	m := &c.Modules
 	m.Worker, m.Fleet, m.Dispatcher, m.Tasks = "worker", "fleet", "dispatcher", "tasks"
 	m.Approvals, m.Proposals, m.Schedule, m.Workflows = "approvals", "proposals", "schedule", "workflows"
+	c.Look.Allow = lookNames()
+	c.Modules.Sessions = "sessions"
+	c.Modules.Memory = "memory5"
+	c.Modules.Evaluations = "evaluations"
+	c.Modules.Skills = "skills"
+	c.Modules.Coop = "coop"
+	c.Modules.Control = "control"
 	c.Gates.Talk = []string{"cli", "web", "tui", "module:discord", "module:voice"}
 	c.Gates.Confirm = []string{"cli", "web", "tui"}
 	c.Gates.LowRisk = []string{}
@@ -142,6 +158,11 @@ func (c *Config) check() error {
 			return fail("config", "%s: %q is not a plain value", key, v)
 		}
 	}
+	for _, k := range c.Look.Allow {
+		if _, ok := looks[k]; !ok {
+			return fail("config", "look.allow: nothing is called %q", k)
+		}
+	}
 	for _, k := range c.Actions.Allow {
 		if _, ok := kinds[k]; !ok {
 			return fail("config", "actions.allow: there is no action %q", k)
@@ -158,7 +179,8 @@ func (c *Config) check() error {
 		}
 	}
 	for key, v := range map[string]string{"modules.worker": m.Worker, "modules.fleet": m.Fleet, "modules.dispatcher": m.Dispatcher, "modules.tasks": m.Tasks,
-		"modules.approvals": m.Approvals, "modules.proposals": m.Proposals, "modules.schedule": m.Schedule, "modules.workflows": m.Workflows} {
+		"modules.approvals": m.Approvals, "modules.proposals": m.Proposals, "modules.schedule": m.Schedule, "modules.workflows": m.Workflows,
+		"modules.sessions": m.Sessions, "modules.memory": m.Memory, "modules.evaluations": m.Evaluations, "modules.skills": m.Skills, "modules.coop": m.Coop, "modules.control": m.Control} {
 		if v != "" && (!nameRe.MatchString(v) || v == "assistant") {
 			return fail("config", "%s: %q is not another module's name", key, v)
 		}

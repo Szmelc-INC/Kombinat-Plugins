@@ -1,5 +1,5 @@
 # Ask
-> One question to several agents at once, their answers side by side. Version 0.1.0; entrypoints: api, cli, and a page in the web panel.
+> One question to several agents at once, their answers side by side. Version 0.1.1; entrypoints: api, cli, and a page in the web panel.
 
 ## How it works
 - Agents come from the fleet (`agents --all` over the module bus). Only tier `read` without full access can be asked: a question needs no tools. This module runs no agent itself.
@@ -18,7 +18,7 @@
 - Exit codes of `ask`, `show` and `wait`: 0 everybody answered, 1 somebody failed, 3 somebody has not answered yet; `ask` without `--wait` therefore usually exits 3. Errors: 1 `internal`, 2 `invalid`, 4 `not_found`, 5 `config`.
 - Events: `ask.asked` (agents, jobs, shared, prompt_bytes) and `ask.finished` (answered, failed), recorded by the first look after the last answer. Never the question or an answer. The worker's own events carry the start of the question as the job's title.
 - Page (`ui/page.js`): choose agents, type, send (Ctrl+Enter), watch the answers arrive, copy one, open an earlier question or ask it again. It asks for news every 2 to 10 seconds, only while answers are open and the page is visible.
-- Limits of 0.1.0: no choice of model per question; no follow-up in the same conversation, because an agent sees only this question; stop a job with `kombinat module run worker -- cancel JOB`. Called by another module, the chain ask → worker → fleet uses all three nested calls of the core, so agents that modules ship to the fleet are then missing.
+- Limits of 0.1.1: no choice of model per question; no follow-up in the same conversation, because an agent sees only this question; stop a job with `kombinat module run worker -- cancel JOB`. Called by another module, the chain ask → worker → fleet uses all three nested calls of the core, so agents that modules ship to the fleet are then missing.
 - Tests: `tests/ask.sh` (the real fleet and worker of the core with made-up agents) and `go test`.
 
 ## Configuration

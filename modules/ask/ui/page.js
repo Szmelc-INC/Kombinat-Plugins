@@ -7,6 +7,8 @@ const LAST_MS = 10000;
 export default async function mount(root, ctx) {
   const { h, t, api, status, toast, guarded, when, onEvents } = ctx;
   let agents = [];
+  let listed = false; // whether the agents could be read; until then the picker shows why not
+  let wanted = null; // marks to set once they can
   let most = 8;
   let past = [];
   let open = null;
@@ -55,7 +57,8 @@ export default async function mount(root, ctx) {
       const got = await api({ op: 'agents' });
       agents = got.agents;
       most = got.max_agents;
-      drawPicker();
+      listed = true;
+      if (wanted) choose(wanted); else drawPicker();
     } catch (err) {
       picker.replaceChildren(h('p.empty', {}, err.message), h('button.btn', { type: 'button', onclick: guarded(loadAgents) }, t('ui.retry')));
     }
@@ -63,6 +66,8 @@ export default async function mount(root, ctx) {
 
   // choose marks the agents of an earlier question; a shared one is chosen by hand only.
   function choose(names) {
+    wanted = names;
+    if (!listed) return;
     chosen.clear();
     for (const a of agents) if (names.includes(a.name) && a.available && a.place !== 'shared') chosen.add(a.name);
     drawPicker();

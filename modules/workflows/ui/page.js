@@ -71,10 +71,22 @@ export default async function mount(root, ctx) {
 
   // ---- the list -------------------------------------------------------------------------------
 
+  // word shows the title, description or when of a built-in workflow in the reader's language. What
+  // the human saved, renamed or changed is shown as it was written.
+  function word(name, key, text) {
+    const e = library.find((x) => x.name === name);
+    return e?.source === 'built-in' && text && e[key] === text ? t(`library.${name}.${key}`) : text;
+  }
+  function label(name, input) {
+    const e = library.find((x) => x.name === name);
+    const same = e?.source === 'built-in' && input.label && e.inputs.some((i) => i.name === input.name && i.label === input.label);
+    return same ? t(`library.${name}.input.${input.name}`) : input.label || input.name;
+  }
+
   function runItem(r) {
     const waits = r.waits.filter((w) => w.what !== 'draft');
     return h('li', { 'aria-current': open?.id === r.id ? 'true' : null }, h('button.wf-item', { type: 'button', onclick: guarded(() => choose(r.id)) },
-      h('span.wf-title', {}, r.title),
+      h('span.wf-title', {}, word(r.workflow, 'title', r.title)),
       h('span.wf-meta', {}, waits.length > 0 ? status('needs', t('wait.' + waits[0].what)) : status(RUN_MARKS[r.status] ?? 'idle', t('run.' + r.status)),
         h('span', {}, `${r.done}/${r.total}`), h('time', {}, when(r.changed_at).slice(5, 16))),
       waits[0]?.title && h('span.wf-why', {}, waits[0].title)));
@@ -91,7 +103,7 @@ export default async function mount(root, ctx) {
       runs.length === 0 && h('p.empty', {}, t('ui.none')),
       h('h3', {}, t('ui.library')),
       h('ul', {}, library.map((d) => h('li', {}, h('button.wf-item', { type: 'button', onclick: guarded(() => form(d.name)) },
-        h('span.wf-title', {}, d.title), h('span.wf-meta', {}, h('span', {}, t('ui.steps', { count: d.steps })), d.project && h('span', {}, t('ui.project')),
+        h('span.wf-title', {}, word(d.name, 'title', d.title)), h('span.wf-meta', {}, h('span', {}, t('ui.steps', { count: d.steps })), d.project && h('span', {}, t('ui.project')),
           h('span', {}, t(d.source === 'saved' ? 'ui.savedmark' : 'ui.' + d.source))))))),
       h('p.wf-own', {}, button(t('ui.own'), () => source(null))),
     ].flat().filter(Boolean));
@@ -146,7 +158,7 @@ export default async function mount(root, ctx) {
     const alive = ['running', 'paused'].includes(run.status);
     const tabs = [['stages', 'ui.stages'], run.papers && ['handoff', 'ui.handoff'], ['details', 'ui.details']].filter(Boolean);
     main.replaceChildren(
-      h('header.wf-head', {}, h('h2', {}, run.title),
+      h('header.wf-head', {}, h('h2', {}, word(run.workflow, 'title', run.title)),
         h('div.wf-row', {}, status(RUN_MARKS[run.status] ?? 'idle', t('run.' + run.status)), h('span.small.mute', {}, t('ui.progress', { done: run.done, total: run.total })),
           run.budget > 0 && h('span.small.mute', {}, t('ui.jobs', { jobs: run.jobs, budget: run.budget })),
           h('div.wf-acts', {},
@@ -262,7 +274,7 @@ export default async function mount(root, ctx) {
     const entry = library.find((x) => x.name === d.name);
     const files = JSON.stringify(d.steps).includes('"needs":"full"');
     const fields = new Map();
-    const title = h('input', { value: draft?.title ?? '', maxLength: 200, placeholder: d.title });
+    const title = h('input', { value: draft?.title ?? '', maxLength: 200, placeholder: word(d.name, 'title', d.title) });
     const dir = h('input', { value: draft?.dir ?? '', spellcheck: false, autocomplete: 'off', required: files });
     const text = h('input', { value: draft?.agents?.text ?? '', spellcheck: false, autocomplete: 'off' });
     const full = h('input', { value: draft?.agents?.full ?? '', spellcheck: false, autocomplete: 'off' });
@@ -274,7 +286,7 @@ export default async function mount(root, ctx) {
         : choices.length ? h('select', {}, h('option', { value: '' }, '–'), choices.map(([v, n]) => h('option', { value: v, selected: v === value }, n)))
           : h('input', { value, inputMode: i.type === 'number' ? 'decimal' : 'text', autocomplete: 'off' });
       fields.set(i.name, el);
-      return field((i.label || i.name) + (i.required ? ` (${t('ui.required')})` : ''), el);
+      return field(label(d.name, i) + (i.required ? ` (${t('ui.required')})` : ''), el);
     });
     const send = (start) => async () => {
       const run = await api({ op: draft ? 'update' : 'create', id: draft?.id ?? 0, definition: draft ? d : d.name, title: title.value, dir: dir.value.trim(), start,
@@ -285,7 +297,7 @@ export default async function mount(root, ctx) {
     // Who starts a run sees first which steps get a program to work in.
     const named = (s) => (s.title || s.id) + (s.tools ? ` (${t('ui.tools', { set: s.tools })})` : '');
     main.replaceChildren(
-      h('header.wf-head', {}, h('h2', {}, d.title), d.description && h('p', {}, d.description), d.when && h('p.small.mute', {}, t('ui.when', { when: d.when }))),
+      h('header.wf-head', {}, h('h2', {}, word(d.name, 'title', d.title)), d.description && h('p', {}, word(d.name, 'description', d.description)), d.when && h('p.small.mute', {}, t('ui.when', { when: word(d.name, 'when', d.when) }))),
       h('div.wf-body', {}, h('form.form', { onsubmit: guarded(send(true)) }, field(t('ui.title'), title), inputs,
         (files || d.project) && field(t('ui.dir') + (files ? ` (${t('ui.required')})` : ''), dir, t('ui.dirhelp')),
         h('div.wf-two', {}, field(t('ui.textagent'), text, t('ui.agenthelp')), files && field(t('ui.fullagent'), full, t('ui.agenthelp'))),
@@ -306,7 +318,7 @@ export default async function mount(root, ctx) {
     const area = h('textarea.wf-json', { spellcheck: false, 'aria-label': t('ui.source'), value: JSON.stringify(d ?? EXAMPLE, null, 2) });
     const read = () => { try { return JSON.parse(area.value); } catch (e) { throw new Error('JSON: ' + e.message); } };
     main.replaceChildren(
-      h('header.wf-head', {}, h('h2', {}, d?.title ?? t('ui.own')), h('p.small.mute', {}, t('ui.sourcehelp')),
+      h('header.wf-head', {}, h('h2', {}, d ? word(d.name, 'title', d.title) : t('ui.own')), h('p.small.mute', {}, t('ui.sourcehelp')),
         h('div.wf-acts', {},
           button(t('ui.check'), async () => { await api({ op: 'validate', definition: read() }); toast(t('ui.valid')); }),
           draft && button(t('ui.savedraft'), async () => {

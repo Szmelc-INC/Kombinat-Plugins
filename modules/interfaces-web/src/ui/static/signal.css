@@ -1,0 +1,79 @@
+/* Theme "signal": near-black ground, one red, square shapes, 1px lines, a display face for text and a mono for labels.
+   A layer on top of the locked szmelc core: it sets the core's tokens and dresses the panel's own frame, and nothing here
+   applies to another theme. Red is for what needs the human and for the chosen filter or tab; a page's own main action is
+   light, so the two never compete. States keep the core's shapes. Fonts: signal-*.woff2, licence in signal-fonts-OFL.txt. */
+@font-face{font-family:"Bricolage Grotesque";src:url("/static/signal-sans-latin.woff2") format("woff2");font-weight:200 800;font-display:swap}
+@font-face{font-family:"Bricolage Grotesque";src:url("/static/signal-sans-latin-ext.woff2") format("woff2");font-weight:200 800;font-display:swap;unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+@font-face{font-family:"JetBrains Mono Web";src:url("/static/signal-mono-latin.woff2") format("woff2");font-weight:100 800;font-display:swap}
+@font-face{font-family:"JetBrains Mono Web";src:url("/static/signal-mono-latin-ext.woff2") format("woff2");font-weight:100 800;font-display:swap;unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C4,U+2113,U+2C60-2C7F,U+A720-A7FF}
+
+:root[data-theme="signal"]{
+  --signal:#ff3340; --signal-hi:#ff5a64; --signal-t:#ff8a92;
+  --accent-d:#4d0f13; --accent:var(--signal); --accent-m:var(--signal-hi); --accent-t:var(--signal); --accent-l:var(--signal);
+  --danger:#a33a42; --danger-l:var(--signal-t);
+  --bg:#0c0c0d; --s1:#0c0c0d; --surface:#121213; --s3:#1a1a1b; --raise:#1c1c1d; --s5:#242426;
+  --line-soft:#222224; --line:#2b2b2d; --line-2:#333336; --line-3:#3e3e41; --ctl:#6b6b70;
+  --head:#f1f0ef; --fg:#e9e8e7; --sec:#c8c8cc; --mute:#a5a5aa; --faint:#75757a;
+  --link:var(--fg); --edge:var(--signal); --ring:var(--signal); --fill:var(--signal); --on-fill:#0c0c0d;
+  --ex-t:var(--signal-t); --tint:#1f1f21; --tint-2:#3a1a1d; --rule:transparent;
+  --font:"JetBrains Mono Web","JetBrains Mono","Cascadia Mono",ui-monospace,Consolas,monospace;
+  --font-sans:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif; --font-body:var(--font-sans);
+  color-scheme:dark;
+
+  & body{border-top:0;font-size:15px;line-height:1.55}
+  & ::selection{background:var(--signal);color:var(--on-fill)}
+  & h1,& h2,& h3{letter-spacing:-.02em}
+  & h1{font-size:clamp(1.9rem,3vw,2.9rem);font-weight:800;line-height:1.05;margin:.3em 0 .6em}
+  & a:hover{color:var(--signal)}
+
+  /* Frame. */
+  & .top{align-items:center;min-height:64px;gap:0 20px;padding:0 24px;background:var(--surface)}
+  & .top .brand{display:flex;align-items:center;gap:11px;padding:0;font:800 19px/1 var(--font-sans);letter-spacing:-.02em}
+  & .top .brand::before{content:"";width:22px;height:22px;background:var(--signal);clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%,50% 50%,92% 28%,50% 7%,8% 28%,50% 50%,0 25%)}
+  & .top nav{align-self:stretch}
+  & .top nav a,& .top nav summary{display:flex;align-items:center;min-height:44px;padding:0 13px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;border-bottom:2px solid transparent}
+  & .top nav a:hover{color:var(--head);background:none;border-color:var(--signal)}
+  & .top nav a[aria-current]{border-color:var(--signal)}
+  & .top nav summary{min-height:62px}
+  & .top nav .menu-more a{border:0}
+  & .top .btn{min-height:40px;padding:0 14px}
+  & .statusbar{min-height:32px;background:var(--surface)}
+
+  /* Controls: one light action per page, red for the chosen one of several. */
+  & .btn{min-height:36px;padding:4px 14px;background:none;transition:color .15s,border-color .15s,background .15s}
+  & .btn:hover{background:none;border-color:var(--signal);color:var(--signal)}
+  & .btn.primary{font-weight:600;background:var(--fg);border-color:var(--fg);color:var(--on-fill)}
+  & .btn.primary:hover{background:#fff;border-color:#fff;color:var(--on-fill)}
+  & dialog .btn.primary{background:var(--signal);border-color:var(--signal)}
+  & .btn.danger{border-color:var(--line-3);color:var(--ex-t)}
+  & .btn.danger:hover{border-color:var(--ex-t)}
+  & .btn.ghost{border-color:transparent;color:var(--mute)}
+  & .btn.ghost:hover{color:var(--head);background:var(--s3)}
+  & input:not([type=checkbox],[type=radio]),& select,& textarea{min-height:40px;padding:6px 12px;border-color:var(--line-3)}
+  & input[type=checkbox],& input[type=radio]{accent-color:var(--signal)}
+  & kbd{background:none;border-bottom-width:1px;color:var(--mute)}
+  & .tabs{border-bottom-color:var(--line);gap:6px;padding-bottom:10px}
+  & .tabs [role=tab]{margin:0;padding:8px 13px;background:none;border:1px solid var(--line-3);color:var(--fg)}
+  & .tabs [role=tab][aria-selected=true]{background:var(--fill);color:var(--on-fill);border-color:var(--fill)}
+
+  /* Surfaces and data. */
+  & .panel{margin:14px 0 20px}
+  & .panel>header{padding:12px 18px;letter-spacing:.06em;color:var(--mute)}
+  & .panel>.body{padding:16px 18px}
+  & .rows li{padding:9px 18px}
+  & .rows .btn{min-height:28px;padding:2px 6px}
+  & .empty{padding:18px}
+  & .kpis{margin-bottom:28px}
+  & .kpi{display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:8px;padding:20px;background:var(--bg)}
+  & a.kpi:hover{background:var(--surface)}
+  & .kpi b{font:800 2.75rem/1 var(--font-sans);letter-spacing:-.03em}
+  & .kpi span{letter-spacing:.06em;text-transform:uppercase}
+  & .facts dt{letter-spacing:.06em;text-transform:uppercase;font-size:12px}
+  & pre{border-left-width:1px;border-left-color:var(--line)}
+  & .st{letter-spacing:.04em;text-transform:uppercase}
+  & .st.needs{color:var(--signal);font-weight:400}
+  & .st.needs::before{background:var(--signal);border-color:var(--signal)}
+}
+/* No more specific than panel.css, so a module page may still take the whole width. */
+:where(:root[data-theme="signal"]) main{padding:32px 32px 48px}
+@media (max-width:760px){:where(:root[data-theme="signal"]) main{padding:20px 16px 32px} :root[data-theme="signal"] .top{padding:0 16px}}

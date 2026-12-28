@@ -50,7 +50,8 @@ url=$(jq -r .url "$data/ui.json")
 [[ $url == http://127.0.0.1:* ]] || fail "url: $url"
 code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
 [[ $(code "$url/") == 200 ]] || fail "index"
-for f in app.js lib.js szmelc.css panel.css icon.svg; do [[ $(code "$url/static/$f") == 200 ]] || fail "static/$f"; done
+for f in app.js lib.js szmelc.css panel.css signal.css signal-sans-latin.woff2 signal-mono-latin-ext.woff2 icon.svg; do [[ $(code "$url/static/$f") == 200 ]] || fail "static/$f"; done
+[[ $(curl -sI "$url/static/signal-sans-latin.woff2") == *'font/woff2'* ]] || fail "font type"
 [[ $(code -H 'Host: evil.example' "$url/") == 403 ]] || fail "foreign Host"
 [[ $(code -H 'Origin: http://evil.example' "$url/") == 403 ]] || fail "foreign Origin"
 [[ $(code "$url/api/modules") == 401 ]] || fail "a session is required"

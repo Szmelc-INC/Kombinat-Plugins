@@ -1,0 +1,79 @@
+# Worker — exhaustive defaults.
+# Every key the code reads appears here (`AGENTS.md`: no hidden state); runtime values come from the core config store.
+# A running supervised worker reads its config when it starts: `kombinat module stop worker` and `start` apply a change.
+enabled = false
+
+[limits]
+# integer 1-64, default 4 — jobs running at once, over every worker process together.
+max_parallel = 4
+# integer 1-64, default 1 — jobs of one agent running at once.
+per_agent = 1
+# array of "LABEL=N" strings (N 1-64), default [] — jobs of one adapter running at once (e.g. one GPU: ["ollama=1"]).
+per_adapter = []
+
+[run]
+# integer 1-86400, default 900 — the longest an agent may run when its own timeout_seconds is 0.
+timeout_seconds = 900
+# integer 1024-16777216, default 262144 — the longest answer kept; the rest is cut and the job says so.
+output_max_bytes = 262144
+# integer 100-10000, default 500 — how often the loop looks at running adapters and the queue.
+poll_ms = 500
+# integer 5-600, default 15 — a worker silent this long is dead; its running jobs fail as abandoned.
+alive_seconds = 15
+# integer 5-3600, default 30 — how often a worker looks for abandoned jobs.
+sweep_seconds = 30
+
+[queue]
+# integer 1-60000, default 12000 — the longest prompt a job may carry (an approval's detail repeats it).
+prompt_max_bytes = 12000
+# integer 1-10000, default 100 — jobs waiting, queued or running at once.
+max_active = 100
+# integer 0-100000, default 500 — finished jobs kept with their prompt and answer; older ones are deleted.
+keep_finished = 500
+
+[gate]
+# array of tiers (read, write, exec), default ["exec"] — tiers whose jobs ask the approvals module and wait for a stamp.
+tiers = ["exec"]
+# string, default "worker" — the requester named on approval requests.
+requester = "worker"
+# integer 5-3600, default 60 — how often waiting approvals are checked when no stamp event woke the worker.
+recheck_seconds = 60
+
+[tasks]
+# boolean, default true — move a job's task through queued, running, done, failed (and planned on cancel) in the tasks module.
+sync = true
+
+[redact]
+# array of strings, default [] — extra RE2 patterns whose matches are redacted from answers, on top of the built-in secret shapes.
+patterns = []
+
+[fleet]
+# string, default "fleet" — the module asked for an agent when a job is queued (`--json show NAME` over the bus);
+# its answer is final. "" = off: only the agents list below. The list is also used when there is no bus or that
+# module cannot answer (disabled, missing, failed). A queued job keeps what it was given (DECISIONS.md 43).
+module = "fleet"
+
+[workdir]
+# array of clean absolute paths, default [] (off) — directories under which a full-access agent may work
+# (`enqueue --dir PATH`); never the Kombinat root, anything inside it or above it. Such a job always waits for an approval.
+roots = []
+# array of actor names, default ["cli", "web", "tui"] — the actors (KOMBINAT_ACTOR) that may choose a directory;
+# a run by hand without the core counts as the human.
+actors = ["cli", "web", "tui"]
+
+# The worker's own agents: used when fleet.module is "" or cannot answer. An array of tables: a list in
+# config/worker.toml or config/worker.local.toml replaces this one whole (keep echo if you want it).
+#   name            kebab-case, unique
+#   command         argv, run without a shell; the prompt arrives on stdin, the answer is stdout
+#   adapter         the label limits.per_adapter counts; "" = the program's base name
+#   tier            read, write or exec; tiers in gate.tiers wait for an approval
+#   timeout_seconds 0-86400; 0 = run.timeout_seconds
+#   pass_env        variables copied from the worker's environment (no PATH, KOMBINAT_* or secret-shaped names)
+# Default: one harmless agent that answers with its prompt, to check the worker end to end.
+[[agents]]
+name = "echo"
+command = ["cat"]
+adapter = "cat"
+tier = "read"
+timeout_seconds = 60
+pass_env = []

@@ -1,7 +1,7 @@
 {
   "name": "profiles",
   "display_name": "Profiles",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Named bundles of enabled modules with the human's display name, switched and switched back in one call, exported and imported as JSON; never touches secrets.",
   "depends": [],
   "provides": {

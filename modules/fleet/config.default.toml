@@ -1,0 +1,81 @@
+# Fleet — exhaustive defaults.
+# Every key the code reads appears here (`AGENTS.md`: no hidden state); runtime values come from the core config store.
+enabled = false
+
+[registry]
+# array of agent names, default [] — agents left out of the registry, whatever their source.
+disabled = []
+# string, default "" — an absolute directory holding the adapters; "" = the module's own adapters/.
+adapters_dir = ""
+
+[sources]
+# array of module names, default [] — modules asked for the agents they ship (`--json fleet-agents`); needs modules.call.
+modules = []
+
+[discover]
+# array of claude, codex, gemini, default all three — harnesses scan looks for on PATH.
+harnesses = ["claude", "codex", "gemini"]
+# string, default "http://127.0.0.1:11434" — a local Ollama server scan asks for models; loopback http only, "" = off.
+ollama_url = "http://127.0.0.1:11434"
+# integer 100-30000, default 1500 — how long scan waits for that server.
+timeout_ms = 1500
+
+[probe]
+# string 1-2000 bytes — the prompt a probe sends.
+prompt = "Answer with one word: READY."
+# string 1-200 bytes — an answer that holds this (any case) makes the verdict ready.
+expect = "READY"
+# integer 1-10000, default 200 — probes kept; older ones are dropped.
+keep = 200
+
+[stats]
+# integer 1-365, default 30 — the window stats counts over.
+days = 30
+# integer 100-100000, default 5000 — the most worker events stats and meter read.
+max_events = 5000
+
+[meter]
+# array of "POOL=PER_HOUR/PER_DAY" (0 = no cap), default [] — jobs queued per pool before the meter says out.
+caps = []
+# integer 0-10080, default 30 — how long a pool rests after a job failed on a rate limit; 0 = never.
+cooldown_minutes = 30
+# RE2 pattern — a failed job's error that counts as a rate limit.
+limit_pattern = '(?i)(rate.?limit|quota|too many requests|usage limit|\b429\b)'
+# number (0, 1], default 0.75 — the share of a cap used at which a pool is low.
+low_ratio = 0.75
+
+[gates]
+# array of actor names, default ["cli", "web", "tui"] — the actors (KOMBINAT_ACTOR) that may scan --write or --clear;
+# a run by hand without the core counts as the human.
+scan_actors = ["cli", "web", "tui"]
+
+# The configured agents. A list in config/fleet.toml or config/fleet.local.toml replaces this one whole.
+#   name            kebab-case, unique
+#   description     one line, at most 300 bytes
+#   kind            test, local, api or harness ("" = from the driver)
+#   driver          echo, claude, codex, gemini or ollama: an adapter of this module; "" = use command
+#   model, effort   passed to the driver's program; letters, digits and ._:/@+- only
+#   access          read (tools off) or full (tools on; needs tier exec and claude, codex or gemini)
+#   command         argv run without a shell, only when driver is ""; the prompt arrives on stdin
+#   tier            read, write or exec; the worker gates the tiers in its gate.tiers
+#   timeout_seconds 0-86400; 0 = the worker's run.timeout_seconds
+#   pass_env        variables copied from the worker's environment (no PATH, KOMBINAT_* or secret-shaped names)
+#   pool            what shares one limit (a subscription, a key, a GPU); "" = the driver or the program's name
+#   models, efforts the values a job may pick instead of model and effort (worker enqueue --model/--effort);
+#                   driver agents only, at most 32 each, same characters as model; [] = none
+# Default: one harmless agent that answers with its prompt.
+[[agents]]
+name = "echo"
+description = "Test agent: answers with its prompt."
+kind = "test"
+driver = "echo"
+model = ""
+effort = ""
+access = "read"
+command = []
+tier = "read"
+timeout_seconds = 60
+pass_env = []
+pool = "echo"
+models = []
+efforts = []

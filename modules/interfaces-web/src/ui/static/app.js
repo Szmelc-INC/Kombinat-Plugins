@@ -3,7 +3,7 @@ import { ApiError, call, copyBox, guarded, h, lang, loadTexts, moduleText, pageC
 
 const $ = (id) => document.getElementById(id);
 const LANGS = ['en', 'pl'];
-const THEMES = ['dark', 'light'];
+const THEMES = ['dark', 'light', 'signal'];
 const state = { ui: null, pages: [], modules: [], events: [], lastID: 0, online: true, timer: 0, cleanup: null, view: 0, revs: {} };
 
 // --- Start, session, errors.
@@ -159,10 +159,12 @@ function chrome() {
   $('skip').textContent = t('skip');
   $('top').replaceChildren(
     h('a.brand', { href: '#/' }, 'Kombinat'),
-    h('nav', { 'aria-label': t('nav.label') }, places().map((p) => h('a', { href: p.hash }, p.name))),
+    h('nav', { 'aria-label': t('nav.label') }, places().map((p) => h('a', { href: p.hash }, p.name)),
+      h('details', { hidden: true }, h('summary', { 'aria-label': t('nav.label') }), h('div.menu-more', { onclick: (e) => { e.currentTarget.parentNode.open = false; } }))),
     h('div.push', {},
       h('button.btn', { type: 'button', onclick: palette }, t('palette.open'), h('kbd', {}, bound('palette'))),
       h('button.btn', { type: 'button', onclick: guarded(logout) }, t('logout'))));
+  fitPlaces();
   markPlace();
   statusbar();
 }
@@ -194,9 +196,30 @@ function statusbar() {
 }
 
 function switchTheme() {
-  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  store.set('theme', next);
-  document.documentElement.dataset.theme = next;
+  setTheme(THEMES[(THEMES.indexOf(document.documentElement.dataset.theme) + 1) % THEMES.length]);
+}
+
+function setTheme(name) {
+  store.set('theme', name);
+  document.documentElement.dataset.theme = name;
+  fitPlaces();
+}
+
+// Tabs that do not fit in one row go into a menu at the end of it, the last ones first.
+function fitPlaces() {
+  const nav = $('top').querySelector('nav');
+  if (!nav) return;
+  const more = nav.querySelector('details');
+  const menu = more.querySelector('div');
+  more.before(...menu.children);
+  more.hidden = true;
+  const tabs = [...nav.querySelectorAll(':scope > a')];
+  const wide = () => tabs.reduce((n, a) => n + (a.parentNode === nav ? a.offsetWidth : 0), more.offsetWidth) > nav.clientWidth;
+  while (tabs.length > 1 && wide()) {
+    more.hidden = false;
+    menu.prepend(tabs.pop());
+  }
+  more.querySelector('summary').textContent = `+${menu.children.length}`;
 }
 
 async function switchLang() {
@@ -623,7 +646,7 @@ function settingsPanel() {
   const theme = document.documentElement.dataset.theme;
   const go = (hash, text) => h('a.btn', { href: hash, onclick: closeDialog }, text);
   showDialog(t('key.settings'), h('div.form', {},
-    h('label', {}, t('settings.theme'), pick(theme, THEMES.map((x) => [x, t('settings.theme.' + x)]), (v) => { store.set('theme', v); document.documentElement.dataset.theme = v; })),
+    h('label', {}, t('settings.theme'), pick(theme, THEMES.map((x) => [x, t('settings.theme.' + x)]), setTheme)),
     h('label', {}, t('settings.lang'), pick(lang, [['en', 'English'], ['pl', 'Polski']], async (v) => { if (v !== lang) { await switchLang(); settingsPanel(); } })),
     h('label', {}, t('settings.start'), pick(store.get('start') ?? '#/', places().map((p) => [p.hash, p.name]), (v) => store.set('start', v))),
     h('label', {}, t('settings.pulse'), pick(String(pulseSeconds()), [...new Set([1, 2, 3, 5, 10, 30, 60, state.ui.pulse_seconds])].sort((a, b) => a - b).map((n) => [String(n), `${n} s`]), (v) => { store.set('pulse', v); schedule(); }))),
@@ -690,4 +713,8 @@ document.addEventListener('keydown', (e) => {
 $('dialog').addEventListener('close', () => { if (!$('dialog').open) closeDialog(); });
 $('skip').addEventListener('click', (e) => { e.preventDefault(); $('main').focus(); });
 window.addEventListener('hashchange', () => (location.hash.startsWith('#login=') ? start() : route()));
+// The row of tabs is measured again when the window or the fonts change; a click elsewhere closes its menu.
+addEventListener('resize', fitPlaces);
+document.fonts.addEventListener('loadingdone', fitPlaces);
+addEventListener('click', (e) => { const m = $('top').querySelector('nav details'); if (m && !m.contains(e.target)) m.open = false; });
 start().catch((err) => showError(err instanceof ApiError ? err : new ApiError(0, String(err.message ?? err))));

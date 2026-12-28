@@ -41,5 +41,15 @@
   "module.voice.ui.missing.model": "Speech is not recognised yet: the model file is missing ({path}). The module's documentation says how to get it. You can type meanwhile.",
   "module.voice.ui.grant": "This module may not talk to other modules yet. Add \"voice:modules.call\" to modules.grants in the core's config and restart Kombinat.",
   "module.voice.ui.noassistant": "The module {assistant} is not running, so nobody answers. You can save what you say as a task.",
-  "module.voice.ui.nothing": "The modules {assistant} and {tasks} are not running: the text stays here, and you can copy it."
+  "module.voice.ui.nothing": "The modules {assistant} and {tasks} are not running: the text stays here, and you can copy it.",
+  "module.voice.ui.listen": "Listen for “{word}”",
+  "module.voice.ui.ear.waiting": "Waiting for “{word}”",
+  "module.voice.ui.ear.open": "Go on, I am listening",
+  "module.voice.ui.ear.checking": "Was that for me?",
+  "module.voice.ui.ear.hearing": "Turning it into text…",
+  "module.voice.ui.ear.thinking": "Thinking and answering…",
+  "module.voice.ui.ear.lost": "The microphone is gone, so listening stopped.",
+  "module.voice.ui.say.done": "Done: {title}.",
+  "module.voice.ui.say.failed": "This did not work: {title}. {result}",
+  "module.voice.ui.say.waits": "This waits for your click: {title}."
 }

@@ -121,9 +121,10 @@ op=$(printf %s "$req" | jq -r .op); say() { printf '{"ok":true,"op":"%s","data":
 case $op in
 say) if printf %s "$req" | grep -q zajęte; then printf '{"ok":false,"op":"say","error":{"code":"busy","message":"one at a time"}}\n'; exit 4; fi
   say '{"turn":"t1","conversation":"voice:main","state":"pending"}' ;;
-turn) if [ -f "$KOMBINAT_DATA/seen" ]; then say '{"turn":"t1","state":"done","answer":"**Mogę** dodać <b>zadanie</b>.","speech":"Mogę dodać zadanie.","actions":[{"id":"a1","kind":"task.add","title":"Dodaj zadanie: kup farbę","details":"tytuł: kup farbę","risk":"low","state":"proposed","result":"","digest":"abcd","expires":"2030-01-01T00:00:00Z"}],"problem":""}'
+turn) if [ -f "$KOMBINAT_DATA/seen" ]; then say '{"turn":"t1","state":"done","answer":"**Mogę** dodać <b>zadanie</b>.","speech":"Mogę dodać zadanie.","actions":[{"id":"a1","kind":"task.add","title":"Dodaj zadanie: kup farbę","details":"tytuł: kup farbę","risk":"low","state":"proposed","result":"","digest":"abcd","expires":"2030-01-01T00:00:00Z"},{"id":"a2","kind":"task.send","title":"Wyślij","details":"","risk":"high","state":"proposed","result":"","digest":"ef01","expires":"2030-01-01T00:00:00Z"}],"problem":""}'
   else touch "$KOMBINAT_DATA/seen"; say '{"turn":"t1","state":"pending","answer":"","speech":"","actions":[],"problem":""}'; fi ;;
 forget) say '{}' ;;
+confirm) say '{"action":{"id":"a1","state":"done","result":"zadanie 7"}}' ;;
 esac
 SH
 printf '[api]\nport = 0\n[modules]\ngrants = ["voice:modules.call"]\n' >"$root/config/core.toml"
@@ -147,6 +148,25 @@ printf '{"op":"hear","audio":"%s"}' "$(base64 -w0 "$root/long.wav")" >"$root/req
 expect 0 as token-web "$root/req"
 is '.data | [.text, .seconds, .silent] | join("|")' 'Pełne nagranie|24|false'
 ! grep -q '^KOMBINAT_' "$root/env" || fail "the recogniser sees the module's environment"
+
+# the wake word: without it the text goes nowhere, not even its length
+printf '{"op":"hear","wake":"check","audio":"%s"}' "$(base64 -w0 "$root/long.wav")" >"$root/req"
+expect 0 as token-web "$root/req"
+is '.data | [.text, .woken, .silent] | join("|")' '|false|false'
+grep -qx -- -ac "$root/args" || fail "the check looks at all 30 seconds"
+[[ $(cut -d' ' -f1 "$root/got") != $(sha256sum <"$root/long.wav" | cut -d' ' -f1) ]] || fail "the check got the whole recording"
+echo 'Hej Klot, pełne nagranie' >"$root/text"
+expect 0 as token-web "$root/req"
+is '.data | [.text, .woken] | join("|")' 'pełne nagranie|true'
+echo 'Claude.' >"$root/text"
+expect 0 as token-web "$root/req"
+is '.data | [.text, .woken, .silent] | join("|")' '|true|false'
+printf '{"op":"hear","wake":"strip","audio":"%s"}' "$(base64 -w0 "$root/word.wav")" >"$root/req"
+echo 'bez hasła' >"$root/text"
+expect 0 as token-web "$root/req"
+is '.data | [.text, .woken] | join("|")' 'bez hasła|false'
+expect 0 web '{"op":"hear","wake":"always","audio":""}'
+is .error.code invalid
 
 # the shared token, like an agent, does not speak for the human
 expect 0 as api_token "$root/req"
@@ -178,6 +198,17 @@ expect 0 web '{"op":"turn","turn":"t1"}'
 is .data.state pending
 expect 0 web '{"op":"turn","turn":"t1"}'
 is '.data | [.state, .speech, .actions[0].state, (.actions[0] | has("digest"))] | join("|")' 'done|Mogę dodać zadanie.|proposed|false'
+# an action without a click: only when the human switched that on, and only with low risk
+expect 0 web '{"op":"do","turn":"t1","action":"a1"}'
+is .error.code forbidden
+printf '[talk]\ndo_at_once = true\n' >>"$root/config/voice.toml"
+"$bin" module check >/dev/null 2>&1 || fail "module check after the change"
+expect 0 web '{"op":"do","turn":"t1","action":"a2"}'
+is .error.code forbidden
+expect 0 web '{"op":"do","turn":"t1","action":"a9"}'
+is .error.code not_found
+expect 0 web '{"op":"do","turn":"t1","action":"a1"}'
+is '.data | [.state, .result] | join("|")' 'done|zadanie 7'
 expect 0 web '{"op":"confirm","action":"a1","digest":"abcd"}'
 is .error.code invalid
 expect 0 web '{"op":"turn","turn":{"op":"confirm"}}'
@@ -189,10 +220,10 @@ is .ok true
 asked=$root/var/modules/assistant/asked
 [[ $(head -n 1 "$asked") == 'module:voice '* ]] || fail "asked as $(head -n 1 "$asked")"
 [[ $(head -n 1 "$asked" | cut -d' ' -f2- | jq -r '[.op, .conversation, .locale] | join("|")') == 'say|voice:main|pl' ]] || fail "asked: $(head -n 1 "$asked")"
-! grep -q '"confirm"' "$asked" || fail "a confirmation reached the assistant"
+[[ $(grep '"confirm"' "$asked" | cut -d' ' -f2- | jq -c .) == '{"action":"a1","digest":"abcd","op":"confirm"}' ]] || fail "confirmations: $(grep '"confirm"' "$asked")"
 
 "$bin" --json log --tail 1000 >"$root/log"
-jq -e '[.[] | select(.action == "voice.heard")] | length == 1 and .[0].payload.characters == 14' "$root/log" >/dev/null || fail "no voice.heard"
-! grep -qE 'Pełne nagranie|Dodaj zadanie kup|Mogę dodać' "$root/log" || fail "recognised text in the log"
+jq -e '[.[] | select(.action == "voice.heard") | .payload.characters] | length == 4 and index(14) != null' "$root/log" >/dev/null || fail "no voice.heard"
+! grep -qE '[Pp]ełne nagranie|bez hasła|Dodaj zadanie kup|Mogę dodać' "$root/log" || fail "recognised text in the log"
 [[ -z $(find "$root/var/modules/voice" -type f) ]] || fail "the module kept something"
 printf '✓ voice: standalone, recogniser, limits, gates, tasks and assistant tests passed\n'

@@ -1,5 +1,5 @@
-// Voice page: hold to talk, the text, the answer. Everything shown is data and
-// only ever becomes text nodes. The panel serves one script per module, so this
+// Voice page: hold to talk, or say the wake word; the text, the answer. Everything shown is data
+// and only ever becomes text nodes. The panel serves one script per module, so this
 // file is also the sound tap that the browser loads into its audio thread.
 if (typeof AudioWorkletProcessor !== 'undefined') {
   registerProcessor('voice-tap', class extends AudioWorkletProcessor {
@@ -14,8 +14,18 @@ const RATE = 16000;
 const TAP_MS = 350; // a shorter press starts a recording that the next press ends
 const TAIL_MS = 200; // the end of the last word comes after the key is released
 const MARKS = { proposed: 'needs', done: 'done', failed: 'failed', rejected: 'idle', expired: 'idle' };
-const talks = []; // kept while the panel is open, so a visit to another page loses nothing
-const wait = (ms) => new Promise((r) => { setTimeout(r, ms); });
+const CHECK = 4; // seconds of a sentence that are enough to look for the wake word
+const LISTEN = 'kombinat.voice.listen'; // this browser's choice
+
+// What outlives a visit to the page while the panel is open: the talks, the voice and the ear.
+const live = {
+  talks: [], cfg: null, ctx: null, page: null, ear: null, sending: false, speech: 0, reading: false, spoken: [],
+  aloud: true,
+};
+const alive = () => Boolean(live.page || live.ear);
+
+// wait counts with the microphone's ticks while it is open: a hidden window slows its timers down.
+const wait = (ms) => new Promise((r) => { if (live.ear) live.ear.waits.push([Date.now() + ms, r]); else setTimeout(r, ms); });
 
 function wav(chunks) {
   const n = chunks.reduce((s, c) => s + c.length, 0);
@@ -36,10 +46,328 @@ function base64(bytes) {
   return btoa(s);
 }
 
+// --- Reading aloud, with installed voices only: the others send the text to a cloud.
+
+const synth = globalThis.speechSynthesis;
+
+function quiet() {
+  live.speech++;
+  live.reading = false;
+  live.spoken = [];
+  synth?.cancel();
+  live.page?.reading(false);
+}
+
+async function voice(tongue) {
+  if (!synth) return null;
+  for (let i = 0; i < 10 && synth.getVoices().length === 0; i++) await wait(100);
+  const all = synth.getVoices().filter((v) => v.localService && v.lang.toLowerCase().startsWith(tongue));
+  const like = live.cfg.talk.voice.toLowerCase();
+  return all.find((v) => like && v.name.toLowerCase().includes(like)) ?? all[0] ?? null;
+}
+
+// sentences is a text without the marks that are for the eyes, in pieces a voice takes one by one.
+export function sentences(text) {
+  return text.replace(/```|[*`]|<[^<>]*>/g, '').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').split('\n')
+    .map((x) => x.replace(/^\s*(#+|[-•>]+)\s*/, '').trim()).filter((x) => /[\p{L}\p{N}]/u.test(x))
+    .flatMap((x) => x.split(/(?<=[.!?…])\s+/));
+}
+
+// read resolves when the last word is out, or when something else stopped the reading.
+async function read(text) {
+  quiet();
+  const parts = sentences(text ?? '');
+  if (!live.aloud || parts.length === 0) return;
+  const mine = live.speech;
+  const { cfg, ctx } = live;
+  const v = await voice(cfg.language === 'auto' ? ctx.lang : cfg.language);
+  if (mine !== live.speech || !alive() || live.page?.busy()) return;
+  if (!v) { ctx.toast(ctx.t('ui.novoice'), true); return; }
+  live.reading = true;
+  live.page?.reading(true);
+  // The list keeps them: a browser may drop an utterance nobody holds, and with it the end event.
+  live.spoken = parts.map((x) => Object.assign(new SpeechSynthesisUtterance(x), { voice: v, lang: v.lang, rate: cfg.talk.rate }));
+  await new Promise((done) => {
+    const last = live.spoken.at(-1);
+    last.onend = done;
+    for (const u of live.spoken) u.onerror = done;
+    live.spoken.forEach((u) => synth.speak(u));
+    (async () => { // an end that never comes must not leave the ear deaf
+      do await wait(700); while (mine === live.speech && (synth.speaking || synth.pending));
+      done();
+    })();
+  });
+  if (mine === live.speech) quiet();
+}
+
+// --- A sentence goes to the assistant; the answer comes back, is shown and read.
+
+async function converse(text) {
+  const { ctx } = live;
+  if (live.sending) throw new Error(ctx.t('ui.busy'));
+  live.sending = true;
+  let talked;
+  try {
+    const turn = await ctx.api({ op: 'say', text, locale: ctx.lang });
+    talked = { said: text, turn };
+    live.talks.unshift(talked);
+    await follow(talked);
+    if (live.cfg.talk.do_at_once) await carryOut(talked.turn);
+  } finally {
+    live.sending = false;
+    show();
+  }
+  if (alive() && talked.turn.state !== 'pending') await read(aloudText(talked.turn));
+}
+
+// Looks until the answer is there.
+async function follow(talked) {
+  let bad = 0;
+  for (let ms = 1000; alive() && talked.turn.state === 'pending'; ms = Math.min(ms * 1.2, 2000)) {
+    show();
+    await wait(ms);
+    if (!alive()) return;
+    try {
+      talked.turn = await live.ctx.api({ op: 'turn', turn: talked.turn.turn });
+      bad = 0;
+    } catch (err) {
+      if (++bad === 5) talked.turn = { ...talked.turn, state: 'failed', problem: err.message };
+    }
+  }
+  show();
+}
+
+// Low risk only, and the module checks that again; the rest waits for the human's hand.
+async function carryOut(turn) {
+  for (const a of turn.actions ?? []) {
+    if (a.state !== 'proposed' || a.risk !== 'low') continue;
+    try {
+      Object.assign(a, await live.ctx.api({ op: 'do', turn: turn.turn, action: a.id }));
+    } catch (err) {
+      a.result = err.message;
+    }
+    show();
+  }
+}
+
+function aloudText(turn) {
+  const { t } = live.ctx;
+  if (turn.state !== 'done') return t('ui.failed');
+  const said = live.cfg.talk.read === 'short' ? turn.speech || turn.answer : turn.answer || turn.speech;
+  return [said, ...(turn.actions ?? []).map((a) => (a.state === 'proposed'
+    ? t('ui.say.waits', { title: a.title }) : t('ui.say.' + (a.state === 'done' ? 'done' : 'failed'), { title: a.title, result: a.result })))].join('\n');
+}
+
+// --- The ear: the microphone stays open and sound is cut into sentences here. Only a sentence
+// goes to this computer's recogniser, and only one that begins with the wake word goes further.
+
+// Cutter finds sentences by loudness against the room's own noise.
+export class Cutter {
+  constructor(pauseMs, maxSeconds) {
+    this.pause = pauseMs / 32;
+    this.max = maxSeconds * RATE;
+    this.floor = 0.003;
+    this.reset();
+  }
+
+  reset() {
+    this.part = [];
+    this.chunks = [];
+    this.count = 0;
+    this.loud = 0;
+    this.still = 0;
+    this.speaking = false;
+  }
+
+  // feed takes 128 samples and answers 'start', 'end' (chunks hold the sentence) or ''.
+  feed(samples) {
+    this.part.push(samples);
+    if (this.part.length < 4) return '';
+    const frame = new Float32Array(512);
+    this.part.forEach((x, i) => frame.set(x, i * 128));
+    this.part = [];
+    const level = Math.sqrt(frame.reduce((s, x) => s + x * x, 0) / 512);
+    const loud = level > Math.max(0.008, this.floor * 3);
+    this.floor += (level - this.floor) * (level < this.floor ? 0.2 : this.speaking || loud ? 0.001 : 0.03);
+    this.chunks.push(frame);
+    this.count += 512;
+    if (!this.speaking) {
+      this.loud = loud ? this.loud + 1 : Math.max(0, this.loud - 1);
+      if (this.chunks.length > 16) { this.chunks.shift(); this.count -= 512; } // half a second before the first sound
+      if (this.loud < 4) return '';
+      this.speaking = true;
+      this.still = 0;
+      return 'start';
+    }
+    if (loud) { this.loud++; this.still = 0; } else this.still++;
+    return this.still >= this.pause || this.count + 512 > this.max ? 'end' : '';
+  }
+}
+
+function first(chunks, seconds) {
+  const out = [];
+  let left = seconds * RATE;
+  for (const c of chunks) { if (left <= 0) break; out.push(c.slice(0, left)); left -= c.length; }
+  return out;
+}
+
+const deaf = () => live.reading || live.sending || Boolean(live.page?.busy());
+
+class Ear {
+  constructor() {
+    this.waits = [];
+    this.cut = new Cutter(live.cfg.listen.pause_ms, live.cfg.record.max_seconds);
+    this.now = null; // the sentence that is being said
+    this.queue = 0;
+    this.last = Promise.resolve();
+    this.openUntil = 0; // until then a sentence needs no wake word
+    this.state = 'waiting';
+    this.over = false;
+  }
+
+  async open() {
+    this.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    this.audio = new AudioContext({ sampleRate: RATE });
+    await this.audio.audioWorklet.addModule(import.meta.url);
+    if (this.over) { this.close(); return; }
+    const tap = new AudioWorkletNode(this.audio, 'voice-tap', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
+    tap.port.onmessage = (e) => this.take(e.data);
+    this.audio.createMediaStreamSource(this.stream).connect(tap);
+    this.stream.getTracks().forEach((x) => { x.onended = () => { if (!this.over) { stopEar(); live.ctx.toast(live.ctx.t('ui.ear.lost'), true); } }; });
+  }
+
+  close() {
+    this.over = true;
+    this.stream?.getTracks().forEach((x) => x.stop());
+    if (this.audio && this.audio.state !== 'closed') this.audio.close();
+    for (const [, go] of this.waits) go();
+    this.waits = [];
+  }
+
+  is(state) {
+    if (this.state === state) return;
+    this.state = state;
+    show();
+  }
+
+  take(samples) {
+    const now = Date.now();
+    if (this.waits.some((x) => x[0] <= now)) {
+      const due = this.waits.filter((x) => x[0] <= now);
+      this.waits = this.waits.filter((x) => x[0] > now);
+      for (const [, go] of due) go();
+    }
+    if (this.over) return;
+    if (deaf() || now < this.deafUntil) { this.cut.reset(); this.now = null; return; }
+    const what = this.cut.feed(samples);
+    if (what === 'start') this.now = { free: now < this.openUntil, check: null };
+    if (this.now && !this.now.free && !this.now.check && this.queue === 0 && this.cut.count >= CHECK * RATE) this.now.check = this.look(this.cut.chunks);
+    if (what === 'end') {
+      const said = { ...this.now, chunks: this.cut.chunks, count: this.cut.count, loud: this.cut.loud };
+      this.now = null;
+      this.cut.reset();
+      if (said.loud >= 5 && this.queue < 2) this.next(said);
+    } else if (this.queue === 0 && !this.now) this.is(now < this.openUntil ? 'open' : 'waiting');
+  }
+
+  look(chunks) {
+    const asked = live.ctx.api({ op: 'hear', wake: 'check', audio: base64(wav(first(chunks, CHECK))) });
+    asked.catch(() => {}); // whoever awaits it sees the error
+    return asked;
+  }
+
+  next(said) {
+    this.queue++;
+    this.last = this.last.then(() => this.hear(said)).catch((err) => { if (!this.over) live.ctx.toast(err.message, true); }).finally(() => { this.queue--; });
+  }
+
+  async hear(said) {
+    if (this.over || deaf()) return;
+    let text = '';
+    if (!said.free) {
+      this.is('checking');
+      const got = await (said.check ?? this.look(said.chunks));
+      if (this.over || !got.woken) return;
+      text = got.text;
+    }
+    if (said.free || said.count > CHECK * RATE) {
+      this.is('hearing');
+      text = (await live.ctx.api({ op: 'hear', wake: 'strip', audio: base64(wav(said.chunks)) })).text;
+    }
+    if (this.over || deaf()) return;
+    if (!text) {
+      if (!said.free) { this.beep(880); this.openUntil = Date.now() + 8000; }
+      return;
+    }
+    this.beep(660);
+    this.openUntil = 0;
+    this.is('thinking');
+    await converse(text);
+    this.deafUntil = Date.now() + 300; // the room's echo of the last word
+    this.openUntil = Date.now() + live.cfg.listen.follow_seconds * 1000;
+  }
+
+  beep(pitch) {
+    const at = this.audio.currentTime;
+    const tone = this.audio.createOscillator();
+    const gain = this.audio.createGain();
+    tone.frequency.value = pitch;
+    gain.gain.setValueAtTime(0.08, at);
+    gain.gain.exponentialRampToValueAtTime(0.001, at + 0.18);
+    tone.connect(gain).connect(this.audio.destination);
+    tone.start(at);
+    tone.stop(at + 0.2);
+    this.deafUntil = Date.now() + 250;
+  }
+}
+
+async function startEar() {
+  if (live.ear) return;
+  const ear = new Ear();
+  live.ear = ear;
+  try {
+    await ear.open();
+  } catch (err) {
+    if (live.ear === ear) stopEar();
+    throw new Error(noMic(err));
+  }
+  show();
+}
+
+function stopEar() {
+  const ear = live.ear;
+  live.ear = null;
+  ear?.close();
+  if (!live.page) quiet();
+  show();
+}
+
+const noMic = (err) => (err.name === 'NotAllowedError' ? live.ctx.t('ui.nomic.denied') : err.name === 'NotFoundError' ? live.ctx.t('ui.nomic.none') : err.message);
+
+// Away from the page a sign says that the microphone is open, and leads back to the switch.
+let badge = null;
+function show() {
+  live.page?.draw();
+  badge?.remove();
+  badge = null;
+  if (!live.ear || live.page) return;
+  const { h, t } = live.ctx;
+  badge = h('a.btn', { href: '#/m/voice', role: 'status' }, '● ' + t('ui.ear.' + live.ear.state, { word: live.cfg.listen.name }));
+  Object.assign(badge.style, { position: 'fixed', right: '1rem', bottom: '3rem', zIndex: 50 });
+  document.body.append(badge);
+}
+
+// A newer copy of this file takes over from the one before it.
+if (globalThis.document) {
+  document.dispatchEvent(new Event('kombinat:voice-stop'));
+  for (const e of ['kombinat:voice-stop', 'kombinat:logout']) document.addEventListener(e, stopEar);
+}
+
 export default async function mount(root, ctx) {
   const { h, t, api, status, toast, guarded, lang } = ctx;
   root.replaceChildren(h('p.empty', {}, t('ui.loading')));
   const cfg = await api({ op: 'status' });
+  Object.assign(live, { cfg, ctx });
   const max = cfg.record.max_seconds;
   const canAsk = cfg.assistant.state === 'ok';
   const canSave = cfg.tasks.state === 'ok';
@@ -47,45 +375,9 @@ export default async function mount(root, ctx) {
   let rec = null; // { stream, audio, chunks, count }
   let pressed = 0;
   let latched = false;
-  let sending = false;
   let gone = false;
 
-  // --- Reading aloud, with installed voices only: the others send the text to a cloud.
-
-  const synth = window.speechSynthesis;
-  const tongue = cfg.language === 'auto' ? lang : cfg.language;
-  const hush = h('button.btn', { type: 'button', hidden: true, onclick: () => quiet() }, t('ui.hush'));
-  let speech = 0;
-
-  function quiet() {
-    speech++;
-    synth?.cancel();
-    hush.hidden = true;
-  }
-
-  async function voice() {
-    if (!synth) return null;
-    for (let i = 0; i < 10 && synth.getVoices().length === 0; i++) await wait(100);
-    const all = synth.getVoices().filter((v) => v.localService && v.lang.toLowerCase().startsWith(tongue));
-    return all.find((v) => cfg.talk.voice && v.name.toLowerCase().includes(cfg.talk.voice.toLowerCase())) ?? all[0] ?? null;
-  }
-
-  async function read(text) {
-    quiet();
-    if (!aloud.checked || !text) return;
-    const mine = speech;
-    const v = await voice();
-    if (mine !== speech || gone || state !== 'idle') return;
-    if (!v) { toast(t('ui.novoice'), true); return; }
-    const parts = text.match(/[^.!?\n]+[.!?]*/g) ?? [text];
-    hush.hidden = false;
-    parts.forEach((p, i) => {
-      const u = new SpeechSynthesisUtterance(p.trim());
-      u.voice = v; u.lang = v.lang; u.rate = cfg.talk.rate;
-      if (i === parts.length - 1) u.onend = () => { if (mine === speech) hush.hidden = true; };
-      synth.speak(u);
-    });
-  }
+  const hush = h('button.btn', { type: 'button', hidden: true, onclick: quiet }, t('ui.hush'));
 
   // --- The controls.
 
@@ -99,7 +391,10 @@ export default async function mount(root, ctx) {
   const save = h('button.btn' + (canAsk ? '' : '.primary'), { type: 'button', hidden: !canSave, onclick: guarded(keep) }, t('ui.save'));
   const fresh = h('button.btn', { type: 'button', hidden: !canAsk, onclick: guarded(forget) }, t('ui.forget'));
   const once = h('input', { type: 'checkbox', checked: cfg.talk.send_at_once });
-  const aloud = h('input', { type: 'checkbox', checked: cfg.talk.speak, onchange: () => { if (!aloud.checked) quiet(); } });
+  if (!live.met) { live.met = true; live.aloud = cfg.talk.speak; }
+  const aloud = h('input', { type: 'checkbox', checked: live.aloud, onchange: () => { live.aloud = aloud.checked; if (!live.aloud) quiet(); } });
+  const listen = h('input', { type: 'checkbox', onchange: () => { choose(listen.checked); } });
+  const heard = h('span.mute', { role: 'status' });
   const list = h('ul.vo-list');
   const notes = [];
   if (!cfg.ready) notes.push(t('ui.missing.' + cfg.missing, { path: cfg[cfg.missing] }));
@@ -107,13 +402,23 @@ export default async function mount(root, ctx) {
   else if (!canAsk) notes.push(t(canSave ? 'ui.noassistant' : 'ui.nothing', { assistant: cfg.assistant.name, tasks: cfg.tasks.name }));
 
   root.replaceChildren(h('div.vo', {}, notes.map((n) => h('p.vo-note', {}, n)),
+    cfg.ready && canAsk && h('div.vo-row.vo-ear', {}, h('label', {}, listen, h('b', {}, t('ui.listen', { word: cfg.listen.name }))), heard),
     cfg.ready && talk, cfg.ready && h('div.vo-row', {}, level, said),
     text,
     h('div.vo-row', {}, send, save, hush, fresh),
     (canAsk || canSave) && h('div.vo-row', {}, canAsk && h('label', {}, once, t('ui.once')), h('label', {}, aloud, t('ui.aloud'))),
     list));
 
-  function show(next) {
+  async function choose(on) {
+    try { localStorage.setItem(LISTEN, on ? '1' : '0'); } catch { /* until the next reload */ }
+    try {
+      if (on) await startEar(); else stopEar();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  }
+
+  function turn(next) {
     state = next;
     talk.textContent = t('ui.talk.' + next);
     talk.setAttribute('aria-pressed', String(next === 'recording'));
@@ -127,7 +432,7 @@ export default async function mount(root, ctx) {
 
   async function start() {
     quiet();
-    show('opening');
+    turn('opening');
     pressed = Date.now();
     latched = false;
     const mine = { stream: null, audio: null, chunks: [], count: 0, over: false };
@@ -141,13 +446,13 @@ export default async function mount(root, ctx) {
       const tap = new AudioWorkletNode(mine.audio, 'voice-tap', { numberOfOutputs: 0, channelCount: 1, channelCountMode: 'explicit' });
       tap.port.onmessage = (e) => take(mine, e.data);
       mine.audio.createMediaStreamSource(mine.stream).connect(tap);
-      show('recording');
+      turn('recording');
     } catch (err) {
       close(mine);
       if (mine.over) return;
       rec = null;
-      show('idle');
-      toast(err.name === 'NotAllowedError' ? t('ui.nomic.denied') : err.name === 'NotFoundError' ? t('ui.nomic.none') : err.message, true);
+      turn('idle');
+      toast(noMic(err), true);
     }
   }
 
@@ -173,8 +478,8 @@ export default async function mount(root, ctx) {
     const mine = rec;
     rec = null;
     if (!mine) return;
-    if (state === 'opening') { mine.over = true; show('idle'); toast(t('ui.early')); return; }
-    show('hearing');
+    if (state === 'opening') { mine.over = true; turn('idle'); toast(t('ui.early')); return; }
+    turn('hearing');
     if (mine.count < max * RATE) await wait(TAIL_MS);
     mine.over = true;
     close(mine);
@@ -184,10 +489,10 @@ export default async function mount(root, ctx) {
       if (gone) return;
       if (got.silent) toast(t('ui.silent'));
       else text.value = (text.value.trim() + ' ' + got.text).trim();
-      show('idle');
-      if (!got.silent && once.checked && canAsk && !sending) await ask();
+      turn('idle');
+      if (!got.silent && once.checked && canAsk && !live.sending) await ask();
     } catch (err) {
-      if (!gone) { show('idle'); toast(err.message, true); }
+      if (!gone) { turn('idle'); toast(err.message, true); }
     }
   }
 
@@ -231,56 +536,36 @@ export default async function mount(root, ctx) {
     const { task } = await api({ op: 'task', text: mine });
     if (text.value.trim() === mine) text.value = '';
     const note = t('ui.saved', { id: task.id, title: task.title });
-    talks.unshift({ said: mine, note });
+    live.talks.unshift({ said: mine, note });
     if (!gone) { draw(); read(t('ui.saved.speech', { id: task.id })); }
   }
 
   async function ask() {
     const mine = text.value.trim();
     if (!mine) throw new Error(t('ui.empty'));
-    if (sending) throw new Error(t('ui.busy'));
-    sending = true;
+    if (live.sending) throw new Error(t('ui.busy'));
     ready();
+    text.value = '';
     try {
-      const turn = await api({ op: 'say', text: mine, locale: lang });
-      if (text.value.trim() === mine) text.value = '';
-      const talked = { said: mine, turn };
-      talks.unshift(talked);
-      await follow(talked, true);
-    } finally {
-      sending = false;
+      await converse(mine);
+    } catch (err) {
+      if (!gone && !text.value && live.talks[0]?.said !== mine) text.value = mine; // it was not sent
+      throw err;
     }
-  }
-
-  // Looks until the answer is there; only an answer that was waited for is read aloud.
-  async function follow(talked, loud) {
-    let bad = 0;
-    for (let ms = 1000; !gone && talked.turn.state === 'pending'; ms = Math.min(ms * 1.2, 2000)) {
-      draw();
-      await wait(ms);
-      if (gone) return;
-      try {
-        talked.turn = await api({ op: 'turn', turn: talked.turn.turn });
-        bad = 0;
-      } catch (err) {
-        if (++bad === 5) talked.turn = { ...talked.turn, state: 'failed', problem: err.message };
-      }
-    }
-    if (gone) return;
-    draw();
-    if (loud) read(talked.turn.state === 'done' ? talked.turn.speech || talked.turn.answer : t('ui.failed'));
   }
 
   async function forget() {
-    if (sending) throw new Error(t('ui.busy'));
+    if (live.sending) throw new Error(t('ui.busy'));
     await api({ op: 'forget' });
     quiet();
-    talks.length = 0;
+    live.talks.length = 0;
     draw();
   }
 
   function draw() {
-    list.replaceChildren(...talks.map((x) => h('li', {}, h('p.vo-said', {}, x.said), x.note && h('p.vo-answer', {}, x.note), x.turn && answer(x.turn))));
+    listen.checked = Boolean(live.ear);
+    heard.textContent = live.ear ? t('ui.ear.' + live.ear.state, { word: cfg.listen.name }) : '';
+    list.replaceChildren(...live.talks.map((x) => h('li', {}, h('p.vo-said', {}, x.said), x.note && h('p.vo-answer', {}, x.note), x.turn && answer(x.turn))));
   }
 
   const answer = (x) => [
@@ -297,9 +582,9 @@ export default async function mount(root, ctx) {
 
   // Back from the assistant's page: what was proposed may be decided, what was open may be there.
   async function catchUp() {
-    for (const x of talks) {
+    for (const x of live.talks) {
       if (gone) return;
-      if (x.turn?.state === 'pending') { sending = true; try { await follow(x, false); } finally { sending = false; } }
+      if (x.turn?.state === 'pending') { if (!live.sending) { live.sending = true; try { await follow(x); } finally { live.sending = false; } } }
       else if (x.turn?.actions?.some((a) => a.state === 'proposed')) {
         try { x.turn = await api({ op: 'turn', turn: x.turn.turn }); } catch { /* the last known state stays */ }
       }
@@ -307,12 +592,19 @@ export default async function mount(root, ctx) {
     if (!gone) draw();
   }
 
-  show('idle');
-  draw();
+  turn('idle');
+  live.page = { draw, busy: () => state !== 'idle', reading: (on) => { hush.hidden = !on; } };
+  hush.hidden = !live.reading;
+  show();
   if (canAsk) catchUp();
+  let wanted = null;
+  try { wanted = localStorage.getItem(LISTEN); } catch { /* the switch starts off */ }
+  if (wanted === '1' && cfg.ready && canAsk && !live.ear) choose(true);
   return () => {
     gone = true;
-    quiet();
+    live.page = null;
+    if (!live.ear) quiet();
+    show();
     if (rec) { rec.over = true; close(rec); }
     document.removeEventListener('keydown', down);
     document.removeEventListener('keyup', up);

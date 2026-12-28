@@ -1,8 +1,8 @@
 {
   "name": "voice",
   "display_name": "Voice",
-  "version": "0.1.1",
-  "description": "Talk to Kombinat: push to talk in the web panel, speech recognised on this computer by whisper.cpp, the text sent to the assistant or saved as a task, and the answer read aloud. Voice never confirms anything.",
+  "version": "0.2.0",
+  "description": "Talk to Kombinat: push to talk or a wake word in the web panel, speech recognised on this computer by whisper.cpp, the text sent to the assistant or saved as a task, and the answer read aloud. Only actions of low risk can run without a click, and only when the human switched that on.",
   "depends": [],
   "provides": {
     "api": [
@@ -11,12 +11,14 @@
       "voice.hear",
       "voice.say",
       "voice.turn",
+      "voice.do",
       "voice.task",
       "voice.forget"
     ],
     "events": [
       "voice.heard",
       "voice.said",
+      "voice.did",
       "voice.task"
     ],
     "capabilities": [],
@@ -31,9 +33,15 @@
       "recognition.ignore",
       "record.max_seconds",
       "talk.send_at_once",
+      "talk.do_at_once",
       "talk.speak",
+      "talk.read",
       "talk.voice",
       "talk.rate",
+      "listen.name",
+      "listen.words",
+      "listen.pause_ms",
+      "listen.follow_seconds",
       "modules.assistant",
       "modules.tasks",
       "gates.human_actors"

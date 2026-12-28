@@ -1,20 +1,21 @@
 # Voice
-> Talk to Kombinat: hold a button in the web panel, speak, read or correct the text, and send it to the assistant or save it as a task. The answer is read aloud. Version 0.1.1; entrypoints: api, cli, and a page in the web panel.
+> Talk to Kombinat: say “Claude” or hold a button in the web panel, speak, and the text goes to the assistant or becomes a task. The answer is read aloud. Version 0.2.0; entrypoints: api, cli, and a page in the web panel.
 
 ## How it works
-- Hold to talk: the button or the space bar. A press shorter than a third of a second records until the next press. The microphone is open only from the press to the end of the recording; there is no listening in the background, and leaving the window ends a recording.
+- Hold to talk: the button or the space bar. A press shorter than a third of a second records until the next press. The microphone is open only from the press to the end of the recording, and leaving the window ends it.
+- Listening (a switch on the page, off at first, remembered by the browser): the microphone stays open and the page cuts the sound into sentences by loudness and pauses (`listen.pause_ms`). `hear` with `wake: "check"` looks at the first 4 seconds of a sentence; when it does not begin with one of `listen.words` (one word may stand before, as in “hey Claude”), nothing of it is answered. A longer sentence is then recognised whole (`wake: "strip"`). The wake word alone gives a tone and 8 seconds for the sentence. After an answer the next sentence needs no wake word for `listen.follow_seconds`. It goes on on other pages of the panel and in a hidden window, with a sign in the corner; closing or reloading the panel ends it until the page `Voice` is opened again. Each sentence spoken in the room costs about 2 seconds of 8 processor threads and one run in the log.
 - Sound: the page records 16 kHz mono in the browser and builds a WAV file itself, so no converter is needed. The WAV travels inside one module run on the loopback address, and the recogniser reads it from a pipe. This module never writes sound to a disk or sends it off the computer; it is gone when the run ends. Browser speech recognition is not used, because it can send the sound to a cloud.
 - Recognition: `whisper-cli` of whisper.cpp, started for each recording. It loads its model each time; in exchange nothing holds memory between recordings and no server runs. A recording without a loud tenth of a second is not recognised at all, and a text that is only one of `recognition.ignore` counts as silence, because the model invents such sentences from noise.
 - Length: a request is at most 1 MiB in the panel, the core and a run. As base64 that is 24 seconds of 16 kHz, 16 bit, mono. The page counts down and stops there; the next recording is added to the same text, so a longer dictation is several recordings.
 - The text lands in a field and can be corrected or typed. `Send` passes it to the assistant; with `Send at once` that happens without a second look. `Save as a task` puts it into the tasks module as an idea: the first line is the title, and a text too long for a title is kept whole as `body.prompt`.
-- Answers: the page asks for the answer every 1 to 2 seconds and reads its `speech` aloud with a voice installed on the computer. Browsers can also offer voices that send the text to a cloud; those are never used. Without an installed voice for the language the page says so and stays silent. A new recording stops the reading.
-- Actions the assistant proposes are shown with their details and state, and a button opens the assistant's own page, where the human decides by hand. This module cannot confirm: it has no such operation, does not pass on the digest, and the assistant refuses its actor. Back on this page the new state is shown.
+- Answers: the page asks for the answer every 1 to 2 seconds and reads it aloud, whole or, with `talk.read = "short"`, the assistant's short version, with a voice installed on the computer. Browsers can also offer voices that send the text to a cloud; those are never used. Without an installed voice for the language the page says so and stays silent. A new recording stops the reading.
+- Actions the assistant proposes are shown with their details and state, and a button opens the assistant's own page, where the human decides by hand. With `talk.do_at_once`, actions of low risk (a new task, moving one, pausing) are carried out at once and the result is read (`do`); the assistant must allow it with `gates.low_risk_actors = ["module:voice"]`. High risk always waits for a click. Back on this page the new state is shown.
 - Without the assistant everything but `Send` works: dictate and save as a task. Without the recogniser the page says what is missing and the field still takes typed text.
 - Nothing is kept: no file, no history. The page holds the conversation until it is reloaded; what the assistant keeps is described there, and `New conversation` makes it forget.
 - Who: a sentence passed on from here counts as the human's own, so only `gates.human_actors` may use anything but `status`, `config` and `help`. Agents and the shared token `api` are refused.
-- Operations of the `api` entrypoint, one JSON request on stdin, `{"ok": true, "op": OP, "data": ...}` or `{"ok": false, "op": OP, "error": {"code", "message"}}` back: `status`; `config`; `hear` (`audio`: a WAV as base64) → `{text, silent, seconds, took_ms}`; `say` (`text`, `locale`) → the assistant's `{turn, state}`; `turn` (`turn`) → `{turn, state, answer, speech, problem, actions}`; `task` (`text`) → `{task}`; `forget`.
+- Operations of the `api` entrypoint, one JSON request on stdin, `{"ok": true, "op": OP, "data": ...}` or `{"ok": false, "op": OP, "error": {"code", "message"}}` back: `status`; `config`; `hear` (`audio`: a WAV as base64; optional `wake`: `check` or `strip`) → `{text, silent, woken, seconds, took_ms}`; `say` (`text`, `locale`) → the assistant's `{turn, state}`; `turn` (`turn`) → `{turn, state, answer, speech, problem, actions}`; `do` (`turn`, `action`) → `{state, result}`; `task` (`text`) → `{task}`; `forget`.
 - Codes and exit codes: `internal` 1, `invalid` 2, `not_found` and `busy` 4, `config` 5, `forbidden` 7. The cli also exits 3: `status` when speech is not recognised yet, `hear` when nothing was heard.
-- Events: `voice.heard` (seconds, time taken, number of characters), `voice.said` (turn, number of characters), `voice.task` (task id). They never hold sound or text. A saved task's title is in the log through the tasks module, as always.
+- Events: `voice.heard` (seconds, time taken, number of characters), `voice.said` (turn, number of characters), `voice.did` (turn, action), `voice.task` (task id). A sentence without the wake word makes none. They never hold sound or text. A saved task's title is in the log through the tasks module, as always.
 
 ## Limits
 - Each look for an answer is two module runs, and the core logs every run.
@@ -35,6 +36,12 @@
 - `recognition.ignore` (array of phrases) — a text that is only one of these counts as silence; case and punctuation do not matter.
 - `record.max_seconds` (integer 1–24, default `24`) — the longest recording.
 - `talk.send_at_once` (boolean, default `false`) — send without correcting first; the page has a switch for the moment.
+- `talk.do_at_once` (boolean, default `false`) — carry out proposed actions of low risk without a click.
+- `talk.read` (`all` or `short`, default `all`) — read the whole answer, or the assistant's short version.
+- `listen.name` (string, default `Claude`) — the wake word as the page shows it.
+- `listen.words` (array of words) — how the recogniser may write it.
+- `listen.pause_ms` (integer 300–3000, default `900`) — the silence that ends a sentence.
+- `listen.follow_seconds` (integer 0–30, default `6`) — how long after an answer no wake word is needed.
 - `talk.speak` (boolean, default `true`) — read answers aloud; the page has a switch for the moment.
 - `talk.voice` (string, default `Paulina`) — part of the name of the installed voice to prefer.
 - `talk.rate` (number 0.5–2, default `1.0`) — how fast it speaks.

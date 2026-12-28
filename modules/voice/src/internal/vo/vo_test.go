@@ -77,6 +77,31 @@ func TestSpoken(t *testing.T) {
 	}
 }
 
+func TestCalled(t *testing.T) {
+	c, err := loadConfig()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for in, want := range map[string]string{
+		"Claude, pokaż moje zadania.": "pokaż moje zadania.",
+		"Hej Klot, dodaj zadanie.":    "dodaj zadanie.",
+		"Klot. Klot.":                 "",
+		"Klot, stop. Klot, stop.":     "stop.",
+	} {
+		if got, ok := c.called(once(in)); !ok || got != want {
+			t.Errorf("%q: %q %v", in, got, ok)
+		}
+	}
+	for _, in := range []string{"", "Kładłem to wczoraj.", "Kot do bramy jest na kartce.", "Wczoraj pytałem Claude o to."} {
+		if got, ok := c.called(in); ok || got != in {
+			t.Errorf("%q woke it: %q", in, got)
+		}
+	}
+	if once("raz dwa raz") != "raz dwa raz" || once("tak tak") != "tak" {
+		t.Error("once")
+	}
+}
+
 func TestTitle(t *testing.T) {
 	if got := titleOf("Kup  farbę\ni pędzel"); got != "Kup farbę" {
 		t.Fatal(got)

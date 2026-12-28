@@ -51,5 +51,6 @@
   "module.voice.ui.ear.lost": "Mikrofon zniknął, więc nasłuch się wyłączył.",
   "module.voice.ui.say.done": "Zrobione: {title}.",
   "module.voice.ui.say.failed": "Nie udało się: {title}. {result}",
-  "module.voice.ui.say.waits": "To czeka na Twoje kliknięcie: {title}."
+  "module.voice.ui.say.waits": "To czeka na Twoje kliknięcie: {title}.",
+  "module.voice.ui.speaker.failed": "Głos nie działa, więc nic nie przeczytam: {why}"
 }

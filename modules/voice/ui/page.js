@@ -55,6 +55,8 @@ function quiet() {
   live.reading = false;
   live.spoken = [];
   synth?.cancel();
+  live.playing?.stop();
+  live.playing = null;
   live.page?.reading(false);
 }
 
@@ -73,6 +75,54 @@ export function sentences(text) {
     .flatMap((x) => x.split(/(?<=[.!?…])\s+/));
 }
 
+// pieces are what the module's own voice makes in one go: the first is short, so that it starts soon.
+export function pieces(parts) {
+  const out = [];
+  for (const long of parts) {
+    for (const x of long.match(/.{1,200}(?=\s|$)|.{200}/gu) ?? []) {
+      const part = x.trim();
+      if (out.length > 1 && out.at(-1).length + part.length < 160) out[out.length - 1] += ' ' + part;
+      else if (part) out.push(part);
+    }
+  }
+  return out;
+}
+
+// play reads with the module's own voice and fetches the next piece while one is heard. When that voice fails, the
+// page says so and stays silent: no other voice takes over.
+async function play(parts, mine) {
+  const all = pieces(parts);
+  live.sound ??= new AudioContext();
+  if (live.sound.state === 'suspended') await Promise.race([live.sound.resume(), wait(1000)]);
+  const fetchOne = (i) => {
+    const got = i < all.length ? live.ctx.api({ op: 'speak', text: all[i] }) : null;
+    got?.catch(() => {}); // whoever awaits it sees the error
+    return got;
+  };
+  let next = fetchOne(0);
+  for (let i = 0; i < all.length; i++) {
+    let got;
+    try {
+      got = await next;
+    } catch (err) {
+      if (mine === live.speech) live.ctx.toast(live.ctx.t('ui.speaker.failed', { why: err.message }), true);
+      return;
+    }
+    if (mine !== live.speech) return;
+    next = fetchOne(i + 1);
+    const raw = Uint8Array.from(atob(got.pcm), (c) => c.charCodeAt(0));
+    const pcm = new Int16Array(raw.buffer);
+    const buffer = live.sound.createBuffer(1, pcm.length, got.rate);
+    buffer.getChannelData(0).set(Float32Array.from(pcm, (x) => x / 32768));
+    const source = live.sound.createBufferSource();
+    source.buffer = buffer;
+    source.connect(live.sound.destination);
+    live.playing = source;
+    await Promise.race([new Promise((done) => { source.onended = done; source.start(); }), wait(buffer.duration * 1000 + 3000)]);
+    if (mine !== live.speech) return;
+  }
+}
+
 // read resolves when the last word is out, or when something else stopped the reading.
 async function read(text) {
   quiet();
@@ -80,9 +130,18 @@ async function read(text) {
   if (!live.aloud || parts.length === 0) return;
   const mine = live.speech;
   const { cfg, ctx } = live;
+  if (cfg.speaker !== 'browser') {
+    if (live.page?.busy()) return;
+    live.reading = true;
+    live.page?.reading(true);
+    await play(parts, mine);
+    if (mine === live.speech) quiet();
+    return;
+  }
   const v = await voice(cfg.language === 'auto' ? ctx.lang : cfg.language);
-  if (mine !== live.speech || !alive() || live.page?.busy()) return;
-  if (!v) { ctx.toast(ctx.t('ui.novoice'), true); return; }
+  if (mine !== live.speech || !alive()) return;
+  if (live.page?.busy()) { quiet(); return; }
+  if (!v) { quiet(); ctx.toast(ctx.t('ui.novoice'), true); return; }
   live.reading = true;
   live.page?.reading(true);
   // The list keeps them: a browser may drop an utterance nobody holds, and with it the end event.

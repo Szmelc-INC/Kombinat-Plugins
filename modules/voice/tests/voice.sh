@@ -132,7 +132,7 @@ forget) say '{}' ;;
 confirm) say '{"action":{"id":"a1","state":"done","result":"zadanie 7"}}' ;;
 esac
 SH
-printf '[api]\nport = 0\n[modules]\ngrants = ["voice:modules.call"]\n' >"$root/config/core.toml"
+printf '[api]\nport = 0\n[modules]\ngrants = ["voice:*"]\n' >"$root/config/core.toml"
 printf '[recognition]\nprogram = "%s/whisper"\nmodel = "%s/model.bin"\n' "$root" "$root" >"$root/config/voice.toml"
 (umask 077; echo web-token-of-this-test-0123456789abcdef >"$root/secrets/token-web")
 "$bin" module check >/dev/null 2>&1 || fail "module check: $("$bin" module check 2>&1)"
@@ -227,8 +227,47 @@ asked=$root/var/modules/assistant/asked
 [[ $(head -n 1 "$asked" | cut -d' ' -f2- | jq -r '[.op, .conversation, .locale] | join("|")') == 'say|voice:main|pl' ]] || fail "asked: $(head -n 1 "$asked")"
 [[ $(grep '"confirm"' "$asked" | cut -d' ' -f2- | jq -c .) == '{"action":"a1","digest":"abcd","op":"confirm"}' ]] || fail "confirmations: $(grep '"confirm"' "$asked")"
 
+# the module's own voice: a stand-in for its Python that keeps its arguments and answers each order
+expect 0 web '{"op":"speak","text":"Cześć"}'
+is .error.code config
+cat >"$root/python" <<'SH'
+#!/bin/bash
+here=$(dirname "$0"); printf '%s\n' "${@:4}" >"$here/speaker"; env >"$here/speaker.env"; echo $$ >"$here/speaker.pid"
+echo '{"ready": true}'
+while read -r line; do
+  [[ $line != *zepsuj* ]] || exit 1
+  printf '%s\n' "$line" >>"$here/orders"; echo '{"rate": 24000, "pcm": "AAABAAIA"}'
+done
+SH
+chmod +x "$root/python"
+printf '[speaker]\nengine = "reverb"\npython = "%s/python"\nmodel = "%s/reverb"\nidle_seconds = 10\n' "$root" "$root" >>"$root/config/voice.toml"
+"$bin" module check >/dev/null 2>&1 || fail "module check with the speaker"
+"$bin" module stop voice >/dev/null 2>&1; sleep 1; "$bin" module start voice >/dev/null 2>&1
+for _ in {1..50}; do [[ ! -S $root/var/modules/voice/speaker.sock ]] || break; sleep 0.1; done
+[[ ! -e $root/speaker.pid ]] || fail "the voice was loaded before anybody spoke"
+expect 0 web '{"op":"say","text":"Co nowego?"}'
+for _ in {1..30}; do [[ ! -e $root/speaker.pid ]] || break; sleep 0.1; done
+[[ -e $root/speaker.pid && ! -e $root/orders ]] || fail "a sentence did not load the voice"
+expect 0 web '{"op":"speak","text":"Masz 2 zadania."}'
+is '.data | [.rate, .pcm] | join("|")' '24000|AAABAAIA'
+[[ $(jq -r .text "$root/orders") == 'Masz 2 zadania.' && $(tr '\n' ' ' <"$root/speaker") == "$root/reverb pl_male_standard pl " ]] || fail "orders: $(cat "$root/orders" "$root/speaker")"
+! grep -q '^KOMBINAT_' "$root/speaker.env" || fail "the voice sees the module's environment"
+expect 0 web '{"op":"speak","text":""}'
+is .error.code invalid
+expect 0 web '{"op":"speak","text":"zepsuj"}'
+is .error.code internal
+[[ $out != *zepsuj* ]] || fail "the text is in an error"
+expect 0 web '{"op":"speak","text":"I znowu."}'
+is .ok true
+printf '{"op":"speak","text":"Cześć"}' >"$root/req"
+expect 0 as api_token "$root/req"
+is .error.code forbidden
+speaker=$(cat "$root/speaker.pid")
+for _ in {1..70}; do kill -0 "$speaker" 2>/dev/null || break; sleep 0.2; done
+! kill -0 "$speaker" 2>/dev/null || fail "the voice stays loaded"
+
 "$bin" --json log --tail 1000 >"$root/log"
 jq -e '[.[] | select(.action == "voice.heard") | .payload.characters] | length == 4 and index(14) != null' "$root/log" >/dev/null || fail "no voice.heard"
-! grep -qE '[Pp]ełne nagranie|bez hasła|Dodaj zadanie kup|Mogę dodać' "$root/log" || fail "recognised text in the log"
+! grep -qE '[Pp]ełne nagranie|bez hasła|Dodaj zadanie kup|Mogę dodać|Masz 2 zad' "$root/log" || fail "recognised text in the log"
 [[ -z $(find "$root/var/modules/voice" -type f) ]] || fail "the module kept something"
 printf '✓ voice: standalone, recogniser, limits, gates, tasks and assistant tests passed\n'

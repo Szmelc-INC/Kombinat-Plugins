@@ -37,6 +37,13 @@ type Config struct {
 		Voice      string  `json:"voice"`
 		Rate       float64 `json:"rate"`
 	} `json:"talk"`
+	Speaker struct {
+		Engine      string `json:"engine"`
+		Python      string `json:"python"`
+		Model       string `json:"model"`
+		Voice       string `json:"voice"`
+		IdleSeconds int    `json:"idle_seconds"`
+	} `json:"speaker"`
 	Listen struct {
 		Name          string   `json:"name"`
 		Words         []string `json:"words"`
@@ -72,6 +79,8 @@ func codeOf(err error) string {
 
 var nameRe = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
 
+var voiceRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,60}$`)
+
 func loadConfig() (Config, error) {
 	var c Config
 	c.Recognition.Program = "~/.local/share/kombinat-voice/whisper-cli"
@@ -84,6 +93,11 @@ func loadConfig() (Config, error) {
 	c.Record.MaxSeconds = 24
 	c.Talk.Speak = true
 	c.Talk.Read = "all"
+	c.Speaker.Engine = engineBrowser
+	c.Speaker.Python = "~/.local/share/kombinat-tts/v-reverb/bin/python"
+	c.Speaker.Model = "~/.local/share/kombinat-tts/reverb"
+	c.Speaker.Voice = "pl_male_standard"
+	c.Speaker.IdleSeconds = 300
 	c.Listen.Name = "Claude"
 	c.Listen.Words = []string{"claude", "claud", "clode", "clod", "clot", "cloud", "cloude", "clawd", "klaude", "klaud", "klode", "klod", "klot", "kloud", "klodzie"}
 	c.Listen.PauseMS = 900
@@ -105,6 +119,7 @@ func loadConfig() (Config, error) {
 	}{
 		{"recognition.threads", c.Recognition.Threads, 0, 64},
 		{"recognition.timeout_seconds", c.Recognition.TimeoutSeconds, 1, 28},
+		{"speaker.idle_seconds", c.Speaker.IdleSeconds, 10, 86400},
 		{"listen.pause_ms", c.Listen.PauseMS, 300, 3000},
 		{"listen.follow_seconds", c.Listen.FollowSeconds, 0, 30},
 		{"record.max_seconds", c.Record.MaxSeconds, 1, maxSeconds},
@@ -115,6 +130,12 @@ func loadConfig() (Config, error) {
 	}
 	if !slices.Contains([]string{"pl", "en", "auto"}, c.Recognition.Language) {
 		return c, fail("config", "recognition.language must be pl, en or auto")
+	}
+	if c.Speaker.Engine != engineBrowser && c.Speaker.Engine != engineReverb {
+		return c, fail("config", "speaker.engine must be browser or reverb")
+	}
+	if !voiceRe.MatchString(c.Speaker.Voice) {
+		return c, fail("config", "speaker.voice is not a voice's name")
 	}
 	if c.Talk.Read != "all" && c.Talk.Read != "short" {
 		return c, fail("config", "talk.read must be all or short")
@@ -131,7 +152,7 @@ func loadConfig() (Config, error) {
 	for _, f := range []struct {
 		key  string
 		path *string
-	}{{"recognition.program", &c.Recognition.Program}, {"recognition.model", &c.Recognition.Model}, {"recognition.speech_model", &c.Recognition.SpeechModel}} {
+	}{{"recognition.program", &c.Recognition.Program}, {"recognition.model", &c.Recognition.Model}, {"recognition.speech_model", &c.Recognition.SpeechModel}, {"speaker.python", &c.Speaker.Python}, {"speaker.model", &c.Speaker.Model}} {
 		if f.key == "recognition.speech_model" && *f.path == "" {
 			continue
 		}
@@ -145,6 +166,14 @@ func loadConfig() (Config, error) {
 		}
 	}
 	return c, nil
+}
+
+// tongue is the language answers are read in.
+func (c Config) tongue() string {
+	if c.Recognition.Language == "en" {
+		return "en"
+	}
+	return "pl"
 }
 
 // home expands a leading ~/ of a configured path.

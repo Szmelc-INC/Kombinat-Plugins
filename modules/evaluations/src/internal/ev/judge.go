@@ -5,21 +5,20 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 )
 
 // fleetAgent is one agent of `fleet --json agents`, as far as it is read here.
 type fleetAgent struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Driver      string `json:"driver"`
-	Access      string `json:"access"`
-	Pool        string `json:"pool"`
-	Adapter     string `json:"adapter"`
-	Found       bool   `json:"found"`
-	Shares      bool   `json:"shares_prompts"`
+	Name    string `json:"name"`
+	Driver  string `json:"driver"`
+	Access  string `json:"access"`
+	Pool    string `json:"pool"`
+	Adapter string `json:"adapter"`
+	Found   bool   `json:"found"`
+	// Shares is nil when the fleet does not say.
+	Shares *bool `json:"shares_prompts"`
 }
 
 func (a fleetAgent) pool() string {
@@ -28,9 +27,6 @@ func (a fleetAgent) pool() string {
 	}
 	return a.Adapter
 }
-
-// sharing is how an agent says in its description that its prompts go to third parties.
-var sharing = regexp.MustCompile(`(?i)\bshares? (its |your |the |all )?prompts\b`)
 
 // Drivers of the fleet whose read access gives the agent no tools at all. The
 // read access of the others can still read files.
@@ -57,7 +53,9 @@ func (c Config) pickJudge(e *Evaluation, agents []fleetAgent, out map[string]boo
 			no = "it has tools"
 		case name == e.Agent || a.pool() == "" || slices.Contains(pools, a.pool()):
 			no = "it shares the author's pool"
-		case (a.Shares || sharing.MatchString(a.Description)) && !c.Judge.Share:
+		case a.Shares == nil && !c.Judge.Share:
+			no = "the fleet does not say whether it shares prompts (judge.share is off)"
+		case a.Shares != nil && *a.Shares && !c.Judge.Share:
 			no = "it shares prompts with third parties (judge.share is off)"
 		case slices.Contains(e.Tried, name):
 			no = "it already tried"

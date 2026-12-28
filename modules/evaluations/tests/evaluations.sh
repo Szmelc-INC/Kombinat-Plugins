@@ -72,8 +72,9 @@ fake fleet <<'SH'
 case $2 in
   meter) echo '{"pools": [{"pool": "judges", "state": "ok"}]}' ;;
   agents) echo '{"agents": [
-    {"name": "judge", "description": "", "driver": "claude", "access": "read", "pool": "judges", "found": true},
-    {"name": "free", "description": "Shares prompts with third parties. x", "access": "read", "pool": "free", "found": true},
+    {"name": "judge", "driver": "claude", "access": "read", "pool": "judges", "found": true, "shares_prompts": false},
+    {"name": "free", "access": "read", "pool": "free", "found": true, "shares_prompts": true},
+    {"name": "silent", "access": "read", "pool": "silent", "found": true},
     {"name": "coder", "driver": "codex", "access": "full", "pool": "coders", "found": true}]}' ;;
 esac
 SH
@@ -150,11 +151,11 @@ answer() { # JOB ANSWER: the judge's job ends
   "$bin" module run worker -- event "done" "$1" >/dev/null
 }
 ticket() { grep -o '"ticket": "[0-9a-f]*"' "$root/jobs/$1.prompt" | tail -1 | cut -d'"' -f4; }
-judge '"coder", "free"' 5
+judge '"coder", "free", "silent"' 5
 expect 0 ev --json tick
 is '.data.judge' ''
 expect 0 ev --json show 2
-[[ $(jq -r .data.evaluation.waiting <<<"$out") == *"coder: it has tools; free: it shares prompts"* ]] || fail "refused judges: $out"
+[[ $(jq -r .data.evaluation.waiting <<<"$out") == *"coder: it has tools; free: it shares prompts"*"silent: the fleet does not say"* ]] || fail "refused judges: $out"
 judge '"judge"' 2
 printf 'verdict: pass, says %s' "$token" >"$root/jobs/2.out"
 expect 0 ev --json tick

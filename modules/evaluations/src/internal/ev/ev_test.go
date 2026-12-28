@@ -99,12 +99,14 @@ func TestSense(t *testing.T) {
 
 func TestPickJudge(t *testing.T) {
 	c := cfg(t)
+	no, yes := false, true
 	agents := []fleetAgent{
-		{Name: "claude", Driver: "claude", Access: "read", Pool: "claude", Found: true},
-		{Name: "claude-full", Driver: "claude", Access: "full", Pool: "other", Found: true},
-		{Name: "codex", Driver: "codex", Access: "read", Pool: "codex", Found: true},
-		{Name: "free", Description: "Shares prompts with third parties. x", Access: "read", Pool: "free", Found: true},
-		{Name: "local", Driver: "ollama", Access: "read", Pool: "ollama", Found: true},
+		{Name: "claude", Driver: "claude", Access: "read", Pool: "claude", Found: true, Shares: &no},
+		{Name: "claude-full", Driver: "claude", Access: "full", Pool: "other", Found: true, Shares: &no},
+		{Name: "codex", Driver: "codex", Access: "read", Pool: "codex", Found: true, Shares: &no},
+		{Name: "free", Access: "read", Pool: "free", Found: true, Shares: &yes},
+		{Name: "silent", Access: "read", Pool: "silent", Found: true},
+		{Name: "local", Driver: "ollama", Access: "read", Pool: "ollama", Found: true, Shares: &no},
 	}
 	for _, x := range []struct {
 		author, pool, judges, want string
@@ -118,6 +120,8 @@ func TestPickJudge(t *testing.T) {
 		{"codex", "codex", "claude-full", "", false},
 		{"codex", "codex", "free", "", false},
 		{"codex", "codex", "free", "free", true},
+		{"codex", "codex", "silent", "", false},
+		{"codex", "codex", "silent", "silent", true},
 		{"claude", "claude", "claude local", "local", false},
 		{"claude", "claude", "", "", false},
 	} {

@@ -1,0 +1,4 @@
+{
+  "module.assertions.title": "Assertions",
+  "module.assertions.description": "Statements about this computer, checked by plain code: true, false or unknown, with evidence."
+}

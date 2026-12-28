@@ -1,0 +1,49 @@
+# Assertions — exhaustive defaults.
+# Every key the code reads appears here; runtime values come from the core config store.
+enabled = false
+
+# The named assertions, one table each. A list in config/assertions.toml or config/assertions.local.toml replaces this one
+# whole. Only here can a command be named.
+#   name      lower-case words joined by hyphens, unique
+#   kind      file, json, git, port or command
+#   dir       absolute; "" = the directory of the request, which must lie in paths.roots. A dir written here needs no root.
+#   path      file, json: relative to the directory
+#   matches   file: RE2 pattern its content must match; "" = being there is enough
+#   clean     git: nothing changed and nothing untracked
+#   since     git: a commit newer than this commit or this time
+#   port      port: 1-65535 on loopback
+#   command   command: argv, run without a shell; exit 0 is true, another exit code is false
+#   seconds   command: 1-25; 0 = limits.command_seconds
+#   not       true asks for the opposite; unknown stays unknown
+# Default: one empty entry, which shows the keys and names no assertion.
+[[assertions]]
+name = ""
+kind = ""
+dir = ""
+path = ""
+matches = ""
+clean = false
+since = ""
+port = 0
+command = []
+seconds = 0
+not = false
+
+[paths]
+# array of absolute paths — the directories a request may name, with all below them. Empty: only assertions with a dir of their own see files.
+roots = []
+# array of patterns for one name (*, ?, [a-z]; any case) — never looked at, on top of the built-in secret names.
+deny = []
+
+[limits]
+# integer 1024-16777216 — a larger file is not read: its content is unknown.
+file_max_bytes = 1048576
+# integer 1-25 — how long a command may take before it is stopped and unknown.
+command_seconds = 20
+
+[gates]
+# array of actor names — the actors that count as the human; a run by hand without the core does too.
+human_actors = ["cli", "web", "tui"]
+# array of actor names — who else may declare an assertion in a request and run the named commands. The workflows
+# module asks only for runs that the human started.
+step_actors = ["module:workflows"]

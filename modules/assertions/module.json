@@ -1,0 +1,40 @@
+{
+  "name": "assertions",
+  "display_name": "Assertions",
+  "version": "0.1.0",
+  "description": "Checks a statement about this computer with plain code instead of an agent's word: a file is there and matches, JSON is valid, a git tree is clean or has a new commit, a loopback port answers, a command the human named exits 0; the answer is true, false or unknown, with evidence.",
+  "depends": [],
+  "provides": {
+    "api": [
+      "assertions.check",
+      "assertions.list",
+      "assertions.config"
+    ],
+    "events": [
+      "assertions.checked"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "assertions",
+      "paths.roots",
+      "paths.deny",
+      "limits.file_max_bytes",
+      "limits.command_seconds",
+      "gates.human_actors",
+      "gates.step_actors"
+    ]
+  },
+  "entrypoints": {
+    "api": true,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": [
+    "en",
+    "pl"
+  ],
+  "grants": [],
+  "log_stdout": false
+}

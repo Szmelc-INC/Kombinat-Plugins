@@ -181,9 +181,24 @@ func (r *Run) prompt(c Config, s *Step, p string) (string, error) {
 	st := r.Steps[p]
 	prefix := strings.TrimSuffix(p, s.ID)
 	full := s.Needs == "full"
+	goesOn := st != nil && st.Talk != nil
 	return fitted(c, func(most int) string {
 		var parts []string
 		say := func(format string, a ...any) { parts = append(parts, fmt.Sprintf(format, a...)) }
+		if goesOn {
+			say("You go on with your work on this step, in the same conversation.")
+		}
+		if goesOn && !st.Whole {
+			// It knows its orders; only what may have changed since is told again.
+			switch {
+			case r.Definition.Project == nil:
+			case full:
+				say("Read %s again before you begin: it may have changed, and the human's decisions in it bind you.", r.handoffPath())
+			default:
+				say("The project's handoff file as it is now; the human's decisions in it bind you:%s", frame("handoff", cut(r.handoff(), most)))
+			}
+			return strings.Join(append(parts, r.ending(s, st, most)...), "\n\n")
+		}
 		if r.Definition.Project != nil {
 			say("You are the agent of one stage in a project run by Kombinat. Project: %s. Your stage: %s. Other stages have agents of their own, so stay within yours. Decisions about shape, looks and scope belong to the human, and another agent's agreement never counts as the human's. If a fact is missing, say so in your summary instead of guessing.", r.Title, s.title())
 		}
@@ -206,26 +221,36 @@ func (r *Run) prompt(c Config, s *Step, p string) (string, error) {
 		if s.Test != "" {
 			say("Before you finish, run this acceptance test and give its result: %s", r.render(s.Test, prefix, true, most))
 		}
-		if st != nil && st.Remarks != "" {
-			if st.Report != "" {
-				say("This work was done once already, by an agent whose last report was:%s", frame("previous report", cut(st.Report, most)))
-			}
-			parts = append(parts, st.Remarks)
-		}
-		if st != nil && st.Attempt > 0 && st.Error != "" {
-			say("The attempt before this one failed: %s", line(st.Error, 300))
-		}
-		switch s.Output {
-		case "json":
-			say("Answer with exactly one JSON value and no prose.")
-		case "yesno":
-			say("Begin your answer with one word: yes or no.")
-		}
-		if r.Definition.Project != nil && s.Output == "" {
-			parts = append(parts, closing)
-		}
-		return strings.Join(parts, "\n\n")
+		return strings.Join(append(parts, r.ending(s, st, most)...), "\n\n")
 	})
+}
+
+// ending is what every order closes with: what went before, and the form of the answer.
+func (r *Run) ending(s *Step, st *StepState, most int) []string {
+	var parts []string
+	say := func(format string, a ...any) { parts = append(parts, fmt.Sprintf(format, a...)) }
+	if st != nil && st.Remarks != "" {
+		if st.Report != "" && st.Talk == nil {
+			say("This work was done once already, by an agent whose last report was:%s", frame("previous report", cut(st.Report, most)))
+		}
+		parts = append(parts, st.Remarks)
+	}
+	if st != nil && st.Attempt > 0 && st.Error != "" {
+		say("The attempt before this one failed: %s", line(st.Error, 300))
+	}
+	if st != nil && st.Talk != nil && s.Test != "" && !st.Whole {
+		say("Run the acceptance test again before you finish, and give its result.")
+	}
+	switch s.Output {
+	case "json":
+		say("Answer with exactly one JSON value and no prose.")
+	case "yesno":
+		say("Begin your answer with one word: yes or no.")
+	}
+	if r.Definition.Project != nil && s.Output == "" {
+		parts = append(parts, closing)
+	}
+	return parts
 }
 
 // before names the steps a top-level step waits for.

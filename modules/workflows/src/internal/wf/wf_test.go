@@ -23,6 +23,7 @@ type fakeWorker struct {
 	answer  func(n int, title, prompt string) (state, text string)
 	lose    bool // carry the next enqueue out, but lose the answer
 	down    bool
+	refuse  func(args []string) string // why the next enqueue is refused, "" = it is not
 	cancels int
 	notices []string
 }
@@ -60,6 +61,12 @@ func (f *fakeWorker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	switch q.Args[1] {
 	case "enqueue":
+		if f.refuse != nil {
+			if why := f.refuse(q.Args); why != "" {
+				res["status"], res["exit_code"], res["stderr"] = "failed", 4, "worker: "+why
+				break
+			}
+		}
 		title := q.Args[slices.Index(q.Args, "--title")+1]
 		f.prompts, f.args = append(f.prompts, q.Stdin), append(f.args, q.Args)
 		state, text := f.answer(len(f.jobs)+1, title, q.Stdin)
@@ -208,6 +215,8 @@ func TestCheckFindsMistakes(t *testing.T) {
 		"not an earlier step":  `{"name":"a","title":"A","steps":[{"id":"x","prompt":"p","after":["y"]},{"id":"y","prompt":"p"}]}`,
 		"does not use message": `{"name":"a","title":"A","steps":[{"id":"x","prompt":"p","message":"m"}]}`,
 		"there twice":          `{"name":"a","title":"A","steps":[{"id":"x","prompt":"p"},{"id":"x","prompt":"p"}]}`,
+		"the name of a set":    `{"name":"a","title":"A","steps":[{"id":"x","prompt":"p","tools":"--dir"}]}`,
+		"does not use tools":   `{"name":"a","title":"A","steps":[{"id":"x","kind":"gate","message":"m","tools":"cad"}]}`,
 		"plain name":           `{"name":"a","title":"A","steps":[{"id":"x","prompt":"p","agent":"--dir"}]}`,
 		"deeper than":          `{"name":"a","title":"A","steps":[` + strings.Repeat(`{"id":"x","kind":"loop","max":1,"steps":[`, 6) + `{"id":"y","prompt":"p"}` + strings.Repeat(`]}`, 6) + `]}`,
 	} {
@@ -492,4 +501,157 @@ func TestPromptFits(t *testing.T) {
 	if p := g.f.prompts[1]; len(p) > g.c.Limits.PromptMaxBytes || !strings.Contains(p, "[… cut …]") || strings.ContainsRune(p, '\uFFFD') {
 		t.Fatalf("a prompt of %d bytes", len(p))
 	}
+}
+
+// flag answers the value of a flag in a job's arguments, "-" without it.
+func flag(args []string, name string) string {
+	if i := slices.Index(args, name); i >= 0 {
+		if i+1 < len(args) {
+			return args[i+1]
+		}
+		return ""
+	}
+	return "-"
+}
+
+func kept(extra string) string {
+	return `{"op":"create","start":true,"definition":{"name":"w","title":"W","project":{},"steps":[
+	{"id":"model","title":"Model","review":true,"keep_session":true,"tools":"cad","test":"It opens.","prompt":"Draw the house"` + extra + `},
+	{"id":"view","title":"View","review":true,"keep_session":true,"prompt":"Look at {{model}}"},
+	{"id":"end","title":"End","review":true,"prompt":"Sum up"}]}}`
+}
+
+func TestSentBackGoesOnWithTheConversation(t *testing.T) {
+	g := newRig(t, func(n int, _, _ string) (string, string) { return "done", fmt.Sprintf("report %d", n) })
+	id := g.ask(kept("")).ID
+	g.turns(3)
+	g.want(id, "running", "model=review")
+	if a := g.f.args[0]; flag(a, "--tools") != "cad" || !slices.Contains(a, "--keep-session") || slices.Contains(a, "--continue") {
+		t.Fatalf("first round: %v", a)
+	}
+	g.ask(`{"op":"reject","id":1,"note":"a red roof"}`)
+	g.turns(3)
+	g.want(id, "running", "model=review")
+	if a := g.f.args[1]; flag(a, "--continue") != "1" || slices.Contains(a, "--keep-session") || flag(a, "--tools") != "cad" {
+		t.Fatalf("second round: %v", a)
+	}
+	p := g.f.prompts[1]
+	if !strings.Contains(p, "word for word: a red roof") || !strings.Contains(p, "acceptance test again") || !strings.Contains(p, "<data from=\"handoff\">") {
+		t.Fatalf("the remarks are missing: %s", p)
+	}
+	if strings.Contains(p, "Draw the house") || strings.Contains(p, "previous report") {
+		t.Fatalf("it is told again what it knows: %s", p)
+	}
+	// The next stage has a conversation of its own, and a step that keeps none starts as before.
+	g.ask(`{"op":"approve","id":1}`)
+	g.turns(3)
+	g.ask(`{"op":"approve","id":1}`)
+	g.turns(3)
+	if a, b := g.f.args[2], g.f.args[3]; slices.Contains(a, "--continue") || !slices.Contains(a, "--keep-session") || flag(a, "--tools") != "-" ||
+		slices.Contains(b, "--keep-session") || slices.Contains(b, "--continue") {
+		t.Fatalf("other stages: %v, %v", a, b)
+	}
+	// Reopened: from the last round on; what was built on it hears the new result whole, in its own conversation.
+	g.ask(`{"op":"reopen","id":1,"step":"model","note":"two floors"}`)
+	g.turns(3)
+	g.ask(`{"op":"approve","id":1}`)
+	g.turns(3)
+	g.want(id, "running", "model=done", "view=review")
+	if a, b := g.f.args[4], g.f.args[5]; flag(a, "--continue") != "2" || flag(b, "--continue") != "3" {
+		t.Fatalf("reopened: %v, %v", a, b)
+	}
+	if p := g.f.prompts[5]; !strings.Contains(p, "Look at \n<data from=\"model\">\nreport 5") || !strings.Contains(p, "An earlier stage has changed") {
+		t.Fatalf("the later stage does not see the new result: %s", p)
+	}
+	// Sent back once more it is an ordinary round again.
+	g.ask(`{"op":"reject","id":1,"note":"closer"}`)
+	g.turns(3)
+	if a, p := g.f.args[6], g.f.prompts[6]; flag(a, "--continue") != "6" || strings.Contains(p, "Look at") {
+		t.Fatalf("after a repeat: %v: %s", a, p)
+	}
+}
+
+func TestLostConversationWaitsForTheHuman(t *testing.T) {
+	state := "done"
+	g := newRig(t, func(int, string, string) (string, string) { return state, "an answer" })
+	// on_fail and retries would otherwise start anew without a word.
+	id := g.ask(kept(`,"on_fail":"continue","retries":3`)).ID
+	g.turns(3)
+	g.f.refuse = func(a []string) string {
+		if slices.Contains(a, "--continue") {
+			return "--continue: job 1 cannot be continued: the conversation is gone"
+		}
+		return ""
+	}
+	g.ask(`{"op":"reject","id":1,"note":"a red roof"}`)
+	g.turns(4)
+	v := g.want(id, "running", "model=failed")
+	if len(g.f.jobs) != 1 || v.Jobs != 1 || !strings.Contains(v.Steps[0].Error, "is gone. Trying again starts a new conversation") {
+		t.Fatalf("%d jobs: %s", len(g.f.jobs), v.Steps[0].Error)
+	}
+	g.ask(`{"op":"retry","id":1,"step":"model"}`)
+	g.turns(3)
+	g.want(id, "running", "model=review")
+	if a, p := g.f.args[1], g.f.prompts[1]; !slices.Contains(a, "--keep-session") || slices.Contains(a, "--continue") ||
+		!strings.Contains(p, "Draw the house") || !strings.Contains(p, "previous report") || !strings.Contains(p, "a red roof") {
+		t.Fatalf("a new conversation needs everything: %v: %s", a, p)
+	}
+	// A job that breaks in the middle leaves a conversation nobody can vouch for.
+	g.f.refuse, state = nil, "failed"
+	g.ask(`{"op":"reject","id":1,"note":"higher"}`)
+	g.turns(4)
+	g.want(id, "running", "model=failed")
+	if len(g.f.jobs) != 3 {
+		t.Fatalf("%d jobs, want 3: no try by itself", len(g.f.jobs))
+	}
+}
+
+func TestOtherRefusalsKeepTheConversation(t *testing.T) {
+	state := "done"
+	g := newRig(t, func(int, string, string) (string, string) { return state, "an answer" })
+	id := g.ask(kept("")).ID
+	g.turns(3)
+	g.f.refuse = func([]string) string { return "--tools: actor module:workflows may not choose tools (tools.actors)" }
+	g.ask(`{"op":"reject","id":1,"note":"a red roof"}`)
+	g.turns(3)
+	g.want(id, "running", "model=failed")
+	g.f.refuse, state = nil, "cancelled" // the stamp is refused: the job never ran
+	g.ask(`{"op":"retry","id":1,"step":"model"}`)
+	g.turns(3)
+	g.want(id, "running", "model=failed")
+	state = "done"
+	g.ask(`{"op":"retry","id":1,"step":"model","note":"now"}`)
+	g.turns(3)
+	g.want(id, "running", "model=review")
+	for _, a := range g.f.args[1:] {
+		if flag(a, "--continue") != "1" {
+			t.Fatalf("not the same conversation: %v", a)
+		}
+	}
+	// The settings send the step elsewhere: said, not hidden.
+	_, _ = g.s.change(id, func(r *Run) error { r.Agents.Text = "auto"; return nil })
+	g.ask(`{"op":"reject","id":1,"note":"again"}`)
+	g.turns(3)
+	if v := g.want(id, "running", "model=failed"); !strings.Contains(v.Steps[0].Error, "belongs to worker") {
+		t.Fatal(v.Steps[0].Error)
+	}
+}
+
+func TestLostAnswerOfAContinuingJob(t *testing.T) {
+	g := newRig(t, func(int, string, string) (string, string) { return "done", "ok" })
+	g.ask(kept(""))
+	g.turns(3)
+	g.ask(`{"op":"reject","id":1,"note":"a red roof"}`)
+	// As a crash leaves it: written down, never asked for.
+	r, _ := g.s.change(1, func(r *Run) error {
+		st := r.Steps["model"]
+		st.Job, st.Status = &Job{Module: "worker", Token: token(1), State: "asked", From: 1}, stSending
+		return nil
+	})
+	g.restart()
+	g.turns(3)
+	if len(g.f.args) != 2 || flag(g.f.args[1], "--continue") != "1" || !strings.Contains(flag(g.f.args[1], "--title"), r.Steps["model"].Job.Token) {
+		t.Fatalf("asked again: %v", g.f.args)
+	}
+	g.want(1, "running", "model=review")
 }

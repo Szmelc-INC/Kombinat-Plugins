@@ -250,15 +250,29 @@ func (r *Run) agent(c Config, own string, full bool) string {
 	return own
 }
 
+// module answers who gets the job of a step.
+func (e *engine) module(r *Run, s *Step) string {
+	if r.agent(e.c, s.Agent, s.Needs == "full") == "auto" {
+		return e.c.Modules.Dispatcher
+	}
+	return e.c.Modules.Worker
+}
+
+// lost ends a round that could not go on with its conversation. It never starts
+// a new one by itself: the human hears why, and their retry does.
+func (e *engine) lost(r *Run, s *Step, st *StepState, p, why string) {
+	st.Talk = nil
+	own := *s
+	own.OnFail = "wait"
+	e.failed(r, &own, st, p, line(why, 700)+". Trying again starts a new conversation with the last report and the remarks.")
+}
+
 // order builds the request for one job: the dispatcher picks an "auto" agent,
 // the worker gets a named one.
 func (e *engine) order(r *Run, s *Step, job *Job, title string) []string {
 	full := s.Needs == "full"
 	agent := r.agent(e.c, s.Agent, full)
-	job.Module = e.c.Modules.Worker
-	if agent == "auto" {
-		job.Module = e.c.Modules.Dispatcher
-	}
+	job.Module = e.module(r, s)
 	args := []string{"--json", "enqueue", agent, "--stdin", "--title", line(job.Token+" "+title, 180)}
 	if s.Model != "" {
 		args = append(args, "--model", s.Model)
@@ -281,6 +295,14 @@ func (e *engine) order(r *Run, s *Step, job *Job, title string) []string {
 	}
 	if full {
 		args = append(args, "--dir", r.Dir)
+	}
+	if s.Tools != "" {
+		args = append(args, "--tools", s.Tools)
+	}
+	if job.From != 0 {
+		args = append(args, "--continue", strconv.FormatInt(job.From, 10))
+	} else if s.Keep {
+		args = append(args, "--keep-session")
 	}
 	return args
 }
@@ -347,6 +369,10 @@ func (e *engine) sends(r *Run) []send {
 			e.failed(r, s, st, p, err.Error())
 			return
 		}
+		if st.Talk != nil && st.Talk.Module != e.module(r, s) {
+			e.lost(r, s, st, p, "its conversation belongs to "+st.Talk.Module+", and the settings now send this step elsewhere")
+			return
+		}
 		open++
 		out = append(out, e.begin(r, st, s, p, r.Title+": "+s.title(), prompt))
 	})
@@ -364,6 +390,9 @@ func due(st *StepState) bool {
 
 func (e *engine) begin(r *Run, st *StepState, s *Step, p, title, prompt string) send {
 	st.Job = &Job{Token: token(r.ID), State: "asked"}
+	if st.Talk != nil {
+		st.Job.From = st.Talk.ID
+	}
 	st.Status = stSending
 	r.Jobs++
 	e.fresh[st.Job.Token] = true
@@ -653,6 +682,11 @@ func (e *engine) sent(r *Run, o *outcome) {
 			r.coordFailed(o.err.Error())
 			return
 		}
+		// Refused for another reason (a stamp's gate, a set, an agent), the conversation is still there.
+		if st.Job.From != 0 && strings.Contains(o.err.Error(), "--continue") {
+			e.lost(r, s, st, o.send.step, o.err.Error())
+			return
+		}
 		e.failed(r, s, st, o.send.step, o.err.Error())
 	default:
 		r.Jobs--
@@ -712,6 +746,13 @@ func (e *engine) looked(r *Run, o *outcome) bool {
 		return true
 	}
 	s := r.Definition.find(o.step)
+	if why != "" && st.Job.From != 0 && o.job.State != "cancelled" {
+		e.lost(r, s, st, o.step, why)
+		return true
+	}
+	if why == "" && s.Keep {
+		st.Talk = &Talk{st.Job.Module, st.Job.ID}
+	}
 	var v any
 	if why == "" {
 		var err error
@@ -737,7 +778,7 @@ func (e *engine) looked(r *Run, o *outcome) bool {
 	}
 	st.Value, st.Report = v, cut(strings.TrimSpace(o.answer), e.c.Limits.ValueMaxBytes)
 	st.Job.State = "done"
-	st.Error, st.Remarks, st.Finished = "", "", now()
+	st.Error, st.Remarks, st.Whole, st.Finished = "", "", false, now()
 	last := *st.Job
 	st.Job = nil
 	if last.Agent != "" {

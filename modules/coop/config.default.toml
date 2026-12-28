@@ -1,0 +1,42 @@
+# Co-op — exhaustive defaults.
+# Every key the code reads appears here; runtime values come from the core config store.
+# The connection service reads its config when it starts: `kombinat module stop coop` and `start` apply a change.
+enabled = false
+
+[listen]
+# boolean — whether this instance opens a port for its peers. Off, it can still connect to a peer that listens.
+enabled = false
+# IP address of this computer — where the port is opened; loopback until you name another. 0.0.0.0 and :: are refused.
+address = "127.0.0.1"
+# integer 1024-65535 — the port.
+port = 2145
+# string HOST:PORT — the address written on your card when it differs from the two keys above; "" = those.
+public = ""
+
+[sync]
+# integer 5-3600 — seconds between two looks at a peer this instance connects to. What you send goes out at once.
+seconds = 20
+
+[limits]
+# integer 256-65536 — bytes of one message, sent or received.
+message_bytes = 8192
+# integer 1-10000 — messages and goal changes taken from one peer in an hour; the rest waits on their side.
+items_per_hour = 300
+# integer 10-600 — requests answered to one peer in a minute.
+requests_per_minute = 60
+# integer 50-5000 — messages kept per peer; the oldest go first, never one that still waits to be sent.
+kept_messages = 500
+
+[notify]
+# string — the module that tells the human about a new message (never its text); "" = none.
+module = "notifications"
+
+[output]
+# string, "en" or "pl" — the language of notifications.
+locale = "en"
+
+[gates]
+# array of actor names — who pairs, removes, sets permissions, reads and sends; a run by hand without the core counts as the human.
+human_actors = ["cli", "web", "tui"]
+# array of actor names — agents and modules that may also send messages and change shared goals. What they send is marked as an agent's.
+send_actors = []

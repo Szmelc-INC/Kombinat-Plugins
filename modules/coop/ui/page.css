@@ -1,0 +1,62 @@
+/* Co-op page: people on the left, messages and goals beside each other on the right; each part scrolls on its own.
+   Colours come from the panel's tokens only, so the page follows every theme. */
+main:has(.coop) { max-width: none; min-height: 0; padding: 0; overflow: hidden; }
+main:has(.coop) > div, main:has(.coop) > div > div:last-child { height: 100%; }
+main:has(.coop) .head { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.coop { display: grid; grid-template-columns: minmax(15rem, 20rem) minmax(0, 1fr); height: 100%; }
+.coop [hidden] { display: none; }
+.coop-side, .coop-main, .coop-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.coop-side { background: var(--surface); border-right: 1px solid var(--line); }
+.coop-tools { display: grid; gap: .7rem; padding: .9rem 1rem; border-bottom: 1px solid var(--line); }
+.coop-tools .btn { min-height: 2.4rem; }
+.coop-service { margin: 0; max-width: none; overflow-wrap: anywhere; }
+.coop-bad { padding-left: .7rem; border-left: 3px solid var(--ex-t); color: var(--sec); }
+.coop-list { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; min-height: 0; }
+.coop-list li { margin: 0; max-width: none; border-bottom: 1px solid var(--line); box-shadow: inset 3px 0 transparent; }
+.coop-list li[aria-current] { background: var(--tint); box-shadow: inset 3px 0 var(--edge); }
+.coop-item { display: flex; flex-direction: column; gap: .3rem; width: 100%; padding: .75rem 1rem; font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; }
+.coop-item:hover { background: var(--s3); }
+.coop-name { font-weight: 600; color: var(--head); overflow-wrap: anywhere; }
+.coop-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .8rem; margin: 0; max-width: none; }
+.coop-scroll { overflow: auto; padding: 1.4rem max(1.5rem, calc((100% - 52rem) / 2)) 3rem; }
+.coop-scroll h2, .coop-head h2 { margin: 0 0 .6rem; font-size: 1.5rem; line-height: 1.2; overflow-wrap: anywhere; }
+.coop-scroll h3 { margin: 1.6rem 0 .5rem; }
+.coop-lead { max-width: none; margin: 0 0 1rem; line-height: 1.6; }
+.coop-warn { max-width: none; margin: 0 0 .8rem; padding: .6rem 1rem; border-left: 3px solid var(--ex-t); background: var(--surface); overflow-wrap: anywhere; }
+.coop-print { display: grid; gap: .3rem; margin: 1rem 0; }
+.coop-print code { font: 13px/1.7 var(--font); padding: .6rem .8rem; background: var(--surface); border: 1px solid var(--line); overflow-wrap: anywhere; }
+.coop-field { display: grid; gap: .3rem; margin: 0 0 1rem; }
+.coop-field input, .coop-field select, .coop-field textarea { width: 100%; min-height: 2.4rem; }
+.coop-card { font: 13px/1.6 var(--font); overflow-wrap: anywhere; resize: vertical; }
+.coop-acts, .coop-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.coop-row input, .coop-grow { flex: 1; min-width: 8rem; }
+.coop-row input { min-height: 2.4rem; }
+.coop-head { flex: none; max-height: 60%; overflow: auto; padding: 1rem 1.5rem; border-bottom: 1px solid var(--line); }
+.coop-more summary, .coop-goals summary { cursor: pointer; color: var(--sec); padding: .3rem 0; }
+.coop-more[open] summary { margin-bottom: .8rem; }
+.coop-switch { display: flex; align-items: center; gap: .6rem; padding: .35rem 0; }
+.coop-more .coop-field { margin-top: .6rem; max-width: 32rem; }
+.coop-both { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); flex: 1; min-height: 0; }
+.coop-pane { padding: 1rem 1.5rem; gap: .8rem; }
+.coop-pane + .coop-pane { border-left: 1px solid var(--line); }
+.coop-pane h3 { margin: 0; }
+.coop-talk, .coop-goals { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.coop-msg { max-width: 44rem; margin: 0 2.5rem .8rem 0; padding: .7rem .9rem; background: var(--surface); border: 1px solid var(--line); }
+.coop-msg.mine { margin: 0 0 .8rem 2.5rem; background: var(--tint); }
+.coop-msg.agent { border-style: dashed; border-color: var(--line-3); }
+.coop-text { margin: .35rem 0 0; max-width: none; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+.coop-write { display: grid; gap: .5rem; }
+.coop-write textarea { width: 100%; resize: vertical; }
+.coop-goals ul { list-style: none; margin: 0; padding: 0; }
+.coop-goals li { display: grid; gap: .45rem; max-width: none; margin: 0; padding: .75rem 0; border-bottom: 1px solid var(--line); }
+.coop-goal { color: var(--head); overflow-wrap: anywhere; }
+.coop-goals .ended .coop-goal { color: var(--mute); }
+@media (max-width: 1000px) {
+  main:has(.coop) { overflow: visible; }
+  main:has(.coop) > div, main:has(.coop) > div > div:last-child { height: auto; }
+  .coop, .coop-both { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .coop-side { border-right: 0; }
+  .coop-pane + .coop-pane { border-left: 0; border-top: 1px solid var(--line); }
+  .coop-head { max-height: none; }
+  .coop-talk { max-height: 55vh; }
+}

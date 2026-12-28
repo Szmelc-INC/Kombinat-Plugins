@@ -39,6 +39,20 @@ voice = "Paulina"
 # number 0.5-2 — how fast it speaks.
 rate = 1.0
 
+[speaker]
+# "browser" or "reverb" — who reads answers aloud: a voice installed on the computer, or Reverb-TTS, which sounds like a
+# person and needs an NVIDIA card (Setup in MODULE.md). There is one voice: when it fails,
+# the page says so and stays silent.
+engine = "browser"
+# string — the Python that has reverb-tts, an absolute path or one that starts with ~/.
+python = "~/.local/share/kombinat-tts/v-reverb/bin/python"
+# string — the directory with model/, voices/ and codec/, the same way.
+model = "~/.local/share/kombinat-tts/reverb"
+# string — a voice from voices/, without .json.
+voice = "pl_male_standard"
+# integer 10-86400 — seconds without a word after which it leaves the graphics card's memory (about 1.7 GB).
+idle_seconds = 300
+
 [listen]
 # string — the wake word as the page shows it. The switch for listening is on the page and starts off.
 name = "Claude"

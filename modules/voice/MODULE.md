@@ -1,5 +1,5 @@
 # Voice
-> Talk to Kombinat: say “Claude” or hold a button in the web panel, speak, and the text goes to the assistant or becomes a task. The answer is read aloud. Version 0.2.1; entrypoints: api, cli, and a page in the web panel.
+> Talk to Kombinat: say “Claude” or hold a button in the web panel, speak, and the text goes to the assistant or becomes a task. The answer is read aloud. Version 0.3.0; entrypoints: api, cli, worker, and a page in the web panel.
 
 ## How it works
 - Hold to talk: the button or the space bar. A press shorter than a third of a second records until the next press. The microphone is open only from the press to the end of the recording, and leaving the window ends it.
@@ -9,11 +9,12 @@
 - Length: a request is at most 1 MiB in the panel, the core and a run. As base64 that is 24 seconds of 16 kHz, 16 bit, mono. The page counts down and stops there; the next recording is added to the same text, so a longer dictation is several recordings.
 - The text lands in a field and can be corrected or typed. `Send` passes it to the assistant; with `Send at once` that happens without a second look. `Save as a task` puts it into the tasks module as an idea: the first line is the title, and a text too long for a title is kept whole as `body.prompt`.
 - Answers: the page asks for the answer every 1 to 2 seconds and reads it aloud, whole or, with `talk.read = "short"`, the assistant's short version, with a voice installed on the computer. Browsers can also offer voices that send the text to a cloud; those are never used. Without an installed voice for the language the page says so and stays silent. A new recording stops the reading.
+- A better voice (`speaker.engine = "reverb"`): the worker runs Reverb-TTS on an NVIDIA card. `say` already loads it, which takes about 10 seconds, so it is ready when the answer comes; then a sentence takes a fraction of a second. The page asks piece by piece (`speak`) and fetches the next one while one is heard. After `speaker.idle_seconds` the card's memory is free again. It is then the only voice: when it fails, the page says so and stays silent.
 - Actions the assistant proposes are shown with their details and state, and a button opens the assistant's own page, where the human decides by hand. With `talk.do_at_once`, actions of low risk (a new task, moving one, pausing) are carried out at once and the result is read (`do`); the assistant must allow it with `gates.low_risk_actors = ["module:voice"]`. High risk always waits for a click. Back on this page the new state is shown.
 - Without the assistant everything but `Send` works: dictate and save as a task. Without the recogniser the page says what is missing and the field still takes typed text.
 - Nothing is kept: no file, no history. The page holds the conversation until it is reloaded; what the assistant keeps is described there, and `New conversation` makes it forget.
 - Who: a sentence passed on from here counts as the human's own, so only `gates.human_actors` may use anything but `status`, `config` and `help`. Agents and the shared token `api` are refused.
-- Operations of the `api` entrypoint, one JSON request on stdin, `{"ok": true, "op": OP, "data": ...}` or `{"ok": false, "op": OP, "error": {"code", "message"}}` back: `status`; `config`; `hear` (`audio`: a WAV as base64; optional `wake`: `check` or `strip`) → `{text, silent, woken, seconds, took_ms}`; `say` (`text`, `locale`) → the assistant's `{turn, state}`; `turn` (`turn`) → `{turn, state, answer, speech, problem, actions}`; `do` (`turn`, `action`) → `{state, result}`; `task` (`text`) → `{task}`; `forget`.
+- Operations of the `api` entrypoint, one JSON request on stdin, `{"ok": true, "op": OP, "data": ...}` or `{"ok": false, "op": OP, "error": {"code", "message"}}` back: `status`; `config`; `hear` (`audio`: a WAV as base64; optional `wake`: `check` or `strip`) → `{text, silent, woken, seconds, took_ms}`; `say` (`text`, `locale`) → the assistant's `{turn, state}`; `turn` (`turn`) → `{turn, state, answer, speech, problem, actions}`; `speak` (`text`, at most 240 characters) → `{rate, pcm}`, 16 bit mono as base64; `do` (`turn`, `action`) → `{state, result}`; `task` (`text`) → `{task}`; `forget`.
 - Codes and exit codes: `internal` 1, `invalid` 2, `not_found` and `busy` 4, `config` 5, `forbidden` 7. The cli also exits 3: `status` when speech is not recognised yet, `hear` when nothing was heard.
 - Events: `voice.heard` (seconds, time taken, number of characters), `voice.said` (turn, number of characters), `voice.did` (turn, action), `voice.task` (task id). A sentence without the wake word makes none. They never hold sound or text. A saved task's title is in the log through the tasks module, as always.
 
@@ -39,6 +40,9 @@
 - `talk.send_at_once` (boolean, default `false`) — send without correcting first; the page has a switch for the moment.
 - `talk.do_at_once` (boolean, default `false`) — carry out proposed actions of low risk without a click.
 - `talk.read` (`all` or `short`, default `all`) — read the whole answer, or the assistant's short version.
+- `speaker.engine` (`browser` or `reverb`, default `browser`) — who reads aloud.
+- `speaker.python`, `speaker.model` (paths), `speaker.voice` (string, default `pl_male_standard`) — the Python with `reverb-tts`, its files, and one of its voices.
+- `speaker.idle_seconds` (integer 10–86400, default `300`) — when it leaves the card's memory.
 - `listen.name` (string, default `Claude`) — the wake word as the page shows it.
 - `listen.words` (array of words) — how the recogniser may write it.
 - `listen.pause_ms` (integer 300–3000, default `900`) — the silence that ends a sentence.
@@ -71,12 +75,27 @@
    ```
 
    Why this one: the large-v3 family makes fewer mistakes in Polish than `medium` and `small`; `turbo` keeps its whole encoder and shortens the decoder, so it is much faster; and 8 bits halve the file, which counts because every recording loads it. On a slow computer: `ggml-large-v3-turbo-q5_0.bin` (574 041 195 bytes, sha256 `394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2`). For another file set `recognition.model`.
-4. Grant: `modules.call`. Add `"voice:modules.call"` to `modules.grants` in `config/core.local.toml` (repeat the entries of `config/core.toml`: lists are replaced, not merged) and restart the core.
+4. Grants: `modules.call`, and `worker` for the better voice. Add `"voice:*"` to `modules.grants` in `config/core.local.toml` (repeat the entries of `config/core.toml`: lists are replaced, not merged) and restart the core.
 5. Enable: `kombinat module enable voice`.
 6. Verify: `kombinat module run voice -- status` says `recognition: ready`, and `kombinat module run voice -- hear ~/.local/share/kombinat-voice/src/samples/jfk.wav` prints a sentence (the speech is English, so set `recognition.language` to `auto` for a fair test). Then open the page and allow the microphone when the browser asks.
 7. Remove: disable the module and delete `~/.local/share/kombinat-voice`.
 
-Voices: Windows Settings, Time & language, Speech, Add voices, Polish; restart the browser afterwards.
+The better voice, for Polish or English (code Apache-2.0, model CC BY-NC 4.0: not for commercial use; about 6 GB with PyTorch):
+
+```sh
+T=~/.local/share/kombinat-tts; mkdir -p "$T/reverb/model/int8" "$T/reverb/voices" "$T/reverb/codec"
+python3 -m venv "$T/v-reverb" && "$T/v-reverb/bin/pip" install --only-binary :all: reverb-tts==1.0.1 torchaudio
+R=https://huggingface.co/software-mansion/Reverb-TTS/resolve/v1.0.0; C=https://huggingface.co/eustlb/higgs-audio-v2-tokenizer/resolve/0e3a9177c2991016b8e5e17d23aa474ee665bef2
+for f in model.safetensors config.json; do curl -fL -o "$T/reverb/model/int8/$f" "$R/model/safetensors/int8/$f"; done
+for f in tokenizer.json tokenizer_config.json chat_template.jinja; do curl -fL -o "$T/reverb/model/$f" "$R/model/$f"; done
+curl -fL -o "$T/reverb/voices/pl_male_standard.json" "$R/voices/pl_male_standard.json"
+for f in model.safetensors config.json preprocessor_config.json; do curl -fL -o "$T/reverb/codec/$f" "$C/$f"; done
+printf '%s\n' "5d57b29ecb504510eeda31c121ac6da2e3fb0bd162f222a58a5f825374edfcb5  $T/reverb/model/int8/model.safetensors" "fe7c5e8785e0a05833e1bfc3e002ec7f55af21e306b2e7154a448c1f54ccfb0d  $T/reverb/codec/model.safetensors" | sha256sum -c
+```
+
+Then `[speaker]` with `engine = "reverb"` in `config/voice.local.toml`, and restart the module.
+
+Voices of the browser: Windows Settings, Time & language, Speech, Add voices, Polish; restart the browser afterwards.
 
 ## Agent setup
 You may run `status` and tell the human what is missing. You may not use the rest: a sentence sent from here counts as the human's own. Never install the recogniser, change the grant or add yourself to `gates.human_actors` without the human. `ASSERTIONS.md` lists the invariants.

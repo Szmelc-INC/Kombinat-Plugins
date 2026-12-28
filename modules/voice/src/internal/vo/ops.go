@@ -84,6 +84,8 @@ func handle(q request) (any, error) {
 			return nil, err
 		}
 		return t.check(c.Modules.Assistant)
+	case "speak":
+		return c.speak(q.Text)
 	case "do":
 		return c.do(q)
 	case "task":
@@ -92,7 +94,7 @@ func handle(q request) (any, error) {
 		var none any
 		return map[string]any{}, ask(c.Modules.Assistant, map[string]any{"op": "forget", "conversation": conversation}, &none)
 	}
-	return nil, fail("invalid", "op must be status, config, hear, say, turn, do, task or forget")
+	return nil, fail("invalid", "op must be status, config, hear, say, turn, speak, do, task or forget")
 }
 
 func (c Config) look(id json.RawMessage) (t turn, err error) {
@@ -142,7 +144,7 @@ func (c Config) status() map[string]any {
 		"program":      c.Recognition.Program, "model": c.Recognition.Model, "language": c.Recognition.Language,
 		"assistant": map[string]string{"name": c.Modules.Assistant, "state": near[c.Modules.Assistant]},
 		"tasks":     map[string]string{"name": c.Modules.Tasks, "state": near[c.Modules.Tasks]},
-		"record":    c.Record, "talk": c.Talk, "listen": c.Listen,
+		"record":    c.Record, "talk": c.Talk, "listen": c.Listen, "speaker": c.Speaker.Engine,
 	}
 }
 
@@ -175,6 +177,7 @@ func (c Config) say(text, locale string) (any, error) {
 	if t, err = t.check(c.Modules.Assistant); err != nil {
 		return nil, err
 	}
+	c.warm()
 	emit("said", "voice", "a sentence went to "+c.Modules.Assistant, map[string]any{"turn": t.Turn, "characters": len([]rune(text))})
 	return t, nil
 }

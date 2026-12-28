@@ -51,5 +51,6 @@
   "module.voice.ui.ear.lost": "The microphone is gone, so listening stopped.",
   "module.voice.ui.say.done": "Done: {title}.",
   "module.voice.ui.say.failed": "This did not work: {title}. {result}",
-  "module.voice.ui.say.waits": "This waits for your click: {title}."
+  "module.voice.ui.say.waits": "This waits for your click: {title}.",
+  "module.voice.ui.speaker.failed": "The voice does not work, so nothing is read aloud: {why}"
 }

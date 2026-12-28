@@ -1,11 +1,11 @@
 # Voice
-> Talk to Kombinat: say “Claude” or hold a button in the web panel, speak, and the text goes to the assistant or becomes a task. The answer is read aloud. Version 0.2.0; entrypoints: api, cli, and a page in the web panel.
+> Talk to Kombinat: say “Claude” or hold a button in the web panel, speak, and the text goes to the assistant or becomes a task. The answer is read aloud. Version 0.2.1; entrypoints: api, cli, and a page in the web panel.
 
 ## How it works
 - Hold to talk: the button or the space bar. A press shorter than a third of a second records until the next press. The microphone is open only from the press to the end of the recording, and leaving the window ends it.
 - Listening (a switch on the page, off at first, remembered by the browser): the microphone stays open and the page cuts the sound into sentences by loudness and pauses (`listen.pause_ms`). `hear` with `wake: "check"` looks at the first 4 seconds of a sentence; when it does not begin with one of `listen.words` (one word may stand before, as in “hey Claude”), nothing of it is answered. A longer sentence is then recognised whole (`wake: "strip"`). The wake word alone gives a tone and 8 seconds for the sentence. After an answer the next sentence needs no wake word for `listen.follow_seconds`. It goes on on other pages of the panel and in a hidden window, with a sign in the corner; closing or reloading the panel ends it until the page `Voice` is opened again. Each sentence spoken in the room costs about 2 seconds of 8 processor threads and one run in the log.
 - Sound: the page records 16 kHz mono in the browser and builds a WAV file itself, so no converter is needed. The WAV travels inside one module run on the loopback address, and the recogniser reads it from a pipe. This module never writes sound to a disk or sends it off the computer; it is gone when the run ends. Browser speech recognition is not used, because it can send the sound to a cloud.
-- Recognition: `whisper-cli` of whisper.cpp, started for each recording. It loads its model each time; in exchange nothing holds memory between recordings and no server runs. A recording without a loud tenth of a second is not recognised at all, and a text that is only one of `recognition.ignore` counts as silence, because the model invents such sentences from noise.
+- Recognition: `whisper-cli` of whisper.cpp, started for each recording. It loads its model each time; in exchange nothing holds memory between recordings and no server runs. A recording without a loud tenth of a second is not recognised at all, and a text that is only one of `recognition.ignore` counts as silence, because the model invents such sentences from noise. With the file `recognition.speech_model` the program first looks for speech (Silero VAD) and gives nothing for noise, music or a knock; such a check takes about half a second.
 - Length: a request is at most 1 MiB in the panel, the core and a run. As base64 that is 24 seconds of 16 kHz, 16 bit, mono. The page counts down and stops there; the next recording is added to the same text, so a longer dictation is several recordings.
 - The text lands in a field and can be corrected or typed. `Send` passes it to the assistant; with `Send at once` that happens without a second look. `Save as a task` puts it into the tasks module as an idea: the first line is the title, and a text too long for a title is kept whole as `body.prompt`.
 - Answers: the page asks for the answer every 1 to 2 seconds and reads it aloud, whole or, with `talk.read = "short"`, the assistant's short version, with a voice installed on the computer. Browsers can also offer voices that send the text to a cloud; those are never used. Without an installed voice for the language the page says so and stays silent. A new recording stops the reading.
@@ -29,6 +29,7 @@
 - `enabled` (boolean, default `false`) — whether the module is on before any `kombinat module enable` or `disable` ran.
 - `recognition.program` (path, default `~/.local/share/kombinat-voice/whisper-cli`) — whisper.cpp's `whisper-cli`; absolute or starting with `~/`.
 - `recognition.model` (path, default `~/.local/share/kombinat-voice/ggml-large-v3-turbo-q8_0.bin`) — its model file.
+- `recognition.speech_model` (path, default `~/.local/share/kombinat-voice/silero-vad.bin`) — the small model that finds speech; `""` or a missing file turns that off.
 - `recognition.language` (`pl`, `en` or `auto`, default `pl`) — the language you speak and get answers in. With `auto` the answers follow the panel's language.
 - `recognition.threads` (integer 0–64, default `0`) — processor threads; `0` takes up to 8.
 - `recognition.timeout_seconds` (integer 1–28, default `26`) — when to give up; the core ends every run after 30 seconds.
@@ -58,6 +59,7 @@
    cmake -B "$D/build-cpu" -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF
    cmake --build "$D/build-cpu" --target whisper-cli -j 8
    cp "$D/build-cpu/bin/whisper-cli" "$D/whisper-cli"
+   cp "$D/src/models/for-tests-silero-v6.2.0-ggml.bin" "$D/silero-vad.bin"
    ```
 
    With an NVIDIA card and the CUDA toolkit (`nvcc --version` answers) add `-DGGML_CUDA=ON` to the first `cmake`. The driver alone is not enough to build. Without the toolkit it runs on the processor.

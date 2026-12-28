@@ -138,7 +138,8 @@ func (c Config) status() map[string]any {
 	near := reach(c.Modules.Assistant, c.Modules.Tasks)
 	return map[string]any{
 		"ready": c.missing() == "", "missing": c.missing(),
-		"program": c.Recognition.Program, "model": c.Recognition.Model, "language": c.Recognition.Language,
+		"finds_speech": c.finder(),
+		"program":      c.Recognition.Program, "model": c.Recognition.Model, "language": c.Recognition.Language,
 		"assistant": map[string]string{"name": c.Modules.Assistant, "state": near[c.Modules.Assistant]},
 		"tasks":     map[string]string{"name": c.Modules.Tasks, "state": near[c.Modules.Tasks]},
 		"record":    c.Record, "talk": c.Talk, "listen": c.Listen,
@@ -330,6 +331,9 @@ func printStatus(out io.Writer, d map[string]any) {
 		speech = fmt.Sprintf("the %v is missing at %v (Setup in MODULE.md)", d["missing"], d[d["missing"].(string)])
 	}
 	fmt.Fprintf(out, "recognition: %s\n", speech)
+	if d["finds_speech"] == false {
+		fmt.Fprintln(out, "noise: may become words, the file recognition.speech_model is missing (Setup in MODULE.md)")
+	}
 	words := map[string]string{"ok": "ready", "off": "not running", "grant": "out of reach: the human must grant voice:modules.call"}
 	for _, k := range []string{"assistant", "tasks"} {
 		m := d[k].(map[string]string)

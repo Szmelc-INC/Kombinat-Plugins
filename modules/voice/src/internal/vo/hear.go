@@ -122,6 +122,12 @@ func (c Config) missing() string {
 	return ""
 }
 
+// finder says whether the model that tells speech from other sound is there.
+func (c Config) finder() bool {
+	info, err := os.Stat(home(c.Recognition.SpeechModel))
+	return c.Recognition.SpeechModel != "" && err == nil && info.Mode().IsRegular() && info.Size() > 0
+}
+
 // hear turns one recording into text. The sound goes to the program through a
 // pipe: it is never written to a disk. With wake "check" only its beginning is
 // looked at, and without the wake word the text goes nowhere; with "strip" the
@@ -180,6 +186,9 @@ func (c Config) recognise(wav []byte, more ...string) (string, error) {
 	}
 	args := []string{"-m", home(c.Recognition.Model), "-l", c.Recognition.Language, "-t", strconv.Itoa(threads), "-nt", "-np", "-sns"}
 	args = append(args, more...)
+	if c.finder() {
+		args = append(args, "--vad", "-vm", home(c.Recognition.SpeechModel))
+	}
 	if c.Recognition.Prompt != "" {
 		args = append(args, "--prompt", c.Recognition.Prompt)
 	}

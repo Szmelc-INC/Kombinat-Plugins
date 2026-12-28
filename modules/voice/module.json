@@ -1,7 +1,7 @@
 {
   "name": "voice",
   "display_name": "Voice",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Talk to Kombinat: push to talk or a wake word in the web panel, speech recognised on this computer by whisper.cpp, the text sent to the assistant or saved as a task, and the answer read aloud. Only actions of low risk can run without a click, and only when the human switched that on.",
   "depends": [],
   "provides": {
@@ -26,6 +26,7 @@
       "enabled",
       "recognition.program",
       "recognition.model",
+      "recognition.speech_model",
       "recognition.language",
       "recognition.threads",
       "recognition.timeout_seconds",

@@ -75,6 +75,11 @@ expect 0 v hear "$root/word.wav"
 [[ $(cut -d' ' -f1 "$root/got") == $(sha256sum <"$root/word.wav" | cut -d' ' -f1) ]] || fail "the recogniser got other sound"
 [[ $(tail -n 2 "$root/args" | tr '\n' ' ') == '-f - ' ]] || fail "the sound must come through a pipe"
 grep -qx pl "$root/args" || fail "no language"
+! grep -qx -- --vad "$root/args" || fail "speech is looked for without its model"
+has 'Dodaj'
+echo model >"$root/vad.bin"
+config="{speech_model: \"$root/vad.bin\"}" expect 0 v hear "$root/word.wav"
+[[ $(grep -x -A2 -- --vad "$root/args" | tr '\n' ' ') == "--vad -vm $root/vad.bin " ]] || fail "speech is not looked for"
 expect 3 v hear "$root/silence.wav"
 has 'nothing heard'
 echo 'Dziękuję za oglądanie!' >"$root/text"

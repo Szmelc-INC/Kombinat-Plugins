@@ -1,7 +1,7 @@
 {
   "name": "workflows",
   "display_name": "Workflows",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Runs workflows written as data: agent steps, checks, bounded loops and human gates, up to whole projects in stages the human accepts one by one; agents run as jobs of the worker, under its limits and stamps.",
   "depends": [],
   "provides": {
@@ -57,6 +57,7 @@
       "modules.worker",
       "modules.dispatcher",
       "modules.notifications",
+      "modules.assertions",
       "engine.recheck_seconds",
       "limits.max_jobs",
       "limits.parallel",

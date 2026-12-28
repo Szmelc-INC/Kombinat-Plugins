@@ -103,8 +103,12 @@ func isUnknown(err error) bool { return errors.Is(err, errUnknown) }
 
 // run runs another module's cli. Its refusal is a result, not an error.
 func (b *bus) run(ctx context.Context, module string, args []string, stdin string) (result, error) {
+	return b.enter(ctx, module, "cli", args, stdin)
+}
+
+func (b *bus) enter(ctx context.Context, module, entrypoint string, args []string, stdin string) (result, error) {
 	var res result
-	req := map[string]any{"entrypoint": "cli", "args": args}
+	req := map[string]any{"entrypoint": entrypoint, "args": args}
 	if stdin != "" {
 		req["stdin"] = stdin
 	}
@@ -168,6 +172,44 @@ func (b *bus) enqueue(ctx context.Context, module string, args []string, prompt 
 	}
 	v, err = readJob(module, res.Stdout)
 	return v, false, err
+}
+
+// verdict is what the assertions module says about one assertion.
+type verdict struct {
+	Verdict  string `json:"verdict"`
+	Evidence string `json:"evidence"`
+	Head     string `json:"head"`
+}
+
+// assert asks for one verdict. Whatever goes wrong is "unknown": no answer is never a yes.
+func (b *bus) assert(ctx context.Context, module, request string) verdict {
+	unknown := func(why string) verdict { return verdict{Verdict: "unknown", Evidence: line(why, 600)} }
+	if module == "" {
+		return unknown("no assertions module (modules.assertions)")
+	}
+	res, err := b.enter(ctx, module, "api", nil, request)
+	if err != nil {
+		return unknown(err.Error())
+	}
+	var doc struct {
+		OK    bool    `json:"ok"`
+		Data  verdict `json:"data"`
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(res.Stdout), &doc); err != nil {
+		return unknown(res.refusal(module).Error())
+	}
+	if !doc.OK || res.ExitCode != 0 {
+		return unknown(module + ": " + doc.Error.Message)
+	}
+	v := doc.Data
+	if v.Verdict != "true" && v.Verdict != "false" {
+		v.Verdict = "unknown"
+	}
+	v.Evidence, v.Head = line(v.Evidence, 600), line(v.Head, 64)
+	return v
 }
 
 // find looks for a job by the token in its title.

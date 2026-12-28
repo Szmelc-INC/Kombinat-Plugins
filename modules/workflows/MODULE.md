@@ -1,5 +1,5 @@
 # Workflows
-> Workflows written as data: agent steps, checks, bounded loops and human gates, up to whole projects in stages that the human accepts one by one. Agents run as jobs of the worker, under its limits and stamps. Version 0.2.0; entrypoints: api, cli, worker.
+> Workflows written as data: agent steps, checks, bounded loops and human gates, up to whole projects in stages that the human accepts one by one. Agents run as jobs of the worker, under its limits and stamps. Version 0.3.0; entrypoints: api, cli, worker.
 
 ## How it works
 - Library: definitions as JSON. Built in: `staged-project`, `code-change`, `code-review`, `research`, `write`. A saved definition (`save`) with the same name hides the built-in one until `forget`.
@@ -15,9 +15,17 @@
 - `inputs[]`: `name` (letters, digits, spaces), `label`, `type` (`line`, `text`, `number`, `yesno`, `choice` with `choices`), `required`, `default`.
 - Every step: `id`, `kind`, `title`, `section` (a heading on the page), `after` (earlier steps of the same block; left out: the step before; `[]`: starts at once, so steps can run side by side), `when` (a condition; skipped when it does not hold).
 - `agent` (the default kind): `prompt`, `skill`, `test` (an acceptance test the agent runs itself), `needs` (`none`, `read`, `full`), `agent`, `model`, `effort`, `role`, `complexity` (1–5), `output` (`text`, `json`, `yesno`), `retries`, `start` (`manual`: the human starts it), `review` (the human accepts it or asks for changes), `on_fail` (`stop`, `continue`, `wait`; the default is `wait` with `review`, else `stop`), `tools` (the name of a set of MCP servers), `keep_session` (`true`: done again, it goes on with its conversation).
-- `gate`: `message`; the human goes on or stops the run. `check`: `condition`, `on_fail`. `loop`: `steps`, `until`, `max`, `on_exhausted` (`fail`, `continue`). `foreach`: `items`, `max`, `parallel`, `steps`.
+- `gate`: `message`; the human goes on or stops the run. `check`: `condition` or `assert` (see below), `on_fail`. `loop`: `steps`, `until`, `max`, `on_exhausted` (`fail`, `continue`). `foreach`: `items`, `max`, `parallel`, `steps`.
 - Conditions: `{"left", "op", "right"}` with `equals`, `not_equals`, `contains`, `not_contains`, `matches`, `empty`, `not_empty`, `gt`, `lt`, `yes`, `no`; or `{"all": […]}`, `{"any": […]}`.
-- `{{NAME}}` in texts: an input, a step's answer (`{{plan.files.0}}` inside JSON), `{{run.id}}`, `{{run.title}}`, `{{run.dir}}`, `{{run.papers}}`, `{{item}}`, `{{loop.n}}`. After a loop a name means its last round, after a foreach the list of all. Filters: `|default:TEXT`, `|note` (the human's words on that step), `|raw` (no data frame). A value that is not there is empty.
+- `{{NAME}}` in texts: an input, a step's answer (`{{plan.files.0}}` inside JSON), `{{run.id}}`, `{{run.title}}`, `{{run.dir}}`, `{{run.papers}}`, `{{run.started}}` (a time), `{{item}}`, `{{loop.n}}`. After a loop a name means its last round, after a foreach the list of all. Filters: `|default:TEXT`, `|note` (the human's words on that step), `|raw` (no data frame). A value that is not there is empty.
+
+### Checks of the world
+A `condition` compares what agents said. An `assert` asks the `assertions` module, which looks at the computer with plain code. Before a step it is a precondition, after it a postcondition; its text fields may hold `{{NAME}}`, only `matches` may not.
+- `{"id": "tests", "kind": "check", "assert": {"name": "tests-pass"}}`: an assertion of the human's config there, the only way to a command.
+- `{"kind": "file", "path": "docs/plan.md", "matches": "(?m)^# "}`, `{"kind": "json", "path": "out.json"}`, `{"kind": "git", "clean": true, "since": "{{run.started}}"}`, `{"kind": "port", "port": 8080}`; `"not": true` asks for the opposite. The directory is the run's.
+- Only `true` lets the step pass. `false`, and `unknown` with its reason (no module, no permission, no time), fail the step by its `on_fail`; other runs and side branches with their own `on_fail` go on.
+- Later steps read `{{ID.verdict}}` (`true`, `false`, `unknown`), `{{ID.evidence}}` and, of git, `{{ID.head}}`, a commit that a later check may name in `since`. With `on_fail: "continue"` in a loop, `until` can ask for `{{ID.verdict}}` equals `true`.
+- A check costs no agent job. It is asked again after a restart, so a named command must bear a second run.
 
 ### Programs and conversations
 Both need a worker and a dispatcher that know the options (`kombinat module run worker -- help` lists `--tools`) and an agent whose driver can do them, which today is `claude`. A step that does not ask for them runs as before.
@@ -43,7 +51,7 @@ Both need a worker and a dispatcher that know the options (`kombinat module run 
 - Events: `workflows.created`, `.started`, `.job`, `.step`, `.waiting`, `.begun`, `.approved`, `.rejected`, `.reopened`, `.retried`, `.noted`, `.paused`, `.resumed`, `.stopped`, `.done`, `.failed`. Waiting, paused by the budget, done and failed also become notifications.
 - Page (`ui/page.js`): what waits for the human first, the stages with their reports and decisions, the handoff, the library with a form per workflow, and the definition as JSON.
 
-### Limits of 0.2.0
+### Limits of 0.3.0
 - A worker job is one prompt and one answer. Without `keep_session` an agent that is asked again starts anew, with its last report and the human's remarks. There is no terminal to type into.
 - Agents with `needs` `none` or `read` see their prompt only, not the project's files, and with `tools` what the set's servers show them.
 - No block editor, no workflow inside a workflow, no cost limit in money (the worker reports no cost).
@@ -53,7 +61,7 @@ Both need a worker and a dispatcher that know the options (`kombinat module run 
 - `enabled` (boolean, default `false`) — whether the module is on before any `kombinat module enable` or `disable` ran.
 - `agents.text` (string, default `"auto"`) — the agent of steps that only read their prompt; a step, a run or a definition may name another.
 - `agents.full` (string, default `"auto"`) — the agent of steps that work in the directory; a named one must have full access in the fleet.
-- `modules.worker` (string, default `"worker"`), `modules.dispatcher` (string, default `"dispatcher"`; `""` = none), `modules.notifications` (string, default `"notifications"`; `""` = none).
+- `modules.worker` (string, default `"worker"`), `modules.dispatcher` (string, default `"dispatcher"`; `""` = none), `modules.notifications` (string, default `"notifications"`; `""` = none), `modules.assertions` (string, default `"assertions"`; `""` = none: checks with `assert` never hold).
 - `engine.recheck_seconds` (integer 5–3600, default `30`) — how often a job is looked at without an event.
 - `limits.max_jobs` (integer 1–1000, default `200`) — the ceiling of a run's `max_jobs`.
 - `limits.parallel` (integer 1–16, default `4`) — jobs of one run open at once.
@@ -66,7 +74,7 @@ Both need a worker and a dispatcher that know the options (`kombinat module run 
 - `gates.human_actors` (array, default `["cli", "web", "tui"]`) — who counts as the human.
 
 ## Setup
-- Prerequisites: Go to build; `worker` with its loop running, `fleet` with agents, `approvals` for steps in a directory; `dispatcher` for `auto`; `notifications` for messages.
+- Prerequisites: Go to build; `worker` with its loop running, `fleet` with agents, `approvals` for steps in a directory; `dispatcher` for `auto`; `notifications` for messages; `assertions` for checks with `assert`.
 - Grants: add `"workflows:*"` to `modules.grants` in `config/core.local.toml` (repeat the entries of `config/core.toml`: lists are replaced, not merged) and restart the core. `worker` runs the engine, `modules.call` reaches the modules, `events.read` wakes it at once.
 - Steps in a directory: in `config/worker.local.toml` set `[workdir]` `roots` to the project roots and `actors` to `["cli", "web", "tui", "module:workflows"]`. For `auto` agents add `module:dispatcher` there, and `module:workflows` to `gates.dir_actors` in `config/dispatcher.local.toml`.
 - Steps with `tools`: define the set in `config/worker.local.toml` (`[[tools.servers]]`, see the worker's MODULE.md) and set `[tools]` `actors` to `["cli", "web", "tui", "module:workflows"]`. For `auto` agents add `module:dispatcher` there, and `module:workflows` to `gates.tools_actors` in `config/dispatcher.local.toml`. `keep_session` needs no setting.

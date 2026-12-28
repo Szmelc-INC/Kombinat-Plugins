@@ -45,6 +45,7 @@ const (
 	stStart, stReady, stSending         = "start", "ready", "sending"
 	stRunning, stReview, stGate, stDone = "running", "review", "gate", "done"
 	stFailed, stSkipped, stCancelled    = "failed", "skipped", "cancelled"
+	stChecking                          = "checking" // asked of the assertions module
 )
 
 // StepState is one execution of one step.
@@ -54,6 +55,7 @@ type StepState struct {
 	Attempt  int    `json:"attempt,omitempty"` // technical retries in this round
 	Items    []any  `json:"items,omitempty"`   // of a foreach
 	Job      *Job   `json:"job,omitempty"`
+	Probe    string `json:"probe,omitempty"`   // of a checking step: tells its answer from one that came too late
 	Value    any    `json:"value,omitempty"`   // the answer as later steps read it
 	Report   string `json:"report,omitempty"`  // the answer, or a gate's message, as text
 	Note     string `json:"note,omitempty"`    // the human's words on the last decision
@@ -231,7 +233,7 @@ func (r *Run) lookup(ref, prefix string) value {
 	head, rest, _ := strings.Cut(path, ".")
 	switch head {
 	case "run":
-		return value{v: map[string]string{"id": strconv.FormatInt(r.ID, 10), "title": r.Title, "dir": r.Dir, "papers": r.Papers}[rest]}
+		return value{v: map[string]string{"id": strconv.FormatInt(r.ID, 10), "title": r.Title, "dir": r.Dir, "papers": r.Papers, "started": r.Started}[rest]}
 	case "loop", "item":
 		parts := strings.Split(strings.TrimSuffix(prefix, "/"), "/")
 		for i := len(parts) - 2; i >= 0; i -= 2 {

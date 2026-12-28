@@ -9,6 +9,7 @@ import (
 	"os/signal"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -29,11 +30,17 @@ type engine struct {
 	fresh  map[string]bool      // tokens written down in this turn
 	quiet  map[int64]time.Time  // ended runs and drafts, by the time of their file
 	events []event
+
+	mu      sync.Mutex
+	probing map[string]bool // checks of the world on their way, by token
+	probed  []outcome       // their answers
 }
+
+const maxProbes = 4 // checks of the world on their way at once
 
 func newEngine(c Config, s Store, b *bus, log func(string, ...any)) *engine {
 	b.dispatcher = c.Modules.Dispatcher
-	return &engine{c: c, store: s, bus: b, log: log, t: texts(c.Output.Locale), polled: map[string]time.Time{}, fresh: map[string]bool{}, quiet: map[int64]time.Time{}}
+	return &engine{c: c, store: s, bus: b, log: log, t: texts(c.Output.Locale), polled: map[string]time.Time{}, fresh: map[string]bool{}, quiet: map[int64]time.Time{}, probing: map[string]bool{}}
 }
 
 // ---- deciding ---------------------------------------------------------------------------
@@ -123,6 +130,10 @@ func (e *engine) enter(r *Run, s *Step, st *StepState, prefix string) {
 		st.Status, st.Report, st.Note = stGate, r.render(s.Message, prefix, false, e.c.Limits.ValueMaxBytes), ""
 		e.waiting(r, s, p, "gate")
 	case "check":
+		if s.Assert != nil {
+			st.Round, st.Status, st.Probe = st.Round+1, stChecking, token(r.ID)
+			return
+		}
 		ok := r.holds(s.Condition, prefix)
 		st.Value = ok
 		if ok || s.OnFail == "continue" {
@@ -211,7 +222,7 @@ func (r *Run) halt(status, why string) {
 		if st.Job != nil {
 			r.Cancels = append(r.Cancels, st.Job)
 			st.Job, st.Status = nil, stCancelled
-		} else if st.Status == stReady {
+		} else if st.Status == stReady || st.Status == stChecking {
 			st.Status = stCancelled
 		}
 	}
@@ -224,6 +235,122 @@ func (r *Run) halt(status, why string) {
 		r.Coord.Queue, r.Coord.Told = append(r.Coord.Told, r.Coord.Queue...), nil
 		r.Coord.Held = true
 	}
+}
+
+// ---- checks of the world ---------------------------------------------------------------------
+
+// probe is one question for the assertions module. Asking twice does no harm,
+// so after a crash a step that still checks simply asks again.
+type probe struct {
+	run         int64
+	step, token string
+	body, why   string // the request, or why there is none
+}
+
+// probes names the checks whose turn has come. They run beside the turns, so a
+// slow one holds nothing but its own step.
+func (e *engine) probes(r *Run) []probe {
+	var out []probe
+	if r.Status != runRunning {
+		return nil
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, p := range r.paths() {
+		st, s := r.Steps[p], r.Definition.find(p)
+		if st.Status != stChecking || e.probing[st.Probe] || len(e.probing) >= maxProbes || s == nil || s.Assert == nil {
+			continue
+		}
+		e.probing[st.Probe] = true
+		body, err := r.question(s.Assert, strings.TrimSuffix(p, s.ID))
+		x := probe{run: r.ID, step: p, token: st.Probe, body: body}
+		if err != nil {
+			x.why = err.Error()
+		}
+		out = append(out, x)
+	}
+	return out
+}
+
+// question builds the request. A value that turns out empty must not leave a weaker question behind.
+func (r *Run) question(a *Assert, prefix string) (string, error) {
+	q := map[string]any{"op": "check", "dir": r.Dir}
+	if a.Name != "" {
+		q["name"] = a.Name
+	} else {
+		own := *a
+		for key, text := range map[string]*string{"path": &own.Path, "since": &own.Since} {
+			if *text == "" {
+				continue
+			}
+			if *text = strings.TrimSpace(r.render(*text, prefix, false, 1000)); *text == "" {
+				return "", fail("invalid", "%s is empty: the step it names gave no such value", key)
+			}
+		}
+		q["assert"] = own
+	}
+	raw, err := json.Marshal(q)
+	return string(raw), err
+}
+
+func (e *engine) probe(ctx context.Context, x probe) {
+	v := verdict{Verdict: "unknown", Evidence: x.why}
+	if x.why == "" {
+		v = e.bus.assert(ctx, e.c.Modules.Assertions, x.body)
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if ctx.Err() != nil {
+		delete(e.probing, x.token) // the engine stops: the next one asks again
+		return
+	}
+	e.probed = append(e.probed, outcome{run: x.run, step: x.step, token: x.token, verdict: &v})
+}
+
+// answers takes the verdicts that have come.
+func (e *engine) answers() (got []outcome) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	got, e.probed = e.probed, nil
+	for _, o := range got {
+		delete(e.probing, o.token)
+	}
+	return got
+}
+
+// await waits for the next verdict; false when none is on its way.
+func (e *engine) await(ctx context.Context) bool {
+	for ctx.Err() == nil {
+		e.mu.Lock()
+		come, more := len(e.probed) > 0, len(e.probing) > 0
+		e.mu.Unlock()
+		if come || !more {
+			return come
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	return false
+}
+
+// checked notes a verdict. Only true lets the step pass.
+func (e *engine) checked(r *Run, o *outcome) bool {
+	st, s := r.Steps[o.step], r.Definition.find(o.step)
+	if st == nil || s == nil || st.Status != stChecking || st.Probe != o.token {
+		return false // stopped or done again meanwhile
+	}
+	v := o.verdict
+	st.Probe, st.Report = "", v.Verdict+": "+v.Evidence
+	st.Value = map[string]any{"verdict": v.Verdict, "evidence": v.Evidence, "head": v.Head}
+	if v.Verdict == "true" || s.OnFail == "continue" {
+		st.Status, st.Finished = stDone, now()
+		return true
+	}
+	why := "the assertion is false: "
+	if v.Verdict != "false" {
+		why = "the assertion cannot be decided, which counts as not held: "
+	}
+	e.failed(r, s, st, o.step, why+v.Evidence)
+	return true
 }
 
 // ---- jobs ------------------------------------------------------------------------------------
@@ -442,6 +569,8 @@ type outcome struct {
 	answer string
 	err    error
 	refuse bool // the module said no; asking again changes nothing
+
+	verdict *verdict // set for the answer to a check of the world
 }
 
 type taken struct {
@@ -462,8 +591,10 @@ func (e *engine) turn(ctx context.Context, hot map[int64]bool) (bool, error) {
 	var looks []outcome
 	var drops []taken
 	var paper []papers
+	var checks []probe
 	err := e.each(func(r *Run) {
 		e.advance(r)
+		checks = append(checks, e.probes(r)...)
 		s := e.sends(r)
 		asks = append(asks, s...)
 		look := func(p string, st *StepState) {
@@ -491,6 +622,9 @@ func (e *engine) turn(ctx context.Context, hot map[int64]bool) (bool, error) {
 			paper = append(paper, papers{r.ID, r.PapersRoot, r.Papers, files, sum})
 		}
 	})
+	for _, x := range checks {
+		go e.probe(ctx, x)
+	}
 	if err != nil {
 		return false, err
 	}
@@ -500,7 +634,7 @@ func (e *engine) turn(ctx context.Context, hot map[int64]bool) (bool, error) {
 	for _, p := range paper {
 		wrote[p.run] = writePapers(p.dir, p.folder, p.files)
 	}
-	var got []outcome
+	got := e.answers()
 	for i := range asks {
 		if ctx.Err() != nil {
 			break
@@ -551,6 +685,8 @@ func (e *engine) turn(ctx context.Context, hot map[int64]bool) (bool, error) {
 			if o := &got[i]; o.send != nil && o.send.run == r.ID {
 				e.sent(r, o)
 				touched = true
+			} else if o.verdict != nil && o.run == r.ID {
+				touched = e.checked(r, o) || touched
 			} else if o.send == nil && o.run == r.ID {
 				touched = e.looked(r, o) || touched
 			}
@@ -896,7 +1032,7 @@ func tickOnce(c Config, s Store) error {
 	e := newEngine(c, s, b, func(format string, a ...any) { said = append(said, fmt.Sprintf(format, a...)) })
 	for range 4 {
 		moved, terr := e.turn(ctx, nil)
-		if err = terr; err != nil || !moved {
+		if err = terr; err != nil || (!e.await(ctx) && !moved) {
 			break
 		}
 	}

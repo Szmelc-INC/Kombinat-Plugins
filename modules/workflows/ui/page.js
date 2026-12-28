@@ -1,7 +1,7 @@
 // Workflows page: runs and the library on the left, one run, a form or a definition on the right.
 // Reports, titles and notes are data from agents and people: they only ever become text nodes.
 const RUN_MARKS = { draft: 'needs', running: 'working', paused: 'idle', done: 'done', failed: 'failed', stopped: 'idle' };
-const STEP_MARKS = { start: 'needs', review: 'needs', gate: 'needs', running: 'working', sending: 'working', ready: 'working', done: 'done', failed: 'failed' };
+const STEP_MARKS = { start: 'needs', review: 'needs', gate: 'needs', running: 'working', sending: 'working', checking: 'working', ready: 'working', done: 'done', failed: 'failed' };
 const LOOK_MS = 10000;
 
 export default async function mount(root, ctx) {
@@ -228,6 +228,7 @@ export default async function mount(root, ctx) {
       s.note && h('p.small', {}, t('ui.yournote', { note: s.note })),
       waits && h('div.wf-decide', {}, note(key, t('ui.note')), h('div.wf-acts', {}, acts)),
       s.reopens && fold(key + ':reopen', t('ui.reopen'), h('div.wf-decide', {}, note(key, t('ui.notereopen')), h('div.wf-acts', {}, sure(t('ui.reopen'), () => act('reopen', { step: s.path, note: said(key) }, key))))),
+      s.assert && fold(key + ':assert', t('ui.assert'), h('pre.out', {}, JSON.stringify(s.assert, null, 2))),
       s.prompt && fold(key + ':prompt', [t('ui.instructions'), s.skill && ` · ${s.skill}`], h('pre.out', {}, s.prompt), s.test && h('p.small', {}, t('ui.test', { test: s.test }))));
   }
 

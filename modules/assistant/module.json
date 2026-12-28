@@ -1,7 +1,7 @@
 {
   "name": "assistant",
   "display_name": "Assistant",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Talk to Kombinat in plain words: a sentence comes in, an answer comes out, and what would change something is proposed as an action from a closed list and carried out only after the human confirms it. The shared brain behind the panel page, Discord and voice.",
   "depends": [],
   "provides": {
@@ -53,7 +53,8 @@
       "modules.schedule",
       "modules.workflows",
       "gates.talk_actors",
-      "gates.confirm_actors"
+      "gates.confirm_actors",
+      "gates.low_risk_actors"
     ]
   },
   "entrypoints": {

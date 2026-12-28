@@ -55,6 +55,7 @@ type Config struct {
 	Gates struct {
 		Talk    []string `json:"talk_actors"`
 		Confirm []string `json:"confirm_actors"`
+		LowRisk []string `json:"low_risk_actors"`
 	} `json:"gates"`
 
 	masks []*regexp.Regexp
@@ -103,6 +104,7 @@ func loadConfig() (Config, error) {
 	m.Approvals, m.Proposals, m.Schedule, m.Workflows = "approvals", "proposals", "schedule", "workflows"
 	c.Gates.Talk = []string{"cli", "web", "tui", "module:discord", "module:voice"}
 	c.Gates.Confirm = []string{"cli", "web", "tui"}
+	c.Gates.LowRisk = []string{}
 	if raw := os.Getenv("KOMBINAT_CONFIG"); raw != "" {
 		if err := json.Unmarshal([]byte(raw), &c); err != nil {
 			return c, fail("config", "KOMBINAT_CONFIG: %v", err)
@@ -161,7 +163,7 @@ func (c *Config) check() error {
 			return fail("config", "%s: %q is not another module's name", key, v)
 		}
 	}
-	for key, list := range map[string][]string{"gates.talk_actors": c.Gates.Talk, "gates.confirm_actors": c.Gates.Confirm} {
+	for key, list := range map[string][]string{"gates.talk_actors": c.Gates.Talk, "gates.confirm_actors": c.Gates.Confirm, "gates.low_risk_actors": c.Gates.LowRisk} {
 		for _, a := range list {
 			if !actorRe.MatchString(a) {
 				return fail("config", "%s: %q is not an actor name", key, a)
@@ -169,7 +171,7 @@ func (c *Config) check() error {
 		}
 	}
 	if slices.Contains(c.Gates.Confirm, "module:voice") {
-		return fail("config", "gates.confirm_actors: module:voice may never confirm")
+		return fail("config", "gates.confirm_actors: module:voice may never confirm everything; gates.low_risk_actors is for it")
 	}
 	c.masks = nil
 	for _, p := range c.Redact.Patterns {

@@ -91,7 +91,7 @@ func handle(q request) (any, error) {
 	if q.Op == "status" {
 		return map[string]any{"engine": s.alive(), "agent": c.Agent.Name, "via": c.Agent.Via, "actions": c.Actions.Allow, "can_confirm": allowed(c.Gates.Confirm)}, nil
 	}
-	if q.Op == "confirm" && !allowed(c.Gates.Confirm) {
+	if q.Op == "confirm" && !allowed(c.Gates.Confirm) && !allowed(c.Gates.LowRisk) {
 		return nil, fail("forbidden", "%s may not confirm (gates.confirm_actors)", actor())
 	}
 	if q.Op != "confirm" && !allowed(c.Gates.Talk) {
@@ -126,7 +126,7 @@ func handle(q request) (any, error) {
 		}
 		return x.view(), nil
 	case "confirm":
-		return s.confirm(q)
+		return s.confirm(q, !allowed(c.Gates.Confirm))
 	}
 	return s.reject(q)
 }
@@ -301,8 +301,12 @@ func (s Store) reject(q request) (any, error) {
 
 // confirm hands a proposal to the engine and waits for the deed. What the engine
 // did not begin in time is taken back, so nothing happens long after the button.
-func (s Store) confirm(q request) (any, error) {
+// confirm with lowOnly is for an actor of gates.low_risk_actors.
+func (s Store) confirm(q request, lowOnly bool) (any, error) {
 	k, name, v, err := s.decide(q.Action, func(a *Action, l string) error {
+		if lowOnly && a.Risk != riskLow {
+			return fail("forbidden", "%s may confirm actions of low risk only (gates.low_risk_actors)", actor())
+		}
 		if subtle.ConstantTimeCompare([]byte(a.Digest), []byte(q.Digest)) != 1 || a.digest() != a.Digest {
 			return fail("conflict", "the digest is not the one of this action: show it again")
 		}

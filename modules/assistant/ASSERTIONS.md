@@ -1,7 +1,7 @@
 # Assistant — assertions
 > Deterministic invariants that gate every action.
 
-- Precondition: nothing changes in another module without a confirmation by an actor of `gates.confirm_actors`, with the digest of what was shown, before the proposal expires; it works once. `module:voice` as a confirming actor is an invalid configuration.
+- Precondition: nothing changes in another module without a confirmation by an actor of `gates.confirm_actors`, with the digest of what was shown, before the proposal expires; it works once. An actor of `gates.low_risk_actors` (none by default) confirms the same way, but only actions of low risk. `module:voice` in `gates.confirm_actors` is an invalid configuration.
 - Precondition: only kinds of the closed list are proposed, only while the module that carries them out runs, and gated ones only while that module's own `gates.human_actors` lists `module:assistant`.
 - Precondition: arguments are decoded strictly; an unknown field, a wrong type or a value outside its list leaves the action out, with the reason in `problem`.
 - Invariant: `title` and `details` come from the checked arguments and from the modules, never from the model's prose.

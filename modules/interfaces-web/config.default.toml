@@ -17,7 +17,7 @@ session_hours = 168
 [ui]
 # string — language before the human picks one: "en" or "pl".
 locale = "en"
-# string — theme before the human picks one: "dark" or "light".
+# string — theme before the human picks one: "dark", "light" or "signal".
 theme = "dark"
 # integer, 1 to 3600 — seconds between two looks at the event log.
 pulse_seconds = 3

@@ -1,0 +1,46 @@
+# Policies — exhaustive defaults.
+# Every key the code reads appears here; runtime values come from the core config store.
+enabled = false
+
+[risk]
+# array of 4 needs (nothing, stamp, never), for risk 0, 1, 2 and 3 — a higher risk must not need less.
+# 0 only looks, 1 changes something, 2 runs something, 3 cannot be taken back or leaves this computer.
+needs = ["nothing", "stamp", "stamp", "stamp"]
+# stamp or never — what an action needs that no list below names.
+unknown = "stamp"
+
+# arrays of actions — the risk of each: a name (mail.send) or everything below one (mail.*). The most specific
+# entry wins; the same entry at two risks counts as the higher one. A bare * is refused.
+[actions]
+risk_0 = ["read"]
+risk_1 = ["write"]
+risk_2 = ["exec"]
+risk_3 = []
+
+# array of tables — other rules for one actor; the empty entry makes none, and a list of yours replaces it.
+[[exceptions]]
+# string — one actor as the core names it: cli, web, api, module:wiki. No patterns.
+actor = ""
+# string — a name or NAME.*, as in [actions].
+action = ""
+# nothing, stamp or never — what the action needs from this actor. Of several matching entries the strictest counts.
+need = ""
+# integer 0-3 — the highest risk at which the entry may ask for less than risk.needs; asking for more works at every risk.
+# Required unless need = "never".
+up_to_risk = 0
+# string — a reason, repeated in the answer.
+why = ""
+
+[gates]
+# array of actor names — who may run the preview, and whose word on `actor` is believed.
+human_actors = ["cli", "web", "tui"]
+# array of actor names — modules whose word on `actor` is believed too: those that check themselves whom they serve.
+vouch_actors = []
+
+[modules]
+# string — the module that keeps the stamps.
+approvals = "approvals"
+
+[preview]
+# integer 1-5000 — how many recent events a preview judges.
+events = 1000

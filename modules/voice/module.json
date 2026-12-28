@@ -1,7 +1,7 @@
 {
   "name": "voice",
   "display_name": "Voice",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Talk to Kombinat: push to talk in the web panel, speech recognised on this computer by whisper.cpp, the text sent to the assistant or saved as a task, and the answer read aloud. Voice never confirms anything.",
   "depends": [],
   "provides": {

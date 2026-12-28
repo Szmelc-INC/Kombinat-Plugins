@@ -159,7 +159,8 @@ func (c Config) recognise(wav []byte) (string, error) {
 	limit := time.Duration(c.Recognition.TimeoutSeconds) * time.Second
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, home(c.Recognition.Program), append(args, "-f", "-")...)
+	// For sound from a pipe whisper-cli prints its text only when asked for a text file, which then is stdout.
+	cmd := exec.CommandContext(ctx, home(c.Recognition.Program), append(args, "-otxt", "-f", "-")...)
 	cmd.WaitDelay = time.Second
 	cmd.Stdin = bytes.NewReader(wav)
 	for _, kv := range os.Environ() {

@@ -327,63 +327,88 @@ func (e *engine) drop(id int64, why string) {
 	}
 }
 
-// answer gets the model's reply to x, from wherever the turn stands. The facts are nil when it went on after a restart.
+// answer gets the model's reply to x, from wherever the turn stands: in one job, or in two when the
+// model first asks to look something up. The facts are nil when it went on after a restart.
 func (e *engine) answer(ctx context.Context, d *desk, t *Talk, x *Turn) (r reply, f *facts, err error) {
+	found := ""
+	for {
+		out, err := e.round(ctx, d, t, x, &f, found)
+		if err != nil {
+			return r, f, err
+		}
+		r, ok := parse(out)
+		if !ok {
+			return r, f, problem{"answer", ""}
+		}
+		if x.Round > 0 || len(r.Look) == 0 {
+			if strings.TrimSpace(printable(r.Answer)) == "" {
+				return r, f, problem{"answer", ""}
+			}
+			return r, f, nil
+		}
+		if f == nil {
+			f = d.gather(ctx, x.Text)
+		}
+		found = d.look(ctx, r.Look, e.cfg.Prompt.MaxBytes*2/5)
+		// Not written down yet: an engine that dies here looks again. The next job marks the round.
+		x.Round, x.Stage = 1, ""
+	}
+}
+
+// round asks the model once and answers what it said.
+func (e *engine) round(ctx context.Context, d *desk, t *Talk, x *Turn, f **facts, found string) (string, error) {
 	k, title := key(t.Name), jobTitle+x.ID
+	if x.Round > 0 {
+		title += " again"
+	}
 	var w work
 	switch x.Stage {
 	case stageSending: // the last engine died while it asked: the job is taken over if it exists, never asked for again
 		var list []work
 		if err := e.bus.cli(ctx, &list, e.via(), "", "list", "--limit", "200"); err != nil {
-			return r, nil, problem{"restart", ""}
+			return "", problem{"restart", ""}
 		}
 		i := slices.IndexFunc(list, func(w work) bool { return w.Title == title })
 		if i < 0 {
-			return r, nil, problem{"restart", ""}
+			return "", problem{"restart", ""}
 		}
 		w = list[i]
 	case stageSent:
 		w.ID = x.Job
 	default:
-		if err := e.ready(ctx); err != nil {
-			return r, nil, err
+		if *f == nil {
+			if err := e.ready(ctx); err != nil {
+				return "", err
+			}
+			*f = d.gather(ctx, x.Text)
 		}
-		f = d.gather(ctx, x.Text)
-		p, err := prompt(&e.cfg, t, x, f)
+		p, err := prompt(&e.cfg, t, x, *f, found)
 		if err != nil {
-			return r, f, problem{"agent", err.Error()}
+			return "", problem{"agent", err.Error()}
 		}
-		if err := e.stage(k, x.ID, stageSending, 0); err != nil {
-			return r, f, err
+		if err := e.stage(k, x, stageSending, 0); err != nil {
+			return "", err
 		}
 		if w, err = e.send(ctx, title, p); err != nil {
-			return r, f, err
+			return "", err
 		}
 	}
 	if x.Stage != stageSent {
-		if err := e.stage(k, x.ID, stageSent, w.ID); err != nil { // forgotten meanwhile
+		if err := e.stage(k, x, stageSent, w.ID); err != nil { // forgotten meanwhile
 			e.drop(w.ID, "the conversation was forgotten")
-			return r, f, err
+			return "", err
 		}
 	}
-	out, err := e.follow(ctx, k, x.ID, w.ID)
-	if err != nil {
-		return r, f, err
-	}
-	r, ok := parse(out)
-	if !ok {
-		return r, f, problem{"answer", ""}
-	}
-	return r, f, nil
+	return e.follow(ctx, k, x.ID, w.ID)
 }
 
-func (e *engine) stage(k, id, stage string, job int64) error {
+func (e *engine) stage(k string, x *Turn, stage string, job int64) error {
 	return e.store.update(k, func(t *Talk) error {
-		p := t.turn(id)
+		p := t.turn(x.ID)
 		if p == nil || p.State != turnPending {
 			return fail("not_found", "forgotten")
 		}
-		p.Stage, p.Job = stage, job
+		p.Stage, p.Job, p.Round = stage, job, x.Round
 		return nil
 	})
 }
@@ -427,7 +452,7 @@ func (e *engine) ready(ctx context.Context) error {
 	return nil
 }
 
-// send queues the one job of a turn: a read-tier agent, no tools, no directory, no kept session.
+// send queues a job of a turn: a read-tier agent, no tools, no directory, no kept session.
 func (e *engine) send(ctx context.Context, title, p string) (work, error) {
 	a := e.cfg.Agent
 	args := []string{"enqueue", a.Name, "--stdin", "--title", title, "--priority", "50"}

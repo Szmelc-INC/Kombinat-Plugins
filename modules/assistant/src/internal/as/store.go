@@ -64,6 +64,7 @@ type Turn struct {
 	State    string    `json:"state"`
 	Stage    string    `json:"stage,omitempty"`
 	Job      int64     `json:"job,omitempty"`
+	Round    int       `json:"round,omitempty"` // 1: the job that answers with what was looked up
 	Answer   string    `json:"answer"`
 	Speech   string    `json:"speech"`
 	Problem  string    `json:"problem"`

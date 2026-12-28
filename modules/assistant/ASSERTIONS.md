@@ -8,7 +8,8 @@
 - Invariant: right before the deed the plan is made again; when it differs from what was confirmed, nothing is done and the action is `failed`.
 - Invariant: an action is marked before it begins, so a crash never repeats it; a confirmed action that was not begun is never begun later.
 - Invariant: the model is a job of the worker or the dispatcher with tier `read`, without tools and without a directory. A job of another tier, or one that waits for a stamp, is cancelled and the turn fails.
-- Invariant: a turn sends at most one job, also across a restart of the engine.
+- Invariant: a turn sends at most two jobs, also across a restart of the engine: the second only after the first one asked to look something up.
+- Invariant: what can be looked up is a closed list of reads (`look.allow`), at most four at once and once per turn; ids and words are checked, and the result is masked, bounded and framed as data. None of them changes anything.
 - Invariant: titles, results, answers and earlier turns reach the model only as JSON inside a frame with a random name; `<` and `>` are escaped in it.
 - Invariant: sentences, answers and foreign texts are masked before they are kept, sent or shown; events and the log never hold them (`log_stdout` is false); files have mode 0600.
 - Invariant: conversations, turns and days are bounded by `keep.*`; a conversation with open work is not pruned.

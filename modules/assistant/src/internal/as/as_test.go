@@ -105,7 +105,7 @@ func TestPromptFits(t *testing.T) {
 		}
 		last := &Turn{ID: newID("t", "x"), Text: strings.Repeat("ż", 3000), Locale: "pl"}
 		talk.Turns = append(talk.Turns, last)
-		p, err := prompt(c, talk, last, f)
+		p, err := prompt(c, talk, last, f, "")
 		if err != nil {
 			t.Fatal(size, err)
 		}

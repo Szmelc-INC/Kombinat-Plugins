@@ -1,0 +1,24 @@
+# Capabilities — exhaustive defaults.
+# Every key the code reads appears here; runtime values come from the core config store.
+enabled = false
+
+[register]
+# array of "WHO=CAPABILITY" — what the human registers where the fleet says nothing. WHO is an agent's name,
+# driver:NAME (every agent of that fleet driver) or *. It never outweighs a "no" of the fleet or of a probe.
+allow = []
+# array of "WHO=CAPABILITY" — what the human refuses, whatever anybody else says.
+deny = []
+
+[require]
+# array of capabilities — for these a declaration is not enough: only a probe's yes counts.
+verified = []
+
+[probes]
+# integer 0-3650 — a probe's yes older than so many days no longer verifies (0 = never too old). A no stays.
+max_age_days = 30
+
+[modules]
+# string — the module that knows the agents and their probes.
+fleet = "fleet"
+# string — the module that holds the sets of MCP servers; "" = do not ask (tools:SET is then unknown).
+worker = "worker"

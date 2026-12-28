@@ -1,0 +1,37 @@
+{
+  "name": "capabilities",
+  "display_name": "Capabilities",
+  "version": "0.1.0",
+  "description": "One table of what each agent of the fleet can do and where that is known from (declared, verified, contradicted, unknown), and one question other modules can ask before they act: may AGENT do CAPABILITY. What nobody registered is refused.",
+  "depends": [],
+  "provides": {
+    "api": [],
+    "events": [
+      "capabilities.refused"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "register.allow",
+      "register.deny",
+      "require.verified",
+      "probes.max_age_days",
+      "modules.fleet",
+      "modules.worker"
+    ]
+  },
+  "entrypoints": {
+    "api": false,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": [
+    "en",
+    "pl"
+  ],
+  "grants": [
+    "modules.call"
+  ],
+  "log_stdout": false
+}

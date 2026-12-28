@@ -59,5 +59,6 @@
   "module.discord.stamp.approved": "Zgoda udzielona.",
   "module.discord.stamp.rejected": "Odmowa zapisana.",
   "module.discord.stamp.refused": "Nie zapisano: prośba się zmieniła albo już nie czeka, albo powód nie został przyjęty. Otwórz prośbę jeszcze raz.",
+  "module.discord.stamp.forbidden": "Nie zapisano: Akceptacje nie pozwalają botowi przybijać pieczątek. Na komputerze dopisz module:discord do gates.human_actors w config/approvals.local.toml albo zdecyduj tam.",
   "module.discord.stamp.expired": "Te przyciski już nie działają. Otwórz prośbę jeszcze raz."
 }

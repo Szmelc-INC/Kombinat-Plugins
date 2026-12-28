@@ -456,11 +456,14 @@ func (a *app) stamp(ctx context.Context, it *interaction, key, op, reason string
 		return
 	}
 	title := a.x.t("review.title", "id", strconv.FormatInt(n.id, 10))
-	if err := a.bus.stamp(ctx, op, n.id, n.digest, reason); err != nil {
+	if err := a.bus.stamp(ctx, op, n.id, n.digest, n.user, reason); err != nil {
 		text := a.off("approvals", err)
 		var me moduleError
 		if errors.As(err, &me) {
 			text = a.x.t("stamp.refused")
+			if me.Code == "denied" {
+				text = a.x.t("stamp.forbidden")
+			}
 		}
 		a.reply(ctx, it, a.say(title, text, colorBad))
 		return

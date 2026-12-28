@@ -25,7 +25,8 @@ agent = "claude"
 prompt_max_bytes = 12000
 
 [sharing]
-# boolean — whether sessions may go to agents that share prompts with third parties.
+# boolean — whether sessions may go to agents that share prompts with third parties: those the fleet lists with
+# shares_prompts = true or without that field, and those this module cannot place.
 allow = false
 # array of name patterns — agents that count as sharing in any case; wins over unmarked.
 marked = []

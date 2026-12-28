@@ -146,15 +146,16 @@ func (b *bus) history(c Config) ([]session, error) {
 
 // fleetAgent is what this module reads of one agent in the registry.
 type fleetAgent struct {
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Kind        string `json:"kind"`
-	Model       string `json:"model"`
-	Access      string `json:"access"`
-	Tier        string `json:"tier"`
-	Source      string `json:"source"`
-	Found       bool   `json:"found"`
-	Missing     string `json:"missing"`
+	Name    string `json:"name"`
+	Kind    string `json:"kind"`
+	Model   string `json:"model"`
+	Access  string `json:"access"`
+	Tier    string `json:"tier"`
+	Source  string `json:"source"`
+	Found   bool   `json:"found"`
+	Missing string `json:"missing"`
+	// Shares is nil when the fleet does not say.
+	Shares *bool `json:"shares_prompts"`
 }
 
 // job is what this module reads of one job of the worker.

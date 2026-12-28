@@ -1,0 +1,367 @@
+# Dispatcher — exhaustive defaults.
+# Every key the code reads appears here (`AGENTS.md`: no hidden state); runtime values come from the core config store.
+# Tables (hints, category_hints, size_complexity, roles, tiers, weights) merge key by key over these;
+# arrays (complexity, exclude, untrusted, the lists, [[catalog]] and [[rules]]) replace them whole.
+enabled = false
+# kebab-case word, default "auto" — the agent name in `enqueue AGENT` that means "the dispatcher picks";
+# any other name is the caller's choice: that agent or none, never retried on another.
+auto = "auto"
+# boolean, default false — whether prompts may go to free external services (where = "free") that may train on them.
+share = false
+# boolean, default false — only agents on this machine (where = "local").
+local_only = false
+
+# The offset to the role's tier at complexity 1, 2, 3, 4 and 5 (each -4–4).
+complexity = [-1, 0, 0, 1, 2]
+# array of name patterns, default ["echo", "echo-*"] — agents that never get work unless the caller names them.
+# Agents of kind test are skipped the same way.
+exclude = ["echo", "echo-*"]
+# array of name patterns — agents the catalog does not know that get tier 1 and never review, plan or code
+# until [tiers] gives them a tier.
+untrusted = ["*abliterated*", "*uncensored*", "*dolphin*", "*smollm*", "*-0.6b*", "*-135m*", "*0.8b*", "*-shell"]
+
+[need]
+# hint name, default "write" — the hint of work queued without --hint, --category or --role.
+default_hint = "write"
+# hold | plan, default "hold" — work that changes files (needs full) has no working directory here (the worker's
+# --dir is the human's): hold refuses to queue it (exit 4), plan sends a read-only planning step instead.
+no_workdir = "hold"
+
+# A hint (a proposal's agent_hint) is a role for the router and the tools the work needs (none, read, full).
+# The hint human is never sent to an agent.
+[hints.art]
+role = "write"
+needs = "none"
+[hints.code]
+role = "code"
+needs = "full"
+[hints.ops]
+role = "code"
+needs = "full"
+[hints.research]
+role = "research"
+needs = "read"
+[hints.write]
+role = "write"
+needs = "none"
+
+# The hint of work queued with --category and no --hint (a proposal's category).
+[category_hints]
+art = "art"
+automate = "code"
+build = "code"
+concept = "write"
+improve = "code"
+learn = "research"
+research = "research"
+security = "research"
+upkeep = "code"
+wild = "write"
+
+# The complexity (1–5) of a proposal's size (--size); without one, 3.
+[size_complexity]
+S = 2
+M = 3
+L = 4
+XL = 5
+
+# The tier (1–5) each role needs at complexity 3. Every role a hint, rule or catalog entry names is listed here.
+[roles]
+chat = 2
+classify = 1
+code = 4
+extract = 1
+plan = 4
+research = 3
+review = 4
+summarize = 2
+translate = 2
+write = 3
+
+# Tiers given by hand: agent name = tier 1–5, replacing the automatic guess (and promoting an untrusted agent).
+[tiers]
+
+# The score of a candidate: higher wins. Every pick lists each part, so you can see why.
+#   fit: + when the tier is just right, - over_tier per tier above, - under_tier per tier below
+#   good_at: the entry lists the role; cost: - per cost point; headroom: × the pool's allowance left (0–1)
+#   load: - per job of its pool queued, running or waiting for a stamp; spread: - per job of its pool today
+#   success: × (success rate - 0.75) after 3 jobs, - once more after a failed probe; prefer: a rule prefers it
+#   curated: a catalog entry (a human judged it) rather than an automatic one
+[weights]
+fit = 3
+over_tier = 1
+under_tier = 4
+good_at = 1.5
+cost = 0.3
+headroom = 2
+load = 1.5
+spread = 0.4
+success = 2
+prefer = 2
+curated = 1
+
+[retry]
+# integer 1-1440, default 30 — how long work waits when no agent can take it now (limits, cooldown, busy).
+postpone_minutes = 30
+# integer 0-1000, default 16 — after this many waits in a row the dispatch fails as blocked.
+max_postpones = 16
+# integer 1-10, default 2 — attempts at most: a failed job (or one the worker refused) goes to another agent
+# that has not tried it, one tier stronger, until this many tried.
+max_attempts = 2
+
+[modules]
+# module name, default "fleet" — where the agents, the allowance meter, the load and the statistics come from.
+fleet = "fleet"
+# module name, default "worker" — where the work is queued (`enqueue AGENT --stdin`) and followed (`show JOB`).
+worker = "worker"
+
+[gates]
+# array of actor names, default ["cli", "web", "tui"] — the human's actors: cancel any dispatch, run tick.
+# A run by hand without the core counts as the human.
+human_actors = ["cli", "web", "tui"]
+# array of actor names, default ["core:schedule"] — the actors besides the human that may run tick.
+tick_actors = ["core:schedule"]
+# array of actor names, default [] — the actors besides the human that may give enqueue a --dir
+# (a project directory for work that changes files). The worker checks the directory again and
+# lets the dispatcher give one only when its workdir.actors lists module:dispatcher.
+dir_actors = []
+
+[keep]
+# integer 10-100000, default 1000 — dispatches kept; the oldest finished ones go first.
+dispatches = 1000
+
+# The router's catalog: one way to run a fleet agent, judged by a human. Entries of agents the fleet does not
+# know are skipped; every other fleet agent gets an automatic entry guessed from its kind (auto-NAME).
+#   id      lowercase, digits, dots, dashes; unique; not auto-…
+#   agent   the fleet agent; params: model and effort for the worker (each must be the agent's own or in its
+#           models/efforts lists at the fleet, otherwise the entry is skipped with the reason)
+#   tier 1–5, cost 0–100, speed 0–5; tools none, read or full; where local, cloud or free
+#   good_at roles from [roles]; enabled false turns the entry off; note: one line for the human
+[[catalog]]
+id = "claude-haiku-low"
+agent = "claude"
+params = { effort = "low", model = "haiku" }
+tier = 2
+cost = 1
+speed = 3
+tools = "none"
+where = "cloud"
+good_at = ["classify", "extract", "summarize", "translate", "chat"]
+note = "Haiku at low effort: labels, fields, short summaries."
+
+[[catalog]]
+id = "gemini-cli-flash"
+agent = "gemini"
+params = { model = "gemini-2.5-flash" }
+tier = 2
+cost = 1
+speed = 3
+tools = "read"
+where = "cloud"
+good_at = ["summarize", "research", "extract"]
+note = "Gemini CLI in plan mode: can read files, cheap."
+
+[[catalog]]
+id = "claude-sonnet-medium"
+agent = "claude"
+params = { effort = "medium", model = "sonnet" }
+tier = 3
+cost = 3
+speed = 2
+tools = "none"
+where = "cloud"
+good_at = ["write", "research", "review", "plan", "code"]
+note = "Sonnet at medium effort, no tools."
+
+[[catalog]]
+id = "codex-medium"
+agent = "codex"
+params = { effort = "medium" }
+tier = 3
+cost = 3
+speed = 2
+tools = "read"
+where = "cloud"
+good_at = ["code", "review", "research"]
+note = "Codex, read-only sandbox: reads the project, changes nothing."
+
+[[catalog]]
+id = "gemini-cli-pro"
+agent = "gemini"
+params = { model = "gemini-2.5-pro" }
+tier = 3
+cost = 2
+speed = 2
+tools = "read"
+where = "cloud"
+good_at = ["research", "summarize", "write"]
+note = "Gemini Pro in plan mode: long context, reads files."
+
+[[catalog]]
+id = "claude-sonnet-high"
+agent = "claude"
+params = { effort = "high", model = "sonnet" }
+tier = 4
+cost = 4
+speed = 2
+tools = "none"
+where = "cloud"
+good_at = ["write", "review", "plan", "code"]
+note = "Sonnet at its default effort (high)."
+
+[[catalog]]
+id = "codex-high"
+agent = "codex"
+params = { effort = "high" }
+tier = 4
+cost = 4
+speed = 1
+tools = "read"
+where = "cloud"
+good_at = ["code", "review"]
+note = "Codex, high reasoning effort, read-only."
+
+[[catalog]]
+id = "claude-opus-medium"
+agent = "claude"
+params = { effort = "medium", model = "opus" }
+tier = 4
+cost = 6
+speed = 2
+tools = "none"
+where = "cloud"
+good_at = ["plan", "review", "code", "write"]
+note = "Opus at its default effort (medium)."
+
+[[catalog]]
+id = "claude-full-sonnet-high"
+agent = "claude-full"
+params = { effort = "high", model = "sonnet" }
+tier = 4
+cost = 4
+speed = 2
+tools = "full"
+where = "cloud"
+good_at = ["code"]
+note = "Full access: changes files and runs commands. Every job waits for a stamp."
+
+[[catalog]]
+id = "codex-full-high"
+agent = "codex-full"
+params = { effort = "high" }
+tier = 4
+cost = 4
+speed = 1
+tools = "full"
+where = "cloud"
+good_at = ["code"]
+note = "Full access, no sandbox. Every job waits for a stamp."
+
+[[catalog]]
+id = "claude-opus-xhigh"
+agent = "claude"
+params = { effort = "xhigh", model = "opus" }
+tier = 5
+cost = 8
+speed = 1
+tools = "none"
+where = "cloud"
+good_at = ["plan", "review", "code"]
+note = "Opus at xhigh: hard planning, hard reviews."
+
+[[catalog]]
+id = "codex-xhigh"
+agent = "codex"
+params = { effort = "xhigh" }
+tier = 5
+cost = 6
+speed = 1
+tools = "read"
+where = "cloud"
+good_at = ["code", "review"]
+note = "Codex at xhigh, read-only."
+
+[[catalog]]
+id = "claude-full-opus-xhigh"
+agent = "claude-full"
+params = { effort = "xhigh", model = "opus" }
+tier = 5
+cost = 8
+speed = 1
+tools = "full"
+where = "cloud"
+good_at = ["code"]
+note = "Opus at xhigh with full access: the hardest code changes. Waits for a stamp."
+
+[[catalog]]
+id = "codex-full-xhigh"
+agent = "codex-full"
+params = { effort = "xhigh" }
+tier = 5
+cost = 6
+speed = 1
+tools = "full"
+where = "cloud"
+good_at = ["code"]
+note = "Codex at xhigh with full access. Waits for a stamp."
+
+[[catalog]]
+id = "claude-fable"
+agent = "claude"
+params = { effort = "high", model = "claude-fable-5-2" }
+tier = 5
+cost = 10
+speed = 1
+tools = "none"
+where = "cloud"
+good_at = ["plan", "review", "code", "research"]
+enabled = false
+note = "Fable: the most capable model, costlier than Opus. Turn on (enabled = true) for tier-5 planning and reviews."
+
+[[catalog]]
+id = "claude-full-fable"
+agent = "claude-full"
+params = { effort = "high", model = "claude-fable-5-2" }
+tier = 5
+cost = 10
+speed = 1
+tools = "full"
+where = "cloud"
+good_at = ["code"]
+enabled = false
+note = "Fable with full access. Off by default, like claude-fable."
+
+# Rules bound or steer the choice for the needs they match (every field of when that is set must match):
+#   when.role, when.needs (arrays), when.complexity_min, when.complexity_max (1–5), when.share, when.local_only
+#   min_tier, max_tier (1–5), prefer and avoid (entry ids or agent names), only_where (local, cloud, free)
+[[rules]]
+id = "sorting-stays-cheap"
+max_tier = 2
+note = "Sorting and pulling out fields never needs more than a small model."
+[rules.when]
+role = ["classify", "extract"]
+complexity_max = 4
+
+[[rules]]
+id = "code-with-tools"
+min_tier = 4
+prefer = ["claude-full-sonnet-high"]
+note = "Changing a project is never left to a weak model."
+[rules.when]
+role = ["code"]
+needs = ["full"]
+
+[[rules]]
+id = "hardest-thinking"
+prefer = ["claude-fable", "claude-opus-xhigh"]
+note = "The hardest plans and reviews: Fable when it is turned on, otherwise Opus at xhigh."
+[rules.when]
+role = ["plan", "review"]
+complexity_min = 5
+
+[[rules]]
+id = "judgment-not-free"
+only_where = ["local", "cloud"]
+note = "Reviews, plans and code are not sent to free services, even with share."
+[rules.when]
+role = ["review", "plan", "code"]

@@ -1,8 +1,8 @@
 {
   "name": "memory5",
   "display_name": "Memory 5",
-  "version": "0.3.0",
-  "description": "Hybrid search (full text plus optional vectors) over a configured file list, journals and user memories; redacts before indexing and returns results as framed data, never instructions.",
+  "version": "0.5.0",
+  "description": "Hybrid search (full text plus optional vectors) over the sources the human edits (folders as projects, files, web pages, keywords), the Kombinat root's docs, journals and user memories; scans only what is due and changed, redacts before indexing and returns results as framed data, never instructions.",
   "depends": [],
   "provides": {
     "api": [
@@ -13,18 +13,29 @@
       "memory5.memory.list",
       "memory5.memory.delete",
       "memory5.journal.add",
-      "memory5.journal.list"
+      "memory5.journal.list",
+      "memory5.source.list",
+      "memory5.source.show",
+      "memory5.source.add",
+      "memory5.source.edit",
+      "memory5.source.remove",
+      "memory5.source.rescan",
+      "memory5.source.test"
     ],
     "events": [
       "memory5.indexed",
       "memory5.queried",
       "memory5.memory.added",
       "memory5.memory.deleted",
-      "memory5.journal.added"
+      "memory5.journal.added",
+      "memory5.source.added",
+      "memory5.source.changed",
+      "memory5.source.removed"
     ],
     "capabilities": [],
     "config": [
       "enabled",
+      "sources",
       "index.base",
       "index.files",
       "index.extensions",
@@ -33,6 +44,7 @@
       "index.max_files",
       "index.chunk_bytes",
       "index.budget_seconds",
+      "index.kombinat_root",
       "redact.assignments",
       "redact.patterns",
       "search.limit",
@@ -44,6 +56,7 @@
       "search.min_similarity",
       "search.rrf_k",
       "search.candidates",
+      "search.rescore",
       "embed.enabled",
       "embed.command",
       "embed.url",
@@ -55,7 +68,27 @@
       "journal.max_bytes",
       "journal.timezone",
       "memory.max_bytes",
-      "output.locale"
+      "output.locale",
+      "gates.human_actors",
+      "source_defaults.preset",
+      "source_defaults.every_path",
+      "source_defaults.every_url",
+      "source_defaults.every_keyword",
+      "source_defaults.min_every",
+      "source_defaults.max_depth",
+      "source_defaults.max_files",
+      "source_defaults.max_total_files",
+      "source_defaults.max_file_kb",
+      "source_defaults.exclude",
+      "source_defaults.budget_share",
+      "source_defaults.url_max_kb",
+      "source_defaults.url_timeout_seconds",
+      "source_defaults.url_max_pages",
+      "source_defaults.keyword_roots",
+      "source_defaults.keyword_depth",
+      "source_defaults.keyword_max_dirs",
+      "source_presets",
+      "source_builtin"
     ]
   },
   "entrypoints": {
@@ -75,7 +108,9 @@
   "schedule": [
     {
       "entrypoint": "cli",
-      "args": ["index"],
+      "args": [
+        "index"
+      ],
       "every_seconds": 900
     }
   ]

@@ -1,0 +1,4 @@
+{
+  "module.dispatcher.title": "Dyspozytor",
+  "module.dispatcher.description": "Kto wykona pracę: wybiera agenta do każdego zadania z wynikiem rozpisanym na części i ponawia nieudane zadanie u innego agenta."
+}

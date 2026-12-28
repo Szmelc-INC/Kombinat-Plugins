@@ -1,0 +1,4 @@
+{
+  "module.dispatcher.title": "Dispatcher",
+  "module.dispatcher.description": "Who does the work: picks the agent for each job with a score shown part by part, and retries a failed job on another agent."
+}

@@ -1,0 +1,74 @@
+{
+  "name": "wiki",
+  "display_name": "Wiki",
+  "version": "0.2.0",
+  "description": "Turns raw folders (projects, notes, exports) into one Markdown wiki article each through one prompt any agent follows, local models included: lists the units and which are stale, packs a unit into capped redacted parts (notes per part, then one article), validates and stamps the answer and, when the human turns it on, runs an agent (a local model by default) over new and stale units on a schedule, so memory5 indexes the articles instead of the raw trees.",
+  "depends": [],
+  "provides": {
+    "api": [],
+    "events": [
+      "wiki.notes.written",
+      "wiki.article.written",
+      "wiki.round.started",
+      "wiki.pack.sent",
+      "wiki.answer.refused",
+      "wiki.unit.failed",
+      "wiki.round.finished"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "raw.units",
+      "raw.exclude",
+      "raw.extensions",
+      "raw.max_depth",
+      "raw.max_files",
+      "raw.max_file_kb",
+      "pack.part_bytes",
+      "pack.max_parts",
+      "pack.file_bytes",
+      "pack.tree_bytes",
+      "article.language",
+      "article.max_bytes",
+      "article.dir",
+      "redact.patterns",
+      "run.on",
+      "run.agent",
+      "run.allow_sharing",
+      "run.every_hours",
+      "run.units",
+      "run.tries",
+      "run.from",
+      "run.to",
+      "modules.dispatcher",
+      "modules.worker",
+      "modules.fleet",
+      "gates.human_actors",
+      "gates.tick_actors"
+    ]
+  },
+  "entrypoints": {
+    "api": false,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": [
+    "en",
+    "pl"
+  ],
+  "grants": [
+    "modules.call",
+    "schedule"
+  ],
+  "log_stdout": false,
+  "schedule": [
+    {
+      "entrypoint": "cli",
+      "args": [
+        "tick"
+      ],
+      "every_seconds": 300
+    }
+  ]
+}

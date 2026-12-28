@@ -1,0 +1,4 @@
+{
+  "module.worker.title": "Worker",
+  "module.worker.description": "Runs queued agent jobs within limits, behind an approval for gated tiers."
+}

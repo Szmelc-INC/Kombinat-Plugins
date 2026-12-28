@@ -1,0 +1,63 @@
+{
+  "name": "dispatcher",
+  "display_name": "Dispatcher",
+  "version": "0.2.0",
+  "description": "Picks the agent for each job with a score shown part by part, skips agents the fleet cannot run, pools out of allowance or cooling down and agents the router's rules refuse, queues the work at the worker (in a project directory for work that changes files), and retries a failed job on another agent.",
+  "depends": [],
+  "provides": {
+    "api": [],
+    "events": [
+      "dispatcher.queued",
+      "dispatcher.sent",
+      "dispatcher.postponed",
+      "dispatcher.done",
+      "dispatcher.failed",
+      "dispatcher.cancelled"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "auto",
+      "share",
+      "local_only",
+      "complexity",
+      "exclude",
+      "untrusted",
+      "need.default_hint",
+      "need.no_workdir",
+      "hints",
+      "category_hints",
+      "size_complexity",
+      "roles",
+      "tiers",
+      "weights",
+      "retry.postpone_minutes",
+      "retry.max_postpones",
+      "retry.max_attempts",
+      "modules.fleet",
+      "modules.worker",
+      "gates.human_actors",
+      "gates.tick_actors",
+      "gates.dir_actors",
+      "keep.dispatches",
+      "catalog",
+      "rules"
+    ]
+  },
+  "entrypoints": {
+    "api": false,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": ["en", "pl"],
+  "grants": ["modules.call", "schedule"],
+  "log_stdout": false,
+  "schedule": [
+    {
+      "entrypoint": "cli",
+      "args": ["tick"],
+      "every_seconds": 300
+    }
+  ]
+}

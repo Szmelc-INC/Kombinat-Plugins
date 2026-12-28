@@ -7,9 +7,10 @@ declare(strict_types=1);
 
 namespace Memory5;
 
-const SCHEMA = 1;
+const SCHEMA = 3;
+const DOC_FORMAT = 2; // part of every document version; raise it only when chunks must be written again
 const REDACTED = '[redacted]';
-const SOURCES = ['file', 'journal', 'memory'];
+const SOURCES = ['file', 'url', 'journal', 'memory'];
 const BEGIN_MARK = 'memory5: begin retrieved data';
 const END_MARK = 'memory5: end retrieved data';
 
@@ -363,6 +364,43 @@ function open_db(string $file): \PDO
             $pdo->rollBack();
             throw $e;
         }
+        $v = 1;
+    }
+    if ($v < 2) {
+        // Schema 2: sources. Every doc gets the source that owns it ('' = index.files, journals, memories).
+        $pdo->beginTransaction();
+        try {
+            $pdo->exec(<<<'SQL'
+                ALTER TABLE docs ADD COLUMN origin TEXT NOT NULL DEFAULT '';
+                CREATE INDEX docs_origin ON docs(origin);
+                CREATE TABLE sources (id TEXT PRIMARY KEY, kind TEXT NOT NULL, target TEXT NOT NULL, about TEXT NOT NULL,
+                    rules TEXT NOT NULL, enabled INTEGER NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, updated_by TEXT NOT NULL);
+                CREATE TABLE source_state (id TEXT PRIMARY KEY, sig TEXT NOT NULL, cursor TEXT NOT NULL, pass_started_at TEXT NOT NULL,
+                    last_complete_at TEXT NOT NULL, next_due_at TEXT NOT NULL, status TEXT NOT NULL, last_error TEXT NOT NULL, stats TEXT NOT NULL);
+                CREATE TABLE source_keys (source TEXT NOT NULL, path TEXT NOT NULL, key TEXT NOT NULL, PRIMARY KEY (source, path));
+                CREATE TABLE scan_seen (source TEXT NOT NULL, ref TEXT NOT NULL, PRIMARY KEY (source, ref));
+                PRAGMA user_version = 2;
+                SQL);
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+    }
+    if ($v < 3) {
+        // Schema 3: one sign bit per vector dimension. Only the table here; index runs fill it from the stored vectors.
+        $pdo->beginTransaction();
+        try {
+            $pdo->exec(<<<'SQL'
+                CREATE TABLE signs (hash TEXT NOT NULL, model TEXT NOT NULL, bits BLOB NOT NULL, PRIMARY KEY (hash, model),
+                    FOREIGN KEY (hash, model) REFERENCES vectors(hash, model) ON DELETE CASCADE) WITHOUT ROWID;
+                PRAGMA user_version = 3;
+                SQL);
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
     }
     fclose($lock);
     return $pdo;
@@ -483,15 +521,15 @@ function drop_doc(\PDO $db, string $source, string $ref): bool
 }
 
 /** Replaces one document's chunks; $text is already redacted. Returns the chunk count. */
-function put_doc(Ctx $x, string $source, string $ref, string $title, string $version, string $text): int
+function put_doc(Ctx $x, string $source, string $ref, string $title, string $version, string $text, string $origin = ''): int
 {
     $db = $x->db();
     $chunks = chunk_text($text, $x->int('index.chunk_bytes', 64));
     $db->beginTransaction();
     try {
         drop_doc($db, $source, $ref);
-        $db->prepare('INSERT INTO docs (source, ref, title, version, hash, indexed_at) VALUES (?, ?, ?, ?, ?, ?)')
-            ->execute([$source, $ref, $title, $version, sha1($text), now_utc()]);
+        $db->prepare('INSERT INTO docs (source, ref, title, version, hash, indexed_at, origin) VALUES (?, ?, ?, ?, ?, ?, ?)')
+            ->execute([$source, $ref, $title, $version, sha1($text), now_utc(), $origin]);
         $doc = (int) $db->lastInsertId();
         $ins = $db->prepare('INSERT INTO chunks (doc_id, seq, heading, body, hash) VALUES (?, ?, ?, ?, ?)');
         $fts = $db->prepare('INSERT INTO chunks_fts (rowid, norm) VALUES (?, ?)');
@@ -527,12 +565,18 @@ function emit(string $verb, string $subject, string $summary, array $payload): v
 // ---------------------------------------------------------------- files
 
 /** Why a path may never be indexed, whatever the config says; null when it may. */
-function hard_exclusion(string $path): ?string
+function hard_exclusion(string $path, string $root = ''): ?string
 {
+    // The dot rule covers the components below $root only: a source may name a hidden root (the
+    // Kombinat root lives in ~/.kombinat), never reach a hidden path inside it.
+    $root = rtrim($root, '/');
+    $below = $root !== '' && str_starts_with($path, "$root/") ? substr($path, strlen($root) + 1) : $path;
     foreach (explode('/', trim($path, '/')) as $part) {
         if (strcasecmp($part, 'secrets') === 0) {
             return 'inside a secrets directory';
         }
+    }
+    foreach (explode('/', trim($below, '/')) as $part) {
         if ($part !== '' && $part[0] === '.') {
             return 'hidden path';
         }
@@ -737,7 +781,13 @@ function embed(Ctx $x, array $texts, bool $query, ?string &$err, ?int $cap = nul
 
 function run_embedder(array $argv, string $input, int $timeout, ?string &$err): ?string
 {
-    $env = [];
+    return run_cmd($argv, $input, $timeout, $err, 'embed.command');
+}
+
+/** Runs argv without a shell, with a minimal env (plus $extra), feeding $input; stdout, or null and $err. */
+function run_cmd(array $argv, string $input, int $timeout, ?string &$err, string $what, array $extra = []): ?string
+{
+    $env = $extra;
     foreach (['PATH', 'HOME', 'LANG', 'LC_ALL', 'TMPDIR', 'TZ'] as $k) {
         $v = getenv($k);
         if ($v !== false) {
@@ -751,7 +801,7 @@ function run_embedder(array $argv, string $input, int $timeout, ?string &$err): 
         $p = false;
     }
     if (!is_resource($p)) {
-        $err = 'embed.command could not be started';
+        $err = "$what could not be started";
         return null;
     }
     foreach ($pipes as $pipe) {
@@ -800,12 +850,12 @@ function run_embedder(array $argv, string $input, int $timeout, ?string &$err): 
             fclose($s);
         }
         proc_close($p);
-        $err = "embed.command did not finish within $timeout s";
+        $err = "$what did not finish within $timeout s";
         return null;
     }
     $code = proc_close($p);
     if ($code !== 0) {
-        $err = "embed.command exited with code $code";
+        $err = "$what exited with code $code";
         return null;
     }
     return $out;
@@ -860,16 +910,100 @@ function dot(array $a, array $b): float
     return $s;
 }
 
+/** The sign of every dimension as one bit, in 16-bit words: 1024 dimensions become 128 bytes. */
+function sign_bits(array $v): string
+{
+    $bits = '';
+    foreach ($v as $n) {
+        $bits .= $n < 0 ? '1' : '0';
+    }
+    return pack('v*', ...array_map('bindec', str_split($bits, 16)));
+}
+
+/**
+ * The $n keys of $signs whose bits differ least from $q (Hamming distance), nearest first.
+ * @param array<string,string> $signs
+ */
+function nearest_signs(array $signs, string $q, int $n): array
+{
+    if (count($signs) > $n) {
+        $ones = [0];
+        for ($i = 1; $i < 65536; $i++) {
+            $ones[$i] = $ones[$i >> 1] + ($i & 1);
+        }
+        foreach ($signs as $key => $bits) {
+            $d = 0;
+            foreach (unpack('v*', $bits ^ $q) as $word) {
+                $d += $ones[$word];
+            }
+            $signs[$key] = $d;
+        }
+        asort($signs);
+        $signs = array_slice($signs, 0, $n, true);
+    }
+    return array_keys($signs);
+}
+
 // ---------------------------------------------------------------- operations
 
 /** Part of every document version: changing the redaction rules or the chunk size re-indexes everything. */
 function index_sig(Ctx $x): string
 {
-    $parts = [SCHEMA, $x->get('redact.assignments', 'bool'), $x->get('redact.patterns', 'list'), $x->int('index.chunk_bytes', 64)];
+    $parts = [DOC_FORMAT, $x->get('redact.assignments', 'bool'), $x->get('redact.patterns', 'list'), $x->int('index.chunk_bytes', 64)];
     return substr(sha1(json_encode($parts, JSON_THROW_ON_ERROR)), 0, 10);
 }
 
 /** One index run: files, journal days and memories, then missing vectors, within index.budget_seconds. */
+/**
+ * Indexes one file for one owner ('' = index.files, else a source id) under signature $sig.
+ * A file another live owner already holds is left to it ('shared'). Returns indexed|unchanged|failed|shared.
+ */
+function index_one(Ctx $x, string $kind, string $real, string $title, string $origin, string $sig, array &$rep): string
+{
+    $db = $x->db();
+    $get = $db->prepare('SELECT version, hash, origin FROM docs WHERE source = ? AND ref = ?');
+    $get->execute([$kind, $real]);
+    $doc = $get->fetch(\PDO::FETCH_ASSOC) ?: null;
+    $get->closeCursor();
+    if ($doc !== null && $doc['origin'] !== $origin) {
+        return 'shared';
+    }
+    $st = @stat($real);
+    if ($st === false) {
+        return 'failed';
+    }
+    $version = $st['mtime'] . ':' . $st['size'] . ':' . $sig;
+    if ($doc !== null && $doc['version'] === $version) {
+        return 'unchanged';
+    }
+    $text = @file_get_contents($real);
+    if ($text === false || !is_text($text)) {
+        $rep['excluded_paths'][] = [$real, $text === false ? 'unreadable' : 'not UTF-8 text'];
+        if ($doc !== null && drop_doc($db, $kind, $real)) {
+            $rep['removed']++;
+        }
+        return 'failed';
+    }
+    try {
+        [$text, $n] = $x->redact($text);
+    } catch (Fail) {
+        // A file the redaction cannot process is never indexed, and never stops the run.
+        $rep['excluded_paths'][] = [$real, 'redaction failed'];
+        if ($doc !== null && drop_doc($db, $kind, $real)) {
+            $rep['removed']++;
+        }
+        return 'failed';
+    }
+    $rep['redactions'] += $n;
+    // Same text under the same rules and chunk size: only the file's mtime moved.
+    if ($doc !== null && str_ends_with($doc['version'], ':' . $sig) && $doc['hash'] === sha1($text)) {
+        $db->prepare('UPDATE docs SET version = ? WHERE source = ? AND ref = ?')->execute([$version, $kind, $real]);
+        return 'unchanged';
+    }
+    $rep['chunks'] += put_doc($x, $kind, $real, $title, $version, $text, $origin);
+    return 'indexed';
+}
+
 function op_index(Ctx $x, bool $rebuild): array
 {
     $lock = fopen($x->data . '/index.lock', 'c');
@@ -883,9 +1017,9 @@ function op_index(Ctx $x, bool $rebuild): array
     $rep = ['status' => 'complete', 'rebuild' => $rebuild, 'files_seen' => 0, 'files_indexed' => 0, 'unchanged' => 0,
         'removed' => 0, 'excluded' => 0, 'missing' => 0, 'capped' => 0, 'failed' => 0, 'chunks' => 0, 'redactions' => 0,
         'journal_days' => 0, 'memories' => 0, 'vectors_added' => 0, 'vectors_pending' => 0, 'vector_error' => '',
-        'excluded_paths' => [], 'missing_paths' => []];
+        'excluded_paths' => [], 'missing_paths' => [], 'sources' => []];
     if ($rebuild) {
-        $db->exec('DELETE FROM chunks_fts; DELETE FROM chunks; DELETE FROM docs;');
+        $db->exec('DELETE FROM chunks_fts; DELETE FROM chunks; DELETE FROM docs; DELETE FROM source_keys; DELETE FROM scan_seen; DELETE FROM source_state;');
     }
 
     $sig = index_sig($x);
@@ -897,62 +1031,27 @@ function op_index(Ctx $x, bool $rebuild): array
     $rep['excluded_paths'] = $c['excluded'];
     $rep['missing_paths'] = $c['missing'];
 
-    $get = $db->prepare("SELECT version, hash FROM docs WHERE source = 'file' AND ref = ?");
-    $touch = $db->prepare("UPDATE docs SET version = ? WHERE source = 'file' AND ref = ?");
     foreach ($c['files'] as $real => $title) {
         if ($over()) {
             $rep['status'] = 'partial';
             break;
         }
-        $st = @stat($real);
-        if ($st === false) {
-            $rep['failed']++;
-            continue;
-        }
-        $version = $st['mtime'] . ':' . $st['size'] . ':' . $sig;
-        $get->execute([$real]);
-        $doc = $get->fetch(\PDO::FETCH_ASSOC) ?: null;
-        $get->closeCursor();
-        if ($doc !== null && $doc['version'] === $version) {
-            $rep['unchanged']++;
-            continue;
-        }
-        $text = @file_get_contents($real);
-        if ($text === false || !is_text($text)) {
-            $rep['failed']++;
-            $rep['excluded_paths'][] = [$real, $text === false ? 'unreadable' : 'not UTF-8 text'];
-            if ($doc !== null && drop_doc($db, 'file', $real)) {
-                $rep['removed']++;
-            }
-            continue;
-        }
-        try {
-            [$text, $n] = $x->redact($text);
-        } catch (Fail) {
-            // A file the redaction cannot process is never indexed, and never stops the run.
-            $rep['failed']++;
-            $rep['excluded_paths'][] = [$real, 'redaction failed'];
-            if ($doc !== null && drop_doc($db, 'file', $real)) {
-                $rep['removed']++;
-            }
-            continue;
-        }
-        $rep['redactions'] += $n;
-        // Same text under the same rules and chunk size: only the file's mtime moved.
-        if ($doc !== null && str_ends_with($doc['version'], ':' . $sig) && $doc['hash'] === sha1($text)) {
-            $touch->execute([$version, $real]);
-            $rep['unchanged']++;
-            continue;
-        }
-        $rep['chunks'] += put_doc($x, 'file', $real, $title, $version, $text);
-        $rep['files_indexed']++;
+        $res = index_one($x, 'file', $real, $title, '', $sig, $rep);
+        $rep[$res === 'indexed' ? 'files_indexed' : ($res === 'failed' ? 'failed' : 'unchanged')]++;
     }
-    // Files no longer listed, now excluded or gone leave the index.
-    $known = $db->query("SELECT ref FROM docs WHERE source = 'file'")->fetchAll(\PDO::FETCH_COLUMN);
+    // Files no longer listed, now excluded or gone leave the index (only those index.files owns).
+    $known = $db->query("SELECT ref FROM docs WHERE source = 'file' AND origin = ''")->fetchAll(\PDO::FETCH_COLUMN);
     foreach ($known as $ref) {
         if (!isset($c['files'][$ref]) && drop_doc($db, 'file', $ref)) {
             $rep['removed']++;
         }
+    }
+
+    // Sources take at most source_defaults.budget_share of the budget, so vectors keep moving too.
+    $share = (float) $x->get('source_defaults.budget_share', 'float');
+    $overSources = static fn (): bool => microtime(true) - $start > $budget * $share;
+    if ($rep['status'] === 'complete') {
+        scan_sources($x, $overSources, $rep);
     }
 
     // Journal entries and memories were redacted at write time; the current rules run over them again,
@@ -1011,6 +1110,27 @@ function op_index(Ctx $x, bool $rebuild): array
         $pending = $db->prepare('SELECT DISTINCT c.hash, d.title, c.heading, c.body FROM chunks c JOIN docs d ON d.id = c.doc_id
             WHERE NOT EXISTS (SELECT 1 FROM vectors v WHERE v.hash = c.hash AND v.model = ?) LIMIT ?');
         $put = $db->prepare('INSERT OR REPLACE INTO vectors (hash, model, dim, vec) VALUES (?, ?, ?, ?)');
+        $sign = $db->prepare('INSERT INTO signs (hash, model, bits) VALUES (?, ?, ?)');
+        // Vectors stored before schema 3 get their sign bits from the stored numbers, not from the embedder.
+        $bare = $db->prepare('SELECT v.hash, v.vec FROM vectors v WHERE v.model = ? AND v.hash > ? AND NOT EXISTS
+            (SELECT 1 FROM signs s WHERE s.hash = v.hash AND s.model = v.model) ORDER BY v.hash LIMIT 1000');
+        $last = '';
+        while (true) {
+            $bare->execute([$model, $last]);
+            $rows = $bare->fetchAll(\PDO::FETCH_NUM);
+            if ($rows === []) {
+                break;
+            }
+            if ($over()) {
+                $rep['status'] = 'partial';
+                break;
+            }
+            $db->beginTransaction();
+            foreach ($rows as [$last, $blob]) {
+                $sign->execute([$last, $model, sign_bits(unpack_vec($blob))]);
+            }
+            $db->commit();
+        }
         while (!$over()) {
             $pending->execute([$model, $batch]);
             $rows = $pending->fetchAll(\PDO::FETCH_ASSOC);
@@ -1027,6 +1147,7 @@ function op_index(Ctx $x, bool $rebuild): array
             $db->beginTransaction();
             foreach ($rows as $i => $r) {
                 $put->execute([$r['hash'], $model, count($vecs[$i]), pack_vec($vecs[$i])]);
+                $sign->execute([$r['hash'], $model, sign_bits($vecs[$i])]);
             }
             $db->commit();
             $rep['vectors_added'] += count($rows);
@@ -1047,7 +1168,8 @@ function op_index(Ctx $x, bool $rebuild): array
     state_set($db, 'last_index_at', now_utc());
     state_set($db, 'last_index_status', $rep['status']);
     state_set($db, 'last_vector_error', $rep['vector_error']);
-    $payload = array_diff_key($rep, ['excluded_paths' => 1, 'missing_paths' => 1, 'seconds' => 1]);
+    $payload = array_diff_key($rep, ['excluded_paths' => 1, 'missing_paths' => 1, 'seconds' => 1, 'sources' => 1]);
+    $payload['sources'] = array_map(static fn ($l) => $l['id'] . ':' . $l['status'], $rep['sources']);
     $payload['vector_error'] = $rep['vector_error'] !== '';
     emit('indexed', 'index', sprintf('%s index run: %d indexed, %d unchanged, %d removed, %d excluded',
         $rep['status'], $rep['files_indexed'], $rep['unchanged'], $rep['removed'], $rep['excluded']), $payload);
@@ -1238,15 +1360,23 @@ function op_query(Ctx $x, string $q, ?int $limit, string $source): array
             $vecErr = (string) $err;
         } else {
             $used = true;
-            $s = $db->prepare("SELECT c.id, v.vec FROM chunks c JOIN docs d ON d.id = c.doc_id
-                JOIN vectors v ON v.hash = c.hash AND v.model = :model WHERE 1 = 1$where");
-            $s->bindValue(':model', $x->get('embed.model', 'string'));
-            if ($source !== '') {
-                $s->bindValue(':src', $source);
-            }
-            $s->execute();
-            while ($r = $s->fetch(\PDO::FETCH_NUM)) {
-                $vec[(int) $r[0]] = dot($qv[0], unpack_vec($r[1]));
+            // First pass: the sign bits of every vector in scope pick the nearest search.rescore; only those are read
+            // and scored in full, with the vectors that have no sign bits yet (an index from before schema 3).
+            $args = [':model' => $x->get('embed.model', 'string')] + ($source !== '' ? [':src' => $source] : []);
+            $s = $db->prepare('SELECT v.hash, s.bits FROM vectors v LEFT JOIN signs s ON s.hash = v.hash AND s.model = v.model
+                WHERE v.model = :model AND v.hash IN (SELECT c.hash FROM chunks c'
+                . ($source !== '' ? ' JOIN docs d ON d.id = c.doc_id WHERE d.source = :src)' : ')'));
+            $s->execute($args);
+            $signs = $s->fetchAll(\PDO::FETCH_KEY_PAIR);
+            $bare = array_keys($signs, null, true);
+            $near = nearest_signs(array_filter($signs, 'is_string'), sign_bits($qv[0]), max($cand, $x->int('search.rescore', 1)));
+            $s = $db->prepare("SELECT c.id, v.vec FROM vectors v JOIN chunks c ON c.hash = v.hash JOIN docs d ON d.id = c.doc_id
+                WHERE v.model = :model AND v.hash = :hash$where");
+            foreach (array_merge($near, $bare) as $hash) {
+                $s->execute($args + [':hash' => $hash]);
+                while ($r = $s->fetch(\PDO::FETCH_NUM)) {
+                    $vec[(int) $r[0]] = dot($qv[0], unpack_vec($r[1]));
+                }
             }
             arsort($vec);
             $vec = array_slice($vec, 0, $cand, true);
@@ -1275,16 +1405,31 @@ function op_query(Ctx $x, string $q, ?int $limit, string $source): array
     $results = [];
     if ($score !== []) {
         $ids = implode(',', array_map('intval', array_keys($score)));
-        $rows = $db->query("SELECT c.id, c.heading, c.body, d.source, d.ref, d.title FROM chunks c JOIN docs d ON d.id = c.doc_id
+        $rows = $db->query("SELECT c.id, c.heading, c.body, d.source, d.ref, d.title, d.origin FROM chunks c JOIN docs d ON d.id = c.doc_id
             WHERE c.id IN ($ids)")->fetchAll(\PDO::FETCH_ASSOC);
         $byId = array_column($rows, null, 'id');
+        $about = [];
+        foreach (array_unique(array_filter(array_column($rows, 'origin'))) as $o) {
+            $about[$o] = '';
+        }
+        if ($about !== []) {
+            try {
+                foreach (all_sources($x) as $sid => $src) {
+                    if (isset($about[$sid])) {
+                        $about[$sid] = $src['about'];
+                    }
+                }
+            } catch (Fail) {
+                // a broken source definition never stops a search
+            }
+        }
         foreach ($score as $id => $sc) {
             $r = $byId[$id] ?? null;
             if ($r === null) {
                 continue;
             }
             $results[] = ['rank' => count($results) + 1, 'source' => $r['source'], 'ref' => $r['ref'], 'title' => $r['title'],
-                'heading' => $r['heading'], 'match' => $how[$id], 'score' => round($sc, 6),
+                'heading' => $r['heading'], 'origin' => $r['origin'], 'about' => $about[$r['origin']] ?? '', 'match' => $how[$id], 'score' => round($sc, 6),
                 'similarity' => isset($vec[$id]) ? round($vec[$id], 4) : null, 'text' => $r['body']];
         }
     }
@@ -1320,7 +1465,8 @@ function frame(array $q): string
         // The header holds only module-made fields; the ref (a path, day or id) is a JSON string literal.
         $ref = json_encode(clean($r['ref'], true), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
         $sim = $r['similarity'] !== null ? sprintf(', similarity %.4f', $r['similarity']) : '';
-        $lines[] = sprintf('[%d] source: %s %s (%s, score %.6f%s)', $r['rank'], $r['source'], $ref, $r['match'], $r['score'], $sim);
+        $from = ($r['origin'] ?? '') !== '' ? ', from ' . $r['origin'] : '';
+        $lines[] = sprintf('[%d] source: %s %s (%s, score %.6f%s%s)', $r['rank'], $r['source'], $ref, $r['match'], $r['score'], $sim, $from);
         foreach (preg_split('/\R/u', clean($r['text'], false)) as $l) {
             $lines[] = '> ' . $l;
         }
@@ -1355,6 +1501,8 @@ function op_status(Ctx $x): array
         'vectors' => ['enabled' => $x->get('embed.enabled', 'bool'), 'model' => $model, 'stored' => $stored,
             'pending' => $x->get('embed.enabled', 'bool') ? (int) $s->fetchColumn() : 0,
             'last_error' => state_get($db, 'last_vector_error')],
+        'sources' => array_map(static fn ($l) => ['id' => $l['id'], 'kind' => $l['kind'], 'enabled' => $l['enabled'], 'docs' => $l['docs'],
+            'status' => $l['status'], 'next_due_at' => $l['next_due_at'] ?? ''], op_source_list($x)['sources']),
         'last_index_at' => state_get($db, 'last_index_at'),
         'last_index_status' => state_get($db, 'last_index_status'),
         'db_bytes' => $size,
@@ -1365,3 +1513,5 @@ function json_out(mixed $v): string
 {
     return json_encode($v, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR) . "\n";
 }
+
+require __DIR__ . '/sources.php';

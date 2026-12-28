@@ -1,5 +1,5 @@
 # Assistant
-> Talk to Kombinat in plain words. A sentence comes in, an answer comes out; what would change something is proposed as an action from a closed list and carried out only after the human confirms it. Version 0.2.0; entrypoints: api, cli, worker, and a page in the web panel.
+> Talk to Kombinat in plain words. A sentence comes in, an answer comes out; what would change something is proposed as an action from a closed list and carried out only after the human confirms it. Version 0.2.1; entrypoints: api, cli, worker, and a page in the web panel.
 
 ## How it works
 - The brain behind three mouths: this module's page and command line, and the plugins `discord` and `voice`, which call its `api` over the module bus.

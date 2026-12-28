@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -26,11 +27,17 @@ const (
 	// quiet is the loudest tenth of a second (RMS, full scale 1) that still
 	// counts as silence. The recogniser invents sentences from silence.
 	quiet = 0.004
+	// checkSeconds are enough to find the wake word; the recogniser then looks at 10 seconds
+	// of time instead of 30, which makes it more than twice as fast. It may say a short text
+	// twice then, see once.
+	checkSeconds = 4
+	checkContext = "512"
 )
 
 type heard struct {
 	Text    string  `json:"text"`
 	Silent  bool    `json:"silent"`
+	Woken   bool    `json:"woken"`
 	Seconds float64 `json:"seconds"`
 	TookMS  int64   `json:"took_ms"`
 }
@@ -116,8 +123,13 @@ func (c Config) missing() string {
 }
 
 // hear turns one recording into text. The sound goes to the program through a
-// pipe: it is never written to a disk.
-func (c Config) hear(wav []byte) (heard, error) {
+// pipe: it is never written to a disk. With wake "check" only its beginning is
+// looked at, and without the wake word the text goes nowhere; with "strip" the
+// wake word is taken off.
+func (c Config) hear(wav []byte, wake string) (heard, error) {
+	if wake != "" && wake != "check" && wake != "strip" {
+		return heard{}, fail("invalid", "wake must be check or strip")
+	}
 	pcm, err := samples(wav)
 	if err != nil {
 		return heard{}, err
@@ -132,27 +144,42 @@ func (c Config) hear(wav []byte) (heard, error) {
 	case "model":
 		return h, fail("config", "no model at recognition.model (%s): see Setup in MODULE.md", c.Recognition.Model)
 	}
+	var more []string
+	if wake == "check" {
+		pcm = pcm[:min(len(pcm), checkSeconds*bytesPerSec)]
+		more = []string{"-ac", checkContext}
+	}
 	if h.Silent = loudest(pcm) < quiet; h.Silent {
 		return h, nil
 	}
 	start := time.Now()
-	out, err := c.recognise(container(pcm))
+	out, err := c.recognise(container(pcm), more...)
 	h.TookMS = time.Since(start).Milliseconds()
 	if err != nil {
 		return h, err
 	}
 	h.Text = c.spoken(out)
-	h.Silent = h.Text == ""
+	if wake != "" {
+		text, woken := c.called(once(h.Text))
+		if wake == "check" && !woken {
+			return heard{Silent: h.Text == "", Seconds: h.Seconds, TookMS: h.TookMS}, nil
+		}
+		if h.Woken = woken; woken {
+			h.Text = text
+		}
+	}
+	h.Silent = h.Text == "" && !h.Woken
 	emit("heard", "voice", "a recording became text", map[string]any{"seconds": h.Seconds, "took_ms": h.TookMS, "characters": len([]rune(h.Text))})
 	return h, nil
 }
 
-func (c Config) recognise(wav []byte) (string, error) {
+func (c Config) recognise(wav []byte, more ...string) (string, error) {
 	threads := c.Recognition.Threads
 	if threads == 0 {
 		threads = min(8, runtime.NumCPU())
 	}
 	args := []string{"-m", home(c.Recognition.Model), "-l", c.Recognition.Language, "-t", strconv.Itoa(threads), "-nt", "-np", "-sns"}
+	args = append(args, more...)
 	if c.Recognition.Prompt != "" {
 		args = append(args, "--prompt", c.Recognition.Prompt)
 	}
@@ -195,6 +222,34 @@ func (c Config) spoken(out string) string {
 		if bare(p) == bare(text) {
 			return ""
 		}
+	}
+	return text
+}
+
+// called takes the wake word off a sentence that begins with it, also after one
+// other word ("hey Claude").
+func (c Config) called(text string) (string, bool) {
+	words := strings.Fields(text)
+	isWake := func(w string) bool {
+		return slices.ContainsFunc(c.Listen.Words, func(x string) bool { return bare(x) == bare(w) })
+	}
+	for i := range words[:min(2, len(words))] {
+		if isWake(words[i]) {
+			for i < len(words) && isWake(words[i]) {
+				i++
+			}
+			return strings.Join(words[i:], " "), true
+		}
+	}
+	return text, false
+}
+
+// once undoes a text that was said twice in a row.
+func once(text string) string {
+	words := strings.Fields(text)
+	half := len(words) / 2
+	if half > 0 && len(words)%2 == 0 && bare(strings.Join(words[:half], " ")) == bare(strings.Join(words[half:], " ")) {
+		return strings.Join(words[:half], " ")
 	}
 	return text
 }

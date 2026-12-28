@@ -25,12 +25,27 @@ max_seconds = 24
 [talk]
 # boolean — send the recognised text at once instead of showing it for correction first.
 send_at_once = false
+# boolean — carry out at once what the assistant proposes with low risk, for example a new task. High risk always waits
+# for a click. The assistant must allow it too: "module:voice" in its gates.low_risk_actors.
+do_at_once = false
 # boolean — read the answers aloud.
 speak = true
+# "all" or "short" — the whole answer, or the short version the assistant makes for the ear.
+read = "all"
 # string — part of the name of the voice to prefer; only voices installed on the computer are used.
 voice = "Paulina"
 # number 0.5-2 — how fast it speaks.
 rate = 1.0
+
+[listen]
+# string — the wake word as the page shows it. The switch for listening is on the page and starts off.
+name = "Claude"
+# array of words — how the recogniser may write it; case and punctuation do not matter.
+words = ["claude", "claud", "clode", "clod", "clot", "cloud", "cloude", "clawd", "klaude", "klaud", "klode", "klod", "klot", "kloud", "klodzie"]
+# integer 300-3000 — milliseconds of silence that end a sentence.
+pause_ms = 900
+# integer 0-30 — seconds after an answer in which the next sentence needs no wake word; 0 = always needs it.
+follow_seconds = 6
 
 [modules]
 # string — the module that understands sentences and answers.

@@ -30,10 +30,18 @@ type Config struct {
 	} `json:"record"`
 	Talk struct {
 		SendAtOnce bool    `json:"send_at_once"`
+		DoAtOnce   bool    `json:"do_at_once"`
 		Speak      bool    `json:"speak"`
+		Read       string  `json:"read"`
 		Voice      string  `json:"voice"`
 		Rate       float64 `json:"rate"`
 	} `json:"talk"`
+	Listen struct {
+		Name          string   `json:"name"`
+		Words         []string `json:"words"`
+		PauseMS       int      `json:"pause_ms"`
+		FollowSeconds int      `json:"follow_seconds"`
+	} `json:"listen"`
 	Modules struct {
 		Assistant string `json:"assistant"`
 		Tasks     string `json:"tasks"`
@@ -73,6 +81,11 @@ func loadConfig() (Config, error) {
 	c.Recognition.Ignore = []string{"Dziękuję za oglądanie", "Dziękuję za uwagę", "Dzięki za obejrzenie", "Napisy stworzone przez społeczność Amara.org", "Thanks for watching"}
 	c.Record.MaxSeconds = 24
 	c.Talk.Speak = true
+	c.Talk.Read = "all"
+	c.Listen.Name = "Claude"
+	c.Listen.Words = []string{"claude", "claud", "clode", "clod", "clot", "cloud", "cloude", "clawd", "klaude", "klaud", "klode", "klod", "klot", "kloud", "klodzie"}
+	c.Listen.PauseMS = 900
+	c.Listen.FollowSeconds = 6
 	c.Talk.Voice = "Paulina"
 	c.Talk.Rate = 1
 	c.Modules.Assistant = "assistant"
@@ -90,6 +103,8 @@ func loadConfig() (Config, error) {
 	}{
 		{"recognition.threads", c.Recognition.Threads, 0, 64},
 		{"recognition.timeout_seconds", c.Recognition.TimeoutSeconds, 1, 28},
+		{"listen.pause_ms", c.Listen.PauseMS, 300, 3000},
+		{"listen.follow_seconds", c.Listen.FollowSeconds, 0, 30},
 		{"record.max_seconds", c.Record.MaxSeconds, 1, maxSeconds},
 	} {
 		if r.v < r.min || r.v > r.max {
@@ -98,6 +113,12 @@ func loadConfig() (Config, error) {
 	}
 	if !slices.Contains([]string{"pl", "en", "auto"}, c.Recognition.Language) {
 		return c, fail("config", "recognition.language must be pl, en or auto")
+	}
+	if c.Talk.Read != "all" && c.Talk.Read != "short" {
+		return c, fail("config", "talk.read must be all or short")
+	}
+	if len(c.Listen.Words) == 0 || slices.ContainsFunc(c.Listen.Words, func(w string) bool { return len([]rune(bare(w))) < 3 || strings.ContainsAny(w, " \t\n") }) {
+		return c, fail("config", "listen.words needs single words of at least 3 letters")
 	}
 	if c.Talk.Rate < 0.5 || c.Talk.Rate > 2 {
 		return c, fail("config", "talk.rate must be 0.5 to 2")

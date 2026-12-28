@@ -23,10 +23,12 @@ type request struct {
 	Text   string          `json:"text"`
 	Locale string          `json:"locale"`
 	Turn   json.RawMessage `json:"turn"`
+	Wake   string          `json:"wake"`
+	Action string          `json:"action"`
 }
 
-// turn is what this module reads of the assistant's answer. Digests stay out:
-// nothing here can confirm.
+// turn is what this module reads of the assistant's answer. Digests stay in
+// here: check drops them before anything is answered.
 type turn struct {
 	Turn    json.RawMessage `json:"turn"`
 	State   string          `json:"state"`
@@ -34,11 +36,13 @@ type turn struct {
 	Speech  string          `json:"speech"`
 	Problem string          `json:"problem"`
 	Actions []struct {
+		ID      string `json:"id"`
 		Title   string `json:"title"`
 		Details string `json:"details"`
 		Risk    string `json:"risk"`
 		State   string `json:"state"`
 		Result  string `json:"result"`
+		Digest  string `json:"digest,omitempty"`
 	} `json:"actions"`
 }
 
@@ -49,7 +53,7 @@ func (t turn) check(assistant string) (turn, error) {
 	t.Answer, t.Speech, t.Problem = plain(t.Answer), plain(t.Speech), clean(t.Problem, 500)
 	for i := range t.Actions {
 		a := &t.Actions[i]
-		a.Title, a.Details, a.Result = clean(a.Title, 300), plain(a.Details), plain(a.Result)
+		a.ID, a.Title, a.Details, a.Result, a.Digest = clean(a.ID, 200), clean(a.Title, 300), plain(a.Details), plain(a.Result), ""
 	}
 	return t, nil
 }
@@ -71,25 +75,63 @@ func handle(q request) (any, error) {
 	}
 	switch q.Op {
 	case "hear":
-		return c.hear(q.Audio)
+		return c.hear(q.Audio, q.Wake)
 	case "say":
 		return c.say(q.Text, q.Locale)
 	case "turn":
-		if len(q.Turn) == 0 || len(q.Turn) > 200 || strings.ContainsAny(string(q.Turn[:1]), "{[n") {
-			return nil, fail("invalid", "turn must be the id that say answered")
-		}
-		var t turn
-		if err := ask(c.Modules.Assistant, map[string]any{"op": "turn", "turn": q.Turn}, &t); err != nil {
+		t, err := c.look(q.Turn)
+		if err != nil {
 			return nil, err
 		}
 		return t.check(c.Modules.Assistant)
+	case "do":
+		return c.do(q)
 	case "task":
 		return c.task(q.Text)
 	case "forget":
 		var none any
 		return map[string]any{}, ask(c.Modules.Assistant, map[string]any{"op": "forget", "conversation": conversation}, &none)
 	}
-	return nil, fail("invalid", "op must be status, config, hear, say, turn, task or forget")
+	return nil, fail("invalid", "op must be status, config, hear, say, turn, do, task or forget")
+}
+
+func (c Config) look(id json.RawMessage) (t turn, err error) {
+	if len(id) == 0 || len(id) > 200 || strings.ContainsAny(string(id[:1]), "{[n") {
+		return t, fail("invalid", "turn must be the id that say answered")
+	}
+	return t, ask(c.Modules.Assistant, map[string]any{"op": "turn", "turn": id}, &t)
+}
+
+// do carries out an action of low risk that the assistant proposed for a sentence
+// said here. The assistant checks risk and actor again.
+func (c Config) do(q request) (any, error) {
+	if !c.Talk.DoAtOnce {
+		return nil, fail("forbidden", "nothing is done without a click (talk.do_at_once)")
+	}
+	t, err := c.look(q.Turn)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range t.Actions {
+		if a.ID != q.Action || q.Action == "" {
+			continue
+		}
+		if a.Risk != "low" || a.State != "proposed" {
+			return nil, fail("forbidden", "only an open action of low risk is done without a click")
+		}
+		var got struct {
+			Action struct {
+				State  string `json:"state"`
+				Result string `json:"result"`
+			} `json:"action"`
+		}
+		if err := ask(c.Modules.Assistant, map[string]any{"op": "confirm", "action": a.ID, "digest": a.Digest}, &got); err != nil {
+			return nil, err
+		}
+		emit("did", "voice", "an action of low risk was carried out", map[string]any{"turn": t.Turn, "action": clean(a.ID, 200)})
+		return map[string]string{"state": clean(got.Action.State, 40), "result": plain(got.Action.Result)}, nil
+	}
+	return nil, fail("not_found", "there is no such action")
 }
 
 func (c Config) status() map[string]any {
@@ -99,7 +141,7 @@ func (c Config) status() map[string]any {
 		"program": c.Recognition.Program, "model": c.Recognition.Model, "language": c.Recognition.Language,
 		"assistant": map[string]string{"name": c.Modules.Assistant, "state": near[c.Modules.Assistant]},
 		"tasks":     map[string]string{"name": c.Modules.Tasks, "state": near[c.Modules.Tasks]},
-		"record":    c.Record, "talk": c.Talk,
+		"record":    c.Record, "talk": c.Talk, "listen": c.Listen,
 	}
 }
 

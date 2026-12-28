@@ -1,8 +1,10 @@
 # Voice — assertions
 > Deterministic invariants that gate every action.
 
-- Invariant: voice confirms nothing. No operation confirms or rejects an action or stamps an approval, and the digest of an action is never passed on.
-- Invariant: the microphone is open only between a press and the end of that recording.
+- Precondition: an action runs without a click only with `talk.do_at_once` on, only when the assistant itself calls it `low` risk and open, and only while the assistant lists `module:voice` in `gates.low_risk_actors`. Nothing here confirms high risk, rejects an action or stamps an approval, and the digest of an action never reaches the page.
+- Invariant: the microphone is open only between a press and the end of that recording, or while the human has the switch for listening on; the switch starts off, and away from the page a sign says that it is on.
+- Invariant: while listening, a sentence without the wake word is dropped after the check of its first 4 seconds: its text leaves neither the module nor an event. Exceptions: `listen.follow_seconds` after an answer, and 8 seconds after the wake word alone.
+- Invariant: while an answer is made or read, nothing is listened to.
 - Invariant: sound goes only to the program at `recognition.program`, through a pipe. This module never writes it to a file, an event or an error message.
 - Invariant: recognised text never enters the event log through this module (`log_stdout` is false; events hold numbers only; the recogniser's output is not part of an error).
 - Invariant: the module keeps nothing in `KOMBINAT_DATA`.

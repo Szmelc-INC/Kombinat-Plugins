@@ -1,0 +1,18 @@
+/* Voice page. Colours come from the panel's tokens only, so the page follows every theme. */
+.vo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; max-width: 52rem; }
+.vo-row { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; }
+.vo-note { margin: 0; max-width: none; padding: .6rem .8rem; background: var(--tint); border-left: 3px solid var(--edge); overflow-wrap: anywhere; }
+.vo .vo-talk { height: auto; min-height: 5rem; width: min(100%, 24rem); justify-content: center; text-align: center; font-size: 1.1rem; touch-action: none; user-select: none; }
+.vo .vo-talk[aria-pressed=true] { background: var(--ex-tint); border-color: var(--ex-t); color: var(--ex-t); }
+.vo-row meter { width: 8rem; }
+.vo-row meter[hidden] { display: none; }
+.vo textarea { width: 100%; min-height: 5rem; padding: .7rem .8rem; resize: vertical; font-family: var(--font-body); font-size: 1rem; line-height: 1.5; }
+.vo label { display: inline-flex; gap: .5rem; align-items: center; cursor: pointer; }
+.vo label input { min-height: 0; margin: 0; accent-color: var(--fill); }
+.vo-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.vo-list > li { max-width: none; padding: .8rem 1rem; background: var(--surface); border: 1px solid var(--line); overflow-wrap: anywhere; }
+.vo-said { margin: 0 0 .6rem; max-width: none; padding-left: .7rem; border-left: 3px solid var(--edge); white-space: pre-wrap; color: var(--sec); }
+.vo-answer { margin: 0; max-width: none; white-space: pre-wrap; font: 1rem/1.6 var(--font-body); }
+.vo-bad { color: var(--ex-t); }
+.vo-action { margin-top: .8rem; padding: .6rem .8rem; border: 1px solid var(--line-3); display: grid; gap: .4rem; }
+.vo-action pre { margin: 0; max-height: 14rem; white-space: pre-wrap; }

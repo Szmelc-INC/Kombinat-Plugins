@@ -48,7 +48,8 @@ env >"$here/env"
 sha256sum >"$here/got"
 [ -f "$here/slow" ] && sleep 5
 [ -f "$here/broken" ] && { echo "a secret sentence"; echo "loading" >&2; echo "no memory" >&2; exit 3; }
-cat "$here/text"
+# like the real one: sound from a pipe gives text only with -otxt
+case " $* " in *" -otxt "*) cat "$here/text" ;; esac
 SH
 chmod +x "$root/whisper"
 echo model >"$root/model.bin"

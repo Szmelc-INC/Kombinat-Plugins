@@ -1,5 +1,5 @@
 # Voice
-> Talk to Kombinat: hold a button in the web panel, speak, read or correct the text, and send it to the assistant or save it as a task. The answer is read aloud. Version 0.1.0; entrypoints: api, cli, and a page in the web panel.
+> Talk to Kombinat: hold a button in the web panel, speak, read or correct the text, and send it to the assistant or save it as a task. The answer is read aloud. Version 0.1.1; entrypoints: api, cli, and a page in the web panel.
 
 ## How it works
 - Hold to talk: the button or the space bar. A press shorter than a third of a second records until the next press. The microphone is open only from the press to the end of the recording; there is no listening in the background, and leaving the window ends a recording.

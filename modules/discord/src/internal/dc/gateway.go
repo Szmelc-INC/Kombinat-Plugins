@@ -19,12 +19,13 @@ type fatal struct {
 
 func (f fatal) Error() string { return f.msg }
 
-// gateway keeps one session with Discord's gateway alive. It asks for no intents:
-// commands and buttons arrive without any, and the bot reads no messages.
+// gateway keeps one session with Discord's gateway alive. Without the chat it asks
+// for no intents: commands and buttons arrive without any, and no message does.
 type gateway struct {
 	rest     *rest
 	loopback bool
-	onReady  func(app string)
+	intents  int
+	onReady  func(app, bot string)
 	onEvent  func(name string, data json.RawMessage)
 	onState  func(online bool, why string)
 
@@ -196,7 +197,7 @@ func (g *gateway) connect(ctx context.Context) error {
 			if g.session != "" {
 				err = send(6, map[string]any{"token": g.rest.token, "session_id": g.session, "seq": g.seq.Load()})
 			} else {
-				err = send(2, map[string]any{"token": g.rest.token, "intents": 0,
+				err = send(2, map[string]any{"token": g.rest.token, "intents": g.intents,
 					"properties": map[string]string{"os": "linux", "browser": "kombinat", "device": "kombinat"}})
 			}
 			if err != nil {
@@ -232,13 +233,14 @@ func (g *gateway) dispatch(p gwPayload) {
 			App     struct {
 				ID string `json:"id"`
 			} `json:"application"`
+			User account `json:"user"`
 		}
 		if json.Unmarshal(p.D, &d) != nil || d.App.ID == "" {
 			return
 		}
 		g.session, g.resumeURL = d.Session, d.Resume
 		g.onState(true, "")
-		g.onReady(d.App.ID)
+		g.onReady(d.App.ID, d.User.ID)
 	case "RESUMED":
 		g.onState(true, "")
 	default:

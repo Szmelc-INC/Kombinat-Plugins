@@ -1,8 +1,8 @@
 {
   "name": "discord",
   "display_name": "Discord",
-  "version": "0.2.0",
-  "description": "A two-way channel for the owner in a private Discord server: what waits, failures and finished work go out as embeds, a few owner commands come in, and approving from Discord is possible but off by default.",
+  "version": "0.3.0",
+  "description": "A two-way channel for the owner in a private Discord server: what waits, failures and finished work go out as embeds, a few owner commands and, when switched on, plain sentences for the assistant come in, and approving from Discord is possible but off by default.",
   "depends": [],
   "provides": {
     "api": [],
@@ -11,7 +11,9 @@
       "discord.problem",
       "discord.command",
       "discord.stamped",
-      "discord.ignored"
+      "discord.ignored",
+      "discord.chat",
+      "discord.decided"
     ],
     "capabilities": [],
     "config": [
@@ -26,6 +28,7 @@
       "notify.finished",
       "notify.max_age_minutes",
       "share.titles",
+      "chat.enabled",
       "approve.tiers",
       "approve.window_seconds",
       "output.locale"

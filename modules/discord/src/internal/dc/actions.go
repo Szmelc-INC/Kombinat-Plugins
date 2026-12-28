@@ -83,6 +83,7 @@ type interaction struct {
 			ID string `json:"id"`
 		} `json:"user"`
 	} `json:"member"`
+	User    account `json:"user"` // instead of member in a direct message
 	Message struct {
 		ID string `json:"id"`
 	} `json:"message"`
@@ -94,7 +95,12 @@ type interaction struct {
 	} `json:"data"`
 }
 
-func (it *interaction) user() string { return it.Member.User.ID }
+func (it *interaction) user() string {
+	if it.GuildID == "" {
+		return it.User.ID
+	}
+	return it.Member.User.ID
+}
 
 // owner is the one check of who and where, for every command, button and form: the
 // configured server, the controls channel and a listed user id. Nobody else gets an answer.
@@ -111,8 +117,8 @@ func (a *app) interaction(ctx context.Context, raw json.RawMessage) {
 	if json.Unmarshal(raw, it) != nil {
 		return
 	}
-	if !a.owner(it) {
-		a.ignored(ctx, it)
+	if !a.owner(it) && !a.pressable(it) {
+		a.ignored(ctx, it.user(), it.GuildID, it.ChannelID)
 		return
 	}
 	if !idRe.MatchString(it.ID) || it.Token == "" {
@@ -131,14 +137,13 @@ func (a *app) interaction(ctx context.Context, raw json.RawMessage) {
 
 // ignored counts a stranger, and records each at most once an hour, so the owner
 // can see a wrong id in the setup.
-func (a *app) ignored(ctx context.Context, it *interaction) {
+func (a *app) ignored(ctx context.Context, id, guild, channel string) {
 	a.set(func(s *status) { s.Ignored++ })
-	id := it.user()
 	if !idRe.MatchString(id) {
 		id = "unknown"
 	}
 	if a.first("ignored "+id, time.Hour) {
-		matches := map[string]bool{"server": it.GuildID == a.cfg.Discord.GuildID, "channel": it.ChannelID == a.cfg.Channels.Controls, "owner": slices.Contains(a.cfg.Owner.IDs, id)}
+		matches := map[string]bool{"server": guild == a.cfg.Discord.GuildID, "channel": channel == a.cfg.Channels.Controls, "owner": slices.Contains(a.cfg.Owner.IDs, id)}
 		go a.emit(ctx, "ignored", "discord", "Ignored the Discord user "+id, map[string]any{"user": id, "matches": matches})
 	}
 }
@@ -209,6 +214,10 @@ func (a *app) act(ctx context.Context, it *interaction) {
 	case it.Type == 3 && verb == "approve":
 		if a.ack(ctx, it, ansUpdate, nil) {
 			a.stamp(ctx, it, arg, "approve", "")
+		}
+	case it.Type == 3 && (verb == "confirm" || verb == "drop") && a.cfg.Chat.Enabled:
+		if a.ack(ctx, it, ansUpdate, nil) {
+			a.decide(ctx, it, arg, map[string]string{"confirm": "confirm", "drop": "reject"}[verb])
 		}
 	case it.Type == 3 && verb == "reject":
 		if len(arg) > 64 {

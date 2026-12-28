@@ -53,6 +53,9 @@ type Config struct {
 	Share struct {
 		Titles bool `json:"titles"`
 	} `json:"share"`
+	Chat struct {
+		Enabled bool `json:"enabled"`
+	} `json:"chat"`
 	Approve struct {
 		Tiers         []string `json:"tiers"`
 		WindowSeconds int      `json:"window_seconds"`

@@ -48,10 +48,15 @@ type app struct {
 	mu      sync.Mutex
 	st      status
 	appID   string
-	listed  bool // commands are registered
+	botID   string // the bot as a user
+	listed  bool   // commands are registered
 	told    map[string]time.Time
 	reviews map[string]*review
-	now     report // what the log should say
+	talk    chat                     // kept in chat.json
+	wake    map[string]chan struct{} // channel → an answer may be ready
+	now     report                   // what the log should say
+
+	chats sync.WaitGroup // sentences and answers under way
 
 	telling sync.Mutex // one teller at a time; guards what follows
 	last    report     // the problem the log knows, kept in problem.json
@@ -76,7 +81,7 @@ func Daemon(stderr io.Writer) int {
 	defer stop()
 	cfg, err := LoadConfig(os.Getenv("KOMBINAT_CONFIG"))
 	a := &app{cfg: cfg, data: os.Getenv("KOMBINAT_DATA"), bus: newBus(), x: loadTexts(cfg.Output.Locale), logf: logf,
-		slots: make(chan struct{}, 4), told: map[string]time.Time{}, reviews: map[string]*review{}}
+		slots: make(chan struct{}, 4), told: map[string]time.Time{}, reviews: map[string]*review{}, talk: loadChat(os.Getenv("KOMBINAT_DATA")), wake: map[string]chan struct{}{}}
 	if a.data == "" {
 		logf("KOMBINAT_DATA is not set: the bot runs under kombinat serve")
 		return exitConfig
@@ -157,15 +162,18 @@ func (a *app) serve(ctx context.Context, token string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	g := &gateway{rest: a.rest, loopback: loopback,
-		onReady: func(id string) {
+		onReady: func(id, bot string) {
 			a.mu.Lock()
-			a.appID = id
+			a.appID, a.botID = id, bot
 			a.mu.Unlock()
 			go a.register(ctx, id)
 		},
 		onEvent: func(name string, d json.RawMessage) {
-			if name == "INTERACTION_CREATE" {
+			switch name {
+			case "INTERACTION_CREATE":
 				a.interaction(ctx, d)
+			case "MESSAGE_CREATE":
+				a.heard(ctx, d)
 			}
 		},
 		onState: func(online bool, why string) {
@@ -180,12 +188,17 @@ func (a *app) serve(ctx context.Context, token string) error {
 			a.mu.Unlock()
 			a.tell(ctx)
 		}}
+	if a.cfg.Chat.Enabled {
+		g.intents = intentsChat
+	}
+	a.resume(ctx)
 	errs := make(chan error, 2)
 	go func() { errs <- g.run(ctx) }()
 	go func() { errs <- a.notify(ctx) }()
 	err := <-errs
 	cancel()
 	<-errs
+	a.chats.Wait()
 	return err
 }
 

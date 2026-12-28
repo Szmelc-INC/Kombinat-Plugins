@@ -78,6 +78,7 @@ type event struct {
 	Actor   string         `json:"actor"`
 	Action  string         `json:"action"`
 	Subject string         `json:"subject"`
+	Summary string         `json:"summary"`
 	Payload map[string]any `json:"payload"`
 }
 

@@ -76,6 +76,8 @@ settings '[]'
 "$bin" module enable discord >/dev/null 2>&1
 state() { [[ $("$bin" module run discord -- --json status | jq -r .state) == "$1" ]]; }
 detail() { "$bin" module run discord -- --json status | jq -e --arg d "$1" '.detail | contains($d)' >/dev/null; }
+problems() { [[ $("$bin" --json log --tail 1000 --action discord.problem | jq length) -ge "$1" ]]; }
+only() { ! problems "$(($1 + 1))"; }
 for g in '"discord:worker"' '"discord:worker", "discord:events.read"' '"discord:worker", "discord:modules.call"'; do
   grant "$g"
   "$bin" serve >"$root/serve.log" 2>&1 &
@@ -86,7 +88,38 @@ for g in '"discord:worker"' '"discord:worker", "discord:events.read"' '"discord:
   wait "$core" || true
   rm "$root/var/modules/discord/status.json"
 done
+# three starts, each with another problem than the one before
+wait_for problems 3 || fail "every new problem must be recorded: $("$bin" log --action discord.problem)"
+
+# ---- not set up yet: one event, however often the core or the bot starts ---------------------
+cp "$root/config/discord.toml" "$root/settings"
+: >"$root/config/discord.toml"
 grant '"discord:*"'
+online() { "$bin" --json log --tail 1000 --action discord.online; }
+starts() { [[ $("$bin" --json log --tail 1000 --action core.module.worker.start | jq length) == "$1" ]]; }
+for n in 4 5 6; do
+  "$bin" serve >"$root/serve.log" 2>&1 &
+  core=$!
+  wait_for starts "$n" || fail "the bot did not start"
+  wait_for detail "owner.ids is empty" || fail "status must show what is missing"
+  wait_for problems 4 || fail "a new problem must be recorded"
+  sleep 1
+  only 4 || fail "an unchanged problem was recorded again: $("$bin" log --action discord.problem)"
+  [[ $n == 6 ]] && break
+  kill "$core"
+  wait "$core" || true
+  rm "$root/var/modules/discord/status.json"
+done
+# a setting is filled in, the bot stopped and started as MODULE.md says: another problem
+cp "$root/settings" "$root/config/discord.toml"
+"$bin" module stop discord >/dev/null 2>&1
+sleep 2
+"$bin" module start discord >/dev/null 2>&1
+wait_for detail "does not exist" || fail "with the settings the token must be missing"
+wait_for problems 5 || fail "a changed problem must be recorded"
+kill "$core"
+wait "$core" || true
+rm "$root/var/modules/discord/status.json"
 "$bin" serve >"$root/serve.log" 2>&1 &
 pids+=("$!")
 wait_for state setup || fail "without a token the bot must wait"
@@ -97,6 +130,9 @@ expect 5 "$bin" module run discord -- check
 chmod 600 "$root/secrets/discord_bot_token"
 expect 0 "$bin" module run discord -- check
 wait_for state online || fail "the bot did not connect"
+solved() { online | jq -e --arg p "$1" '.[-1].payload.solved | contains($p)' >/dev/null; }
+wait_for solved "does not exist" || fail "the end of a problem must be recorded: $(online)"
+only 5 || fail "problems: $("$bin" log --action discord.problem)"
 
 # ---- helpers over the stand-in --------------------------------------------------------------
 calls() { curl -s "$url/ctl/calls" | jq -c "[.[] | select($1)]"; }
@@ -194,7 +230,7 @@ wait_for has '.path == "/channels/30000001/messages" and (.body | tostring | con
 # ---- approving, turned on for write only ----------------------------------------------------------------
 "$bin" module stop discord >/dev/null 2>&1
 stopped() { "$bin" --json log --action core.module.worker.stop | jq -e "length == $1" >/dev/null; }
-wait_for stopped 4 || fail "the bot did not stop" # the core looks once a second
+wait_for stopped 8 || fail "the bot did not stop" # the core looks once a second
 settings '["write"]'
 printf '[notify]\nmax_age_minutes = 60\n' >>"$root/config/discord.toml"
 ask write "While away" "make away"
@@ -224,6 +260,7 @@ own 3 "{\"custom_id\":\"approve:$key\"}" "$msg"
 says "does not let the bot stamp"
 [[ $(stateof 5) == pending ]] || fail "stamped without the human's word in approvals"
 printf '[gates]\nhuman_actors = ["cli", "web", "tui", "module:discord"]\n' >"$root/config/approvals.local.toml"
+sleep 2 # a running core reads the config once a second
 review 5 $'```text\nmake away\n```'
 own 3 "{\"custom_id\":\"approve:$key\"}" "$msg"
 says "Approved."
@@ -262,6 +299,9 @@ sleep 3
 [[ $(calls true | jq length) == "$n" ]] || fail "the bot kept knocking with a refused token"
 printf '%s' "$new" >"$root/secrets/discord_bot_token"
 wait_for state online || fail "a new token must be tried"
+only 6 || fail "a refused token is one problem: $("$bin" log --action discord.problem)"
+wait_for solved "refused the bot token" || fail "a new token ends the problem"
+online | jq -e '[.[] | select(.payload.solved)] | length == 2' >/dev/null || fail "every end is recorded once: $(online)"
 
 # ---- nothing secret anywhere -------------------------------------------------------------------------------
 "$bin" module stop discord >/dev/null 2>&1

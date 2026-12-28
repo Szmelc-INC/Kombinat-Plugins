@@ -94,6 +94,14 @@ func quote(s string, max int) string {
 	return "`" + s + "`"
 }
 
+// clip cuts s to at most max bytes, at a whole character.
+func clip(s string, max int) string {
+	if len(s) <= max {
+		return s
+	}
+	return strings.ToValidUTF8(s[:max], "") + "…"
+}
+
 // shown reports whether a reader sees r: nothing invisible, nothing that reorders text.
 func shown(r rune) bool {
 	switch r {

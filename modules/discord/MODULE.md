@@ -1,5 +1,5 @@
 # Discord
-> Your private Discord server as a channel to Kombinat: what waits for you, failures and finished work go out, a few commands come in. Version 0.2.0; entrypoints: cli, worker.
+> Your private Discord server as a channel to Kombinat: what waits for you, failures and finished work go out, a few commands come in. Version 0.2.1; entrypoints: cli, worker.
 
 ## How it works
 - The bot (`src/worker/main.go`, standard library only) runs under `kombinat serve`. It connects out to Discord's gateway and REST API; nothing listens on this computer.
@@ -18,11 +18,11 @@
   - A text that is too long to show whole, that Discord would not show exactly (code fences, invisible characters) or that looks like it holds a secret is not sent and gets no buttons: decide on the computer.
 - Requests in other modules with a gate for human actors (proposals, for example) can be announced, not decided: a call from this module is `module:discord`, not a human.
 - Connection: heartbeats, resume after a drop, a new session when Discord ends the old one, growing pauses between tries, and a stop well before the daily connection limit. Rate limits are waited out. A message Discord refuses (a missing permission, for example) is dropped and shown in `status`.
-- The bot does not exit when something is missing or Discord refuses it, so the core does not restart it again and again: it waits, says why in `status` and records `discord.problem`. A refused token is tried again only when the token file changes.
+- The bot does not exit when something is missing or Discord refuses it, so the core does not restart it again and again: it waits and says why in `status`. The log hears of a problem once, when it appears or changes, also across restarts of the core (`KOMBINAT_DATA/problem.json` keeps what the log knows); the next `discord.online` ends it and names it in `solved`. A refused token is tried again only when the token file changes.
 - Token: only in `secrets/discord_bot_token` at the Kombinat root, a plain file with mode 0600. It is sent to Discord alone: `discord.api_url` accepts only Discord's address or a loopback one (tests), gateways only under `discord.gg`, and redirects are not followed. It never enters config, arguments, events or logs.
-- Events: `discord.online` (once a start), `discord.problem` (state, problem), `discord.command` (command, user), `discord.stamped` (approval, verdict, tier, digest, user), `discord.ignored` (user, what matched).
+- Events: `discord.online` (once a start, and when a problem ends; then with `solved`), `discord.problem` (state, problem; once per problem), `discord.command` (command, user), `discord.stamped` (approval, verdict, tier, digest, user), `discord.ignored` (user, what matched).
 - Commands (`kombinat module run discord -- [--json] COMMAND`): `status`, `check` (settings and token file; sends nothing), `config`. Exit codes: 0 ok, 1 internal, 2 usage, 5 config.
-- Limits of 0.2.0: one server; no tickets, no chat with agents, no editing of tasks; the config is read when the bot starts; Discord must be reachable directly (no proxy). Tickets, direct messages and a sink for the notifications module are for a later version.
+- Limits of 0.2.1: one server; no tickets, no chat with agents, no editing of tasks; the config is read when the bot starts; Discord must be reachable directly (no proxy). Tickets, direct messages and a sink for the notifications module are for a later version.
 - Tests: `tests/discord.sh` against a stand-in for Discord on 127.0.0.1 (`tests/fake`), and `go test ./...`. They never contact Discord.
 
 ## Configuration

@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 const (
@@ -91,10 +92,10 @@ func (c *Config) check() error {
 	if _, err := apiBase(c.Discord.APIURL); err != nil {
 		return err
 	}
-	ids := map[string]string{"discord.guild_id": c.Discord.GuildID, "channels.controls": c.Channels.Controls, "channels.logs": c.Channels.Logs}
-	for key, id := range ids {
-		if id != "" && !idRe.MatchString(id) {
-			return fmt.Errorf("%s %q is not a Discord id (digits only, in quotes)", key, id)
+	// In a fixed order: the same mistakes must read the same at every start.
+	for _, id := range [][2]string{{"discord.guild_id", c.Discord.GuildID}, {"channels.controls", c.Channels.Controls}, {"channels.logs", c.Channels.Logs}} {
+		if id[1] != "" && !idRe.MatchString(id[1]) {
+			return fmt.Errorf("%s %q is not a Discord id (digits only, in quotes)", id[0], id[1])
 		}
 	}
 	for _, id := range c.Owner.IDs {
@@ -188,6 +189,15 @@ func gatewayURL(s string, loopback bool) (*url.URL, error) {
 // tokenPath is ROOT/secrets/discord_bot_token; the core keeps module data in ROOT/var/modules/NAME.
 func tokenPath(data string) string {
 	return filepath.Join(data, "..", "..", "..", "secrets", TokenName)
+}
+
+// tokenMark tells one version of the token file from the next, without its content.
+func tokenMark(data string) string {
+	info, err := os.Lstat(tokenPath(data))
+	if err != nil {
+		return ""
+	}
+	return info.ModTime().UTC().Format(time.RFC3339Nano)
 }
 
 // readToken reads the bot token from a plain file only its owner can read. Its

@@ -9,4 +9,4 @@
 - Invariant: every message carries `allowed_mentions` with an empty `parse` and no `content`; check: `tests/fake` refuses any other.
 - Invariant: a notification holds only fields of a closed list, never a summary, an error, a prompt, an answer or a detail.
 - Invariant: the bot asks for no gateway intents, so it receives no chat messages.
-- Fallback: on a missing setting, a missing grant or a refused token the bot stays up without connecting, records `discord.problem` and shows the reason in `status`.
+- Fallback: on a missing setting, a missing grant or a refused token the bot stays up without connecting, records `discord.problem` once for the same problem, whatever restarts, and shows the reason in `status`.

@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	version   = "0.1.0"
+	version   = "0.2.1"
 	userAgent = "DiscordBot (https://github.com/Szmelc-INC/Kombinat-Plugins, " + version + ")"
 	ephemeral = 64
 )

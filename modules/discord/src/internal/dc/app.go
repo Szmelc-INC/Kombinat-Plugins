@@ -51,6 +51,19 @@ type app struct {
 	listed  bool // commands are registered
 	told    map[string]time.Time
 	reviews map[string]*review
+	now     report // what the log should say
+
+	telling sync.Mutex // one teller at a time; guards what follows
+	last    report     // the problem the log knows, kept in problem.json
+	greeted bool       // discord.online was recorded in this start
+	mute    string     // why the last event was not recorded
+}
+
+// report is what the event log says about the connection: a problem, or online.
+type report struct {
+	State   string `json:"state"`
+	Problem string `json:"problem"`
+	File    string `json:"file"` // the refused token's file: a new one refused again is news
 }
 
 // Daemon is the worker entrypoint. It never exits because of a problem of the
@@ -68,6 +81,9 @@ func Daemon(stderr io.Writer) int {
 		logf("KOMBINAT_DATA is not set: the bot runs under kombinat serve")
 		return exitConfig
 	}
+	if raw, err := os.ReadFile(filepath.Join(a.data, "problem.json")); err == nil {
+		_ = json.Unmarshal(raw, &a.last)
+	}
 	go a.heartbeat(ctx)
 	problem, missing := "", refused{}
 	if err != nil {
@@ -82,13 +98,13 @@ func Daemon(stderr io.Writer) int {
 		problem = err.Error()
 	}
 	if problem != "" {
-		a.problem(ctx, stSetup, problem)
+		a.problem(ctx, stSetup, problem, "")
 		<-ctx.Done()
 		return exitOK
 	}
 	old := ""
 	for {
-		token := a.awaitToken(ctx, old)
+		token, file := a.awaitToken(ctx, old)
 		if token == "" {
 			return exitOK
 		}
@@ -96,9 +112,13 @@ func Daemon(stderr io.Writer) int {
 		if ctx.Err() != nil {
 			return exitOK
 		}
-		a.problem(ctx, stFailed, err.Error())
 		var f fatal
-		if !errors.As(err, &f) || !f.token {
+		again := errors.As(err, &f) && f.token
+		if !again {
+			file = ""
+		}
+		a.problem(ctx, stFailed, err.Error(), file)
+		if !again {
 			<-ctx.Done()
 			return exitOK
 		}
@@ -107,20 +127,21 @@ func Daemon(stderr io.Writer) int {
 }
 
 // awaitToken returns the token once the file is right and holds something else
-// than old; "" when ctx ends.
-func (a *app) awaitToken(ctx context.Context, old string) string {
+// than old, and a mark of that file; "" when ctx ends.
+func (a *app) awaitToken(ctx context.Context, old string) (token, file string) {
 	last := ""
 	for {
+		file := tokenMark(a.data) // before reading: a later change is a new file
 		tok, err := readToken(a.data)
 		if err == nil && tok != old {
-			return tok
+			return tok, file
 		}
 		if err != nil && err.Error() != last {
 			last = err.Error()
-			a.problem(ctx, stSetup, last)
+			a.problem(ctx, stSetup, last, "")
 		}
 		if sleep(ctx, 5*time.Second) != nil {
-			return ""
+			return "", ""
 		}
 	}
 }
@@ -154,9 +175,10 @@ func (a *app) serve(ctx context.Context, token string) error {
 				return
 			}
 			state(stOnline, "")
-			if a.first("online", 0) { // connections come and go all day: one event a start
-				a.emit(ctx, "online", "discord", "The bot is connected to Discord", nil)
-			}
+			a.mu.Lock()
+			a.now = report{State: stOnline}
+			a.mu.Unlock()
+			a.tell(ctx)
 		}}
 	errs := make(chan error, 2)
 	go func() { errs <- g.run(ctx) }()
@@ -181,17 +203,58 @@ func (a *app) first(key string, every time.Duration) bool {
 
 func (a *app) emit(ctx context.Context, action, subject, summary string, payload map[string]any) {
 	if a.bus == nil {
-		return // no grant, no events: the status and the log say why
+		return // no bus, no events: the status says why
 	}
 	if err := a.bus.emit(ctx, action, subject, summary, payload); err != nil && ctx.Err() == nil {
 		a.logf("event discord.%s: %v", action, err)
 	}
 }
 
-func (a *app) problem(ctx context.Context, state, msg string) {
+func (a *app) problem(ctx context.Context, state, msg, file string) {
 	a.logf("%s", msg)
+	a.mu.Lock()
+	a.now = report{state, msg, file}
+	a.mu.Unlock()
 	a.set(func(s *status) { s.State, s.Detail, s.LastError, s.Since = state, msg, msg, time.Now().UTC() })
-	a.emit(ctx, "problem", "discord", "The bot is not connected: "+msg, map[string]any{"state": state, "problem": msg})
+	a.tell(ctx)
+}
+
+// tell records what changed since the log last heard of the connection: a problem
+// when it appears or changes, its end with discord.online, and discord.online once
+// a start. The bot starts with every start of the core, so what the log knows is
+// kept in problem.json. What could not be recorded is tried again by the heartbeat.
+func (a *app) tell(ctx context.Context) {
+	a.telling.Lock()
+	defer a.telling.Unlock()
+	a.mu.Lock()
+	now := a.now
+	a.mu.Unlock()
+	online := now.State == stOnline
+	if a.bus == nil || now.State == "" || !online && now == a.last || online && a.greeted && a.last == (report{}) {
+		return // nothing new, or no bus: then the status alone says why
+	}
+	action, summary := "problem", clip("The bot is not connected: "+now.Problem, 900)
+	payload := map[string]any{"state": now.State, "problem": now.Problem}
+	if online {
+		action, summary, payload = "online", "The bot is connected to Discord", nil
+		if a.last.Problem != "" {
+			payload = map[string]any{"solved": a.last.Problem}
+		}
+	}
+	if err := a.bus.emit(ctx, action, "discord", summary, payload); err != nil {
+		if err.Error() != a.mute && ctx.Err() == nil {
+			a.mute = err.Error()
+			a.logf("event discord.%s: %v", action, err)
+		}
+		return
+	}
+	a.mute, a.last, a.greeted = "", now, a.greeted || online
+	if online {
+		a.last = report{}
+	}
+	if err := writeJSON(filepath.Join(a.data, "problem.json"), a.last); err != nil {
+		a.logf("problem.json: %v", err)
+	}
 }
 
 // set changes the status and writes it down.
@@ -208,6 +271,7 @@ func (a *app) set(f func(*status)) {
 func (a *app) heartbeat(ctx context.Context) {
 	for sleep(ctx, 20*time.Second) == nil {
 		a.set(func(*status) {})
+		a.tell(ctx)
 	}
 }
 

@@ -1,8 +1,8 @@
 {
   "name": "voice",
   "display_name": "Voice",
-  "version": "0.3.0",
-  "description": "Talk to Kombinat: push to talk or a wake word in the web panel, speech recognised on this computer by whisper.cpp, the text sent to the assistant or saved as a task, and the answer read aloud. Only actions of low risk can run without a click, and only when the human switched that on.",
+  "version": "0.4.0",
+  "description": "Talk to Kombinat: push to talk or a wake word in the web panel, speech recognised on this computer by whisper.cpp, the text sent to the assistant or saved as a task, and the answer read aloud. On request it also says aloud what the notifications module reports. Only actions of low risk can run without a click, and only when the human switched that on.",
   "depends": [],
   "provides": {
     "api": [
@@ -49,6 +49,10 @@
       "listen.words",
       "listen.pause_ms",
       "listen.follow_seconds",
+      "notices.enabled",
+      "notices.levels",
+      "notices.quiet_from",
+      "notices.quiet_to",
       "modules.assistant",
       "modules.tasks",
       "gates.human_actors"
@@ -66,7 +70,8 @@
   ],
   "grants": [
     "worker",
-    "modules.call"
+    "modules.call",
+    "events.read"
   ],
   "log_stdout": false
 }

@@ -63,6 +63,8 @@ expect 0 "$root/voice" help
 expect 2 "$root/voice" nope
 expect 5 env KOMBINAT_CONFIG='{"record":{"max_seconds":25}}' "$root/voice" status
 expect 5 env KOMBINAT_CONFIG='{"recognition":{"program":"whisper"}}' "$root/voice" status
+expect 5 env KOMBINAT_CONFIG='{"notices":{"levels":["loud"]}}' "$root/voice" status
+expect 5 env KOMBINAT_CONFIG='{"notices":{"quiet_from":"24:00"}}' "$root/voice" status
 expect 3 env HOME="$root" "$root/voice" status
 has 'the program is missing'
 expect 5 env HOME="$root" "$root/voice" hear "$root/word.wav"
@@ -203,6 +205,28 @@ expect 0 web '{"op":"turn","turn":"t1"}'
 is .data.state pending
 expect 0 web '{"op":"turn","turn":"t1"}'
 is '.data | [.state, .speech, .actions[0].state, (.actions[0] | has("digest"))] | join("|")' 'done|Mogę dodać zadanie.|proposed|false'
+# turn waits for the answer: the log wakes it, and without news it gives up in time
+asked=$root/var/modules/assistant/asked
+rm "$root/var/modules/assistant/seen"
+before=$(wc -l <"$asked")
+(sleep 2; curl -sS -o /dev/null -H "Authorization: Bearer $(cat "$root/secrets/token-web")" -H 'Content-Type: application/json' -d '{"action":"assistant.answered","subject":"conversation/voice:main","summary":"x"}' \
+  "http://127.0.0.1:$(jq .port "$root/var/run/api.json")/api/events") &
+SECONDS=0
+expect 0 web '{"op":"turn","turn":"t1","wait":15}'
+wait $!
+is .data.state 'done'
+((SECONDS >= 1 && SECONDS < 8)) || fail "the answer took $SECONDS s"
+[[ $(wc -l <"$asked") == $((before + 2)) ]] || fail "the assistant was asked $(($(wc -l <"$asked") - before)) times"
+rm "$root/var/modules/assistant/seen"
+SECONDS=0
+expect 0 web '{"op":"turn","turn":"t1","wait":3}'
+is .data.state pending
+((SECONDS >= 2 && SECONDS < 8)) || fail "it waited $SECONDS s"
+expect 0 web '{"op":"turn","turn":"t1","wait":21}'
+is .error.code invalid
+expect 0 web '{"op":"status"}'
+is '.data | [.assistant.conversation, .notices.enabled, .notices.quiet_from] | join("|")' 'voice:main|false|22:00'
+expect 0 web '{"op":"turn","turn":"t1"}'
 # an action without a click: only when the human switched that on, and only with low risk
 expect 0 web '{"op":"do","turn":"t1","action":"a1"}'
 is .error.code forbidden
@@ -222,7 +246,6 @@ expect 0 web '{"op":"say","text":"zajęte"}'
 is .error.code busy
 expect 0 web '{"op":"forget"}'
 is .ok true
-asked=$root/var/modules/assistant/asked
 [[ $(head -n 1 "$asked") == 'module:voice '* ]] || fail "asked as $(head -n 1 "$asked")"
 [[ $(head -n 1 "$asked" | cut -d' ' -f2- | jq -r '[.op, .conversation, .locale] | join("|")') == 'say|voice:main|pl' ]] || fail "asked: $(head -n 1 "$asked")"
 [[ $(grep '"confirm"' "$asked" | cut -d' ' -f2- | jq -c .) == '{"action":"a1","digest":"abcd","op":"confirm"}' ]] || fail "confirmations: $(grep '"confirm"' "$asked")"

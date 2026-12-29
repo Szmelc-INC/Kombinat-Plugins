@@ -52,5 +52,20 @@
   "module.voice.ui.say.done": "Zrobione: {title}.",
   "module.voice.ui.say.failed": "Nie udało się: {title}. {result}",
   "module.voice.ui.say.waits": "To czeka na Twoje kliknięcie: {title}.",
-  "module.voice.ui.speaker.failed": "Głos nie działa, więc nic nie przeczytam: {why}"
+  "module.voice.ui.speaker.failed": "Głos nie działa, więc nic nie przeczytam: {why}",
+  "module.voice.ui.notices": "Mów na głos o powiadomieniach",
+  "module.voice.ui.notices.quiet": "Cisza od {from} do {to}",
+  "module.voice.ui.notice.attention": "Czeka na Ciebie: {title}",
+  "module.voice.ui.notice.elevated": "Potrzebna Twoja zgoda: {title}",
+  "module.voice.ui.notice.error": "Nie udało się: {title}",
+  "module.voice.ui.notice.done": "Skończone: {title}",
+  "module.voice.ui.notice.info": "Wiadomość: {title}",
+  "module.voice.ui.notice.many": "Nowe powiadomienia: {list}; ostatnie: {title}",
+  "module.voice.ui.notice.count.attention": "czeka na Ciebie: {count}",
+  "module.voice.ui.notice.count.elevated": "wymaga zgody: {count}",
+  "module.voice.ui.notice.count.error": "nie udało się: {count}",
+  "module.voice.ui.notice.count.done": "skończone: {count}",
+  "module.voice.ui.notice.count.info": "inne: {count}",
+  "module.voice.ui.reading": "Czytam. Kliknij tu albo naciśnij Esc, aby przerwać",
+  "module.voice.ui.ear.asleep": "Kliknij gdziekolwiek, a zacznę słuchać"
 }

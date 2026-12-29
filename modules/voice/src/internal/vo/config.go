@@ -50,6 +50,12 @@ type Config struct {
 		PauseMS       int      `json:"pause_ms"`
 		FollowSeconds int      `json:"follow_seconds"`
 	} `json:"listen"`
+	Notices struct {
+		Enabled   bool     `json:"enabled"`
+		Levels    []string `json:"levels"`
+		QuietFrom string   `json:"quiet_from"`
+		QuietTo   string   `json:"quiet_to"`
+	} `json:"notices"`
 	Modules struct {
 		Assistant string `json:"assistant"`
 		Tasks     string `json:"tasks"`
@@ -79,6 +85,11 @@ func codeOf(err error) string {
 
 var nameRe = regexp.MustCompile(`^[a-z][a-z0-9]*(-[a-z0-9]+)*$`)
 
+var hourRe = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+
+// noticeLevels are the levels of the notifications module.
+var noticeLevels = []string{"info", "attention", "done", "error", "elevated"}
+
 var voiceRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,60}$`)
 
 func loadConfig() (Config, error) {
@@ -102,6 +113,8 @@ func loadConfig() (Config, error) {
 	c.Listen.Words = []string{"claude", "claud", "clode", "clod", "clot", "cloud", "cloude", "clawd", "klaude", "klaud", "klode", "klod", "klot", "kloud", "klodzie"}
 	c.Listen.PauseMS = 900
 	c.Listen.FollowSeconds = 6
+	c.Notices.Levels = []string{"attention", "done", "error"}
+	c.Notices.QuietFrom, c.Notices.QuietTo = "22:00", "07:00"
 	c.Talk.Voice = "Paulina"
 	c.Talk.Rate = 1
 	c.Modules.Assistant = "assistant"
@@ -142,6 +155,14 @@ func loadConfig() (Config, error) {
 	}
 	if len(c.Listen.Words) == 0 || slices.ContainsFunc(c.Listen.Words, func(w string) bool { return len([]rune(bare(w))) < 3 || strings.ContainsAny(w, " \t\n") }) {
 		return c, fail("config", "listen.words needs single words of at least 3 letters")
+	}
+	for _, l := range c.Notices.Levels {
+		if !slices.Contains(noticeLevels, l) {
+			return c, fail("config", "notices.levels: %q is not one of %s", l, strings.Join(noticeLevels, ", "))
+		}
+	}
+	if !hourRe.MatchString(c.Notices.QuietFrom) || !hourRe.MatchString(c.Notices.QuietTo) {
+		return c, fail("config", "notices.quiet_from and notices.quiet_to must be times such as 22:00")
 	}
 	if c.Talk.Rate < 0.5 || c.Talk.Rate > 2 {
 		return c, fail("config", "talk.rate must be 0.5 to 2")

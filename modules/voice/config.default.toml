@@ -63,6 +63,16 @@ pause_ms = 900
 # integer 0-30 — seconds after an answer in which the next sentence needs no wake word; 0 = always needs it.
 follow_seconds = 6
 
+[notices]
+# boolean — say aloud what the notifications module reports, for example that a conversation with Claude Code waits or
+# is finished. The switch on the page counts for its browser from then on.
+enabled = false
+# array of levels — which notifications are said: "info", "attention", "done", "error", "elevated".
+levels = ["attention", "done", "error"]
+# strings HH:MM — the silent hours by the computer's clock; what comes then is never said. Equal times = none.
+quiet_from = "22:00"
+quiet_to = "07:00"
+
 [modules]
 # string — the module that understands sentences and answers.
 assistant = "assistant"

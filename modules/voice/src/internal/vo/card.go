@@ -38,8 +38,9 @@ func askCard(o cardOrder) (cardDoc, error) {
 	return got, nil
 }
 
-// wake lets the recogniser load, or stay loaded, while the page listens.
+// wake lets the recogniser and the voice load, or stay loaded, while the page listens.
 func (c Config) wake() error {
+	c.warm()
 	if c.Recognition.Engine != engineCard {
 		return nil
 	}

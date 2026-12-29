@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"reflect"
 	"slices"
 	"strings"
 	"syscall"
@@ -26,11 +27,21 @@ type past struct {
 	Project string    `json:"project"`
 	Kind    string    `json:"kind"`
 	Program bool      `json:"program"`
+	// What a conversation needs to be offered again when it is gone.
+	Dir        string `json:"dir,omitempty"`
+	Host       string `json:"host,omitempty"`
+	PID        int    `json:"pid,omitempty"`
+	StartedAt  string `json:"started_at,omitempty"`
+	LastPrompt string `json:"last_prompt,omitempty"`
+	Resume     string `json:"resume,omitempty"`
+	Saved      bool   `json:"saved,omitempty"`
+	Source     string `json:"source,omitempty"`
 }
 
 type memory struct {
 	At       time.Time       `json:"at"`
 	Sessions map[string]past `json:"sessions"`
+	Lost     []gone          `json:"lost,omitempty"`
 }
 
 type change struct {
@@ -43,17 +54,37 @@ type change struct {
 	Program bool   `json:"program"` // started by a program, not by a person
 }
 
-// After a longer pause old news is no news: the first look only remembers.
+// After a longer pause old news is no news: the first look only remembers,
+// and keeps what was open before the pause.
 const newsAge = 5 * time.Minute
 
+// An unchanged memory is written this often, so that the time of the last look
+// stays close to the truth without a write at every look.
+const saveEvery = time.Minute
+
 // compare answers what changed since the last look and what to remember now.
-func compare(old memory, now []Session, at time.Time, finishedAfter time.Duration) ([]change, memory) {
-	next := memory{at, map[string]past{}}
+// Sessions of a source that cannot be read right now (away says so) stay as
+// they were: a drive that is away closed nothing.
+func compare(old memory, now []Session, at time.Time, finishedAfter time.Duration, rules lostRules, away func(source string) bool) ([]change, memory) {
+	next := memory{At: at, Sessions: map[string]past{}}
+	kept := memory{At: old.At, Sessions: map[string]past{}, Lost: old.Lost}
+	for id, was := range old.Sessions {
+		if was.Source != "" && away(was.Source) {
+			next.Sessions[id] = was
+		} else {
+			kept.Sessions[id] = was
+		}
+	}
+	next.Lost = lose(kept, now, at, rules)
 	fresh := old.Sessions != nil && at.Sub(old.At) < newsAge
 	changes := []change{}
 	for _, s := range now {
 		was, known := old.Sessions[s.ID]
-		p := past{Status: s.Status, Live: s.Live, Title: s.Title, Project: s.Project, Kind: s.Kind, Program: strings.HasPrefix(s.Entrypoint, "sdk")}
+		p := past{Status: s.Status, Live: s.Live, Title: s.Title, Project: s.Project, Kind: s.Kind, Program: strings.HasPrefix(s.Entrypoint, "sdk"),
+			Dir: s.Dir, Host: s.Host, PID: s.PID, StartedAt: s.StartedAt, LastPrompt: s.LastPrompt, Resume: s.Resume, Saved: s.saved, Source: s.source}
+		if s.Kind == "background" {
+			p.Resume = resume(s.Host, s.Dir, s.ID, "") // nothing is left to attach to
+		}
 		if s.Status == "working" {
 			p.Working = at
 			if known && was.Status == "working" {
@@ -102,9 +133,8 @@ func lookOnce() ([]change, error) {
 	if err != nil {
 		return nil, err
 	}
-	var old memory
-	readJSON(dataFile("watch.json"), &old)
-	changes, _ := compare(old, newReading(c).List(), time.Now(), time.Duration(c.Watch.FinishedAfterSeconds)*time.Second)
+	r := newReading(c)
+	changes, _ := compare(loadMemory(), r.List(), time.Now(), time.Duration(c.Watch.FinishedAfterSeconds)*time.Second, c.lostRules(), r.away)
 	return changes, nil
 }
 
@@ -165,19 +195,35 @@ func (b *bus) report(ctx context.Context, c Config, t func(string, ...string) st
 		return err
 	}
 	level := levels[ch.What]
-	if level == "" || !c.Watch.Notify || c.Watch.Module == "" || ch.Program {
+	if level == "" || ch.Program {
 		return nil
 	}
 	body := ch.Project
 	if ch.Reason != "" {
 		body += ": " + ch.Reason
 	}
+	return b.notify(ctx, c, level, t("notify."+ch.What, "{title}", ch.Title), line(body, 300))
+}
+
+// reportLost says once that several open conversations went away together.
+func (b *bus) reportLost(ctx context.Context, c Config, t func(string, ...string) string, n int) error {
+	ev := map[string]any{"action": "sessions.lost", "subject": "sessions", "summary": fmt.Sprintf("%d conversations that were open are gone", n), "payload": map[string]any{"count": n}}
+	if err := b.post(ctx, "/events", ev, nil); err != nil {
+		return err
+	}
+	return b.notify(ctx, c, "attention", t("notify.lost", "{count}", fmt.Sprint(n)), t("notify.lost.how"))
+}
+
+func (b *bus) notify(ctx context.Context, c Config, level, title, body string) error {
+	if !c.Watch.Notify || c.Watch.Module == "" {
+		return nil
+	}
 	var res struct {
 		ExitCode int    `json:"exit_code"`
 		Status   string `json:"status"`
 		Stderr   string `json:"stderr"`
 	}
-	args := []string{"send", level, t("notify."+ch.What, "{title}", ch.Title), line(body, 300)}
+	args := []string{"send", level, title, body}
 	if err := b.post(ctx, "/modules/"+c.Watch.Module+"/run", map[string]any{"entrypoint": "cli", "args": args}, &res); err != nil {
 		return err
 	}
@@ -205,17 +251,29 @@ func Watch(out, errOut io.Writer) int {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
 	defer stop()
 	t := texts(c.Output.Locale)
-	var mem memory
-	readJSON(dataFile("watch.json"), &mem)
+	mem := loadMemory()
+	var saved memory
 	tick := time.NewTicker(time.Duration(c.Watch.Seconds) * time.Second)
 	defer tick.Stop()
 	said := ""
 	for {
 		r := newReading(c)
 		var changes []change
-		changes, mem = compare(mem, r.List(), time.Now(), time.Duration(c.Watch.FinishedAfterSeconds)*time.Second)
+		changes, mem = compare(mem, r.List(), time.Now(), time.Duration(c.Watch.FinishedAfterSeconds)*time.Second, c.lostRules(), r.away)
+		lost := tell(mem.Lost, mem.At)
 		r.save()
-		problem := writeJSON(dataFile("watch.json"), mem)
+		var problem error
+		if mem.At.Sub(saved.At) >= saveEvery || !reflect.DeepEqual(mem.Sessions, saved.Sessions) || !slices.Equal(mem.Lost, saved.Lost) {
+			if problem = saveMemory(mem); problem == nil {
+				saved = mem
+				saved.Lost = slices.Clone(mem.Lost)
+			}
+		}
+		if lost > 0 {
+			if err := b.reportLost(ctx, c, t, lost); err != nil && ctx.Err() == nil {
+				problem = err
+			}
+		}
 		slices.SortStableFunc(changes, func(a, b change) int { return cmp.Compare(a.ID, b.ID) })
 		for _, ch := range changes {
 			if err := b.report(ctx, c, t, ch); err != nil && ctx.Err() == nil {

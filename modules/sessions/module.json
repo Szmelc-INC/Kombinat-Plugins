@@ -1,8 +1,8 @@
 {
   "name": "sessions",
   "display_name": "Sessions",
-  "version": "0.2.0",
-  "description": "Coding-agent sessions on this machine, live and past: a list with what waits for the human, a conversation page for the human alone with pictures in place and a box that writes on through the worker, and state changes as events and notifications; reads the agent's own files and never writes them.",
+  "version": "0.3.0",
+  "description": "Coding-agent sessions on this machine, live and past: a list with what waits for the human and what was open before the computer stopped, a conversation page for the human alone with pictures in place and a box that writes on through the worker, and state changes as events and notifications; reads the agent's own files and never writes them.",
   "depends": [],
   "provides": {
     "api": [
@@ -13,6 +13,7 @@
       "sessions.picture",
       "sessions.files",
       "sessions.file",
+      "sessions.hide",
       "sessions.config"
     ],
     "events": [
@@ -20,7 +21,8 @@
       "sessions.waiting",
       "sessions.failed",
       "sessions.finished",
-      "sessions.ended"
+      "sessions.ended",
+      "sessions.lost"
     ],
     "capabilities": [],
     "config": [
@@ -33,6 +35,8 @@
       "watch.notify",
       "watch.finished_after_seconds",
       "watch.module",
+      "lost.keep",
+      "lost.days",
       "output.locale",
       "gates.human_actors"
     ]

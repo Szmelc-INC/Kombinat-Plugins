@@ -96,5 +96,13 @@
   "module.sessions.ui.job.failed": "Nie udało się:",
   "module.sessions.ui.job.cancelled": "Anulowane:",
   "module.sessions.ui.byworker": "Kolejka agentów",
-  "module.sessions.ui.send.stamp": "Wiadomość czeka na Twoją zgodę."
+  "module.sessions.ui.send.stamp": "Wiadomość czeka na Twoją zgodę.",
+  "module.sessions.notify.lost": "Rozmowy, które były otwarte: {count}",
+  "module.sessions.notify.lost.how": "Teraz ich nie ma. W Kombinacie, na stronie Rozmowy, czeka polecenie, które wznowi każdą z nich.",
+  "module.sessions.ui.lost": "Były otwarte przed przerwą",
+  "module.sessions.ui.lost.help": "Skopiuj polecenie i wklej je do terminala, a rozmowa ruszy od miejsca, w którym stanęła.",
+  "module.sessions.ui.lost.windows": "do PowerShella",
+  "module.sessions.ui.lost.linux": "do terminala Linuksa",
+  "module.sessions.ui.lost.hide": "Ukryj",
+  "module.sessions.ui.lost.hideall": "Ukryj wszystkie"
 }

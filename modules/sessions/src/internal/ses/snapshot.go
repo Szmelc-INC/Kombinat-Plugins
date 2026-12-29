@@ -45,6 +45,10 @@ type Session struct {
 	// LocalDir is Dir as programs on this machine reach it: under WSL a
 	// Windows path is under /mnt. Empty when it is not there.
 	LocalDir string `json:"local_dir,omitempty"`
+
+	saved  bool   // a conversation is on the disk, so it can be taken up again
+	cut    bool   // a background session whose process went away in the middle of its work
+	source string // the configuration directory it comes from
 }
 
 // Most urgent first.
@@ -369,6 +373,7 @@ func (r *reading) listOne(s source) []Session {
 		}
 		l, running := byID[id]
 		st := cmp.Or(jobStatus[string(j.State)], "working")
+		cut := false
 		if running {
 			attached[l.PID] = true
 			if st != "waiting" && st != "failed" {
@@ -379,6 +384,7 @@ func (r *reading) listOne(s source) []Session {
 				}
 			}
 		} else if st == "working" {
+			cut = true
 			st = "done" // its process is gone, whatever the file still says
 		}
 		why := string(j.Detail)
@@ -389,13 +395,15 @@ func (r *reading) listOne(s source) []Session {
 			why = cmp.Or(j.result(), why)
 		}
 		short := filepath.Base(filepath.Dir(f))
-		a := r.about(s.transcript(id, string(j.Dir)))
+		file := s.transcript(id, string(j.Dir))
+		a := r.about(file)
 		dir := cmp.Or(string(j.Dir), a.Dir)
 		out = append(out, Session{
 			ID: id, Kind: "background", Status: st, Title: title(j.Name, j.NameSource, a, short), Project: project(dir), Dir: dir,
 			Host: s.host(), Live: running, ShortID: short, PID: l.PID, Reason: line(why, 400),
 			LastPrompt: cmp.Or(a.LastPrompt, line(string(j.Intent), promptRunes)), Since: string(cmp.Or(j.UpdatedAt, j.CreatedAt)),
 			StartedAt: string(j.CreatedAt), Version: line(string(j.Version), 40), Resume: resume(s.host(), dir, id, short),
+			saved: file != "", cut: cut, source: s.path,
 		})
 	}
 	for _, l := range lives {
@@ -408,7 +416,8 @@ func (r *reading) listOne(s source) []Session {
 		} else if l.Status == "busy" {
 			st = "working"
 		}
-		a := r.about(s.transcript(string(l.SessionID), string(l.Dir)))
+		file := s.transcript(string(l.SessionID), string(l.Dir))
+		a := r.about(file)
 		dir := cmp.Or(string(l.Dir), a.Dir)
 		id := string(l.SessionID)
 		if !idRe.MatchString(id) {
@@ -419,6 +428,7 @@ func (r *reading) listOne(s source) []Session {
 			Host: s.host(), Live: true, PID: l.PID, Reason: line(cmp.Or(string(l.WaitingFor), string(l.Detail)), 400), LastPrompt: a.LastPrompt,
 			Since: string(cmp.Or(l.StatusUpdatedAt, l.UpdatedAt)), StartedAt: string(l.StartedAt), Version: line(string(l.Version), 40),
 			Entrypoint: line(string(l.Entrypoint), 40), Resume: resume(s.host(), dir, id, ""),
+			saved: file != "", source: s.path,
 		})
 	}
 	return out

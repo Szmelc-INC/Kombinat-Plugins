@@ -118,6 +118,8 @@ func TestResumeQuoting(t *testing.T) {
 func TestCompare(t *testing.T) {
 	at := time.Now()
 	s := func(st string) []Session { return []Session{{ID: "a", Status: st, Live: true, Title: "T"}} }
+	rules := lostRules{20, time.Hour * 24}
+	here := func(string) bool { return false }
 	what := func(cs []change) string {
 		var w []string
 		for _, c := range cs {
@@ -128,7 +130,7 @@ func TestCompare(t *testing.T) {
 	step := func(m memory, now []Session, after time.Duration, want string) memory {
 		t.Helper()
 		at = at.Add(after)
-		cs, next := compare(m, now, at, 30*time.Second)
+		cs, next := compare(m, now, at, 30*time.Second, rules, here)
 		if what(cs) != want {
 			t.Errorf("%q, want %q", what(cs), want)
 		}
@@ -144,6 +146,123 @@ func TestCompare(t *testing.T) {
 	m = step(m, nil, 5*time.Second, "ended")
 	m = step(m, s("ready"), 5*time.Second, "started")
 	step(m, nil, time.Hour, "")
+}
+
+// What was open and is gone is kept, whatever the length of the pause, until it
+// is open again; what a person did not lose is not.
+func TestLost(t *testing.T) {
+	at := time.Now()
+	rules := lostRules{3, 24 * time.Hour}
+	here := func(string) bool { return false }
+	one := func(id string, pid int) Session {
+		return Session{ID: id, Kind: "interactive", Status: "ready", Live: true, Title: id, Host: "linux", Dir: "/work", PID: pid, StartedAt: "s" + id, Resume: "claude --resume " + id, saved: true, source: "/src"}
+	}
+	ids := func(m memory) string {
+		var w []string
+		for _, g := range m.Lost {
+			w = append(w, g.ID)
+		}
+		return strings.Join(w, ",")
+	}
+	look := func(m memory, after time.Duration, away func(string) bool, now ...Session) memory {
+		at = at.Add(after)
+		_, next := compare(m, now, at, 0, rules, away)
+		return next
+	}
+	empty, program, test := one("c", 3), one("d", 4), one("e", 5)
+	empty.saved, program.Entrypoint, test.Dir = false, "sdk-cli", "/tmp/x"
+	m := look(memory{}, 0, here, one("a", 1), one("b", 2), empty, program, test)
+	if ids(m) != "" {
+		t.Fatalf("lost at the first look: %s", ids(m))
+	}
+	// a drive that is away closed nothing
+	m = look(m, 5*time.Second, func(string) bool { return true })
+	if ids(m) != "" || len(m.Sessions) != 5 {
+		t.Fatalf("an unreadable source lost %q, %d left", ids(m), len(m.Sessions))
+	}
+	seen := m.At
+	m = look(m, time.Hour, here)
+	if ids(m) != "a,b" || !m.Lost[0].Seen.Equal(seen) {
+		t.Fatalf("lost %q", ids(m))
+	}
+	if n := tell(m.Lost, m.At); n != 0 {
+		t.Fatalf("told %d at once", n)
+	}
+	m = look(m, 5*time.Second, here)
+	if n := tell(m.Lost, m.At); n != 2 {
+		t.Fatalf("told %d, want 2", n)
+	}
+	m = look(m, 5*time.Second, here, one("a", 9))
+	if n := tell(m.Lost, m.At); n != 0 || ids(m) != "b" {
+		t.Fatalf("told %d, lost %q", n, ids(m))
+	}
+	// one window closed: kept, no news; the same window with another conversation: nothing lost
+	m = look(m, 5*time.Second, here)
+	m = look(m, 5*time.Second, here)
+	if n := tell(m.Lost, m.At); n != 0 || ids(m) != "a,b" {
+		t.Fatalf("told %d, lost %q", n, ids(m))
+	}
+	next := one("g", 6)
+	next.StartedAt = "sf"
+	m = look(m, 5*time.Second, here, one("f", 6))
+	m = look(m, 5*time.Second, here, next)
+	if ids(m) != "a,b" {
+		t.Fatalf("a window that went on lost %q", ids(m))
+	}
+	// number and age are bounded
+	m = look(m, 5*time.Second, here, one("h", 7), one("i", 8))
+	m = look(m, 5*time.Second, here)
+	if len(m.Lost) != 3 || m.Lost[0].ID != "h" {
+		t.Fatalf("lost %q", ids(m))
+	}
+	if m = look(m, 48*time.Hour, here); ids(m) != "" {
+		t.Fatalf("too old: %q", ids(m))
+	}
+}
+
+// A background session whose process went away while it worked is lost; one that finished is not.
+func TestLostBackground(t *testing.T) {
+	at := time.Now()
+	b := Session{ID: "11111111-aaaa", Kind: "background", Status: "working", Live: true, Host: "linux", Dir: "/work", PID: 1, Resume: "claude attach aa", saved: true}
+	_, m := compare(memory{}, []Session{b}, at, 0, lostRules{9, time.Hour}, func(string) bool { return false })
+	b.Live, b.Status, b.PID = false, "done", 0
+	_, done := compare(m, []Session{b}, at.Add(time.Second), 0, lostRules{9, time.Hour}, func(string) bool { return false })
+	b.cut = true
+	_, cut := compare(m, []Session{b}, at.Add(time.Second), 0, lostRules{9, time.Hour}, func(string) bool { return false })
+	if len(done.Lost) != 0 || len(cut.Lost) != 1 || !strings.HasSuffix(cut.Lost[0].Resume, "claude --resume 11111111-aaaa") {
+		t.Fatalf("%+v %+v", done.Lost, cut.Lost)
+	}
+}
+
+// A computer that stops while the memory is written leaves one that can be read.
+func TestMemorySurvivesBrokenFile(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("KOMBINAT_DATA", dir)
+	put := func(id string) {
+		t.Helper()
+		if err := saveMemory(memory{At: time.Now(), Sessions: map[string]past{id: {Live: true}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	has := func(id string) {
+		t.Helper()
+		if m := loadMemory(); len(m.Sessions) != 1 || !m.Sessions[id].Live {
+			t.Fatalf("want %s: %+v", id, m)
+		}
+	}
+	put("a")
+	put("b")
+	has("b")
+	for _, broken := range []string{"", "{\"at\":", strings.Repeat("\x00", 200)} {
+		if err := os.WriteFile(filepath.Join(dir, memoryFile), []byte(broken), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		has("a")
+	}
+	put("c") // the broken file does not replace the good copy
+	has("c")
+	os.Remove(filepath.Join(dir, memoryFile)) // stopped between the two renames
+	has("a")
 }
 
 // A Windows directory is found under the mount, a Linux one as it is, and a

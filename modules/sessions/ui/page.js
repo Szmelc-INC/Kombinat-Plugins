@@ -14,6 +14,7 @@ export default async function mount(root, ctx) {
   const { h, t, api, status, panel, guarded, when, copyBox, onEvents, toast } = ctx;
   let running = [];
   let past = [];
+  let lost = []; // conversations that were open and are gone, with the command that takes each up again
   let jobs = [];
   let registry = null;
   let workerWhy = typeof ctx.call === 'function' ? '' : t('ui.send.oldpanel');
@@ -107,6 +108,22 @@ export default async function mount(root, ctx) {
         s.reason && s.status !== 'done' && h('span.ses-why', {}, s.reason)));
   }
 
+  // What was open and is gone. A closed window looks the same as a restarted computer, so the words
+  // say only that it was open.
+  function lostPart(items) {
+    const hide = (id) => guarded(async () => {
+      await api({ op: 'hide', id });
+      await load(false);
+    });
+    return h('section.ses-lost', { 'aria-label': t('ui.lost') },
+      h('header', {}, h('h3', {}, `${t('ui.lost')}\u00a0·\u00a0${items.length}`), h('button.btn.ghost', { type: 'button', onclick: hide('all') }, t('ui.lost.hideall'))),
+      h('p.small.mute', {}, t('ui.lost.help')),
+      h('ul', {}, items.map((s) => h('li', { 'aria-current': s.id === open?.id ? 'true' : null },
+        h('button.ses-item', { type: 'button', onclick: guarded(() => choose(s, true)) }, h('span.ses-title', {}, s.title),
+          h('span.ses-meta', {}, h('span', {}, `${s.project} · ${t(s.host === 'windows' ? 'ui.lost.windows' : 'ui.lost.linux')}`), h('time', {}, when(s.since).slice(5, 16)))),
+        h('div.ses-again', {}, copyBox(s.resume), h('button.btn.ghost', { type: 'button', onclick: hide(s.id) }, t('ui.lost.hide')))))));
+  }
+
   // Only states that have sessions get a chip, with their number.
   function drawChips() {
     const all = everyone();
@@ -126,19 +143,22 @@ export default async function mount(root, ctx) {
     }
     const part = (key, items) => items.length > 0 && [h('h3', {}, `${t(key)} · ${items.length}`), h('ul', {}, items.map(item))];
     const searching = search.value.trim() !== '' || filter === 'history';
+    const missing = filter ? [] : lost.filter(matches);
     list.replaceChildren(...[
+      missing.length > 0 && lostPart(missing),
       part('ui.running', now.filter((s) => s.kind !== 'background')), part('ui.background', now.filter((s) => s.kind === 'background')),
       groups.size > 0 && [h('h3', {}, t('ui.history')), ...[...groups].map(([dir, items]) => h('details', {
         open: searching || unfolded.has(dir),
         ontoggle: (e) => { if (!searching) unfolded[e.target.open ? 'add' : 'delete'](dir); },
       }, h('summary', { title: dir.startsWith('\u0000') ? '' : dir }, `${where(items[0])} · ${items.length}`), h('ul', {}, items.map(item))))],
-      now.length + groups.size === 0 && h('p.empty', {}, t('ui.none')),
+      now.length + groups.size + missing.length === 0 && h('p.empty', {}, t('ui.none')),
     ].flat().filter(Boolean));
   }
 
   async function load(withPast) {
     const [a, b] = await Promise.all([api({ op: 'list' }), withPast ? api({ op: 'history' }) : null, loadJobs()]);
     running = a.sessions;
+    lost = a.lost ?? [];
     if (b) past = b.sessions;
     if (open) {
       const now = everyone().find((s) => s.id === open.id);

@@ -96,5 +96,13 @@
   "module.sessions.ui.job.failed": "Failed:",
   "module.sessions.ui.job.cancelled": "Cancelled:",
   "module.sessions.ui.byworker": "Agent jobs",
-  "module.sessions.ui.send.stamp": "Your message waits for your approval."
+  "module.sessions.ui.send.stamp": "Your message waits for your approval.",
+  "module.sessions.notify.lost": "Conversations that were open: {count}",
+  "module.sessions.notify.lost.how": "They are gone now. Kombinat, page Conversations, has a command that takes each up again.",
+  "module.sessions.ui.lost": "Were open before the break",
+  "module.sessions.ui.lost.help": "Copy the command and paste it into a terminal: the conversation goes on where it stopped.",
+  "module.sessions.ui.lost.windows": "for PowerShell",
+  "module.sessions.ui.lost.linux": "for the Linux terminal",
+  "module.sessions.ui.lost.hide": "Hide",
+  "module.sessions.ui.lost.hideall": "Hide all"
 }

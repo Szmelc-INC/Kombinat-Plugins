@@ -48,13 +48,25 @@ func handle(q request) (any, error) {
 		for _, s := range all {
 			counts[s.Status]++
 		}
-		return map[string]any{"sessions": all, "counts": counts, "sources": len(r.src), "at": time.Now().UTC().Format(time.RFC3339)}, nil
-	case "page", "text", "picture", "files", "file":
+		return map[string]any{"sessions": all, "counts": counts, "sources": len(r.src), "at": time.Now().UTC().Format(time.RFC3339),
+			"lost": withLocal(lostNow(all, c.lostRules()))}, nil
+	case "page", "text", "picture", "files", "file", "hide":
 	default:
-		return nil, fail("invalid", "op must be list, history, page, text, picture, files, file or config")
+		return nil, fail("invalid", "op must be list, history, page, text, picture, files, file, hide or config")
 	}
 	if !c.human() {
-		return nil, fail("forbidden", "only the human reads whole conversations")
+		return nil, fail("forbidden", "only the human reads whole conversations or hides one")
+	}
+	if q.Op == "hide" {
+		if q.ID == "" {
+			return nil, fail("invalid", "hide needs the id of a conversation, or \"all\"")
+		}
+		id := q.ID
+		if id == "all" {
+			id = ""
+		}
+		n, err := hide(id, c.lostRules())
+		return map[string]any{"hidden": n}, err
 	}
 	name, err := newReading(c).file(q.ID)
 	if err != nil {
@@ -126,7 +138,8 @@ func API(in io.Reader, out io.Writer) int {
 
 const help = `sessions — coding-agent sessions on this machine: what runs, what waits for you, what came before
 
-  list                     running and background sessions, most urgent first
+  list                     running and background sessions, most urgent first; then what was open and is gone
+  hide ID|all              take conversations off that last part (human only)
   history                  past conversations, newest first
   page ID [--before N | --after N]   a page of one conversation (human only)
   files ID                 the files a session wrote or edited (human only)
@@ -178,7 +191,7 @@ func CLI(args []string, out, errOut io.Writer) int {
 
 func parse(args []string) (request, error) {
 	q := request{Op: args[0]}
-	want := map[string]int{"list": 0, "history": 0, "config": 0, "watch-once": 0, "page": 1, "files": 1, "file": 2}
+	want := map[string]int{"list": 0, "history": 0, "config": 0, "watch-once": 0, "page": 1, "files": 1, "hide": 1, "file": 2}
 	n, known := want[q.Op]
 	if !known {
 		return q, fail("invalid", "unknown command %q; see help", args[0])
@@ -228,9 +241,19 @@ func show(out io.Writer, data any) {
 			fmt.Fprintf(out, "-- older: --before %d; newer: --after %d\n", d.Start, d.End)
 		}
 	case map[string]any:
-		if ss, ok := d["sessions"].([]Session); ok {
+		if n, ok := d["hidden"].(int); ok {
+			fmt.Fprintf(out, "hidden: %d\n", n)
+		} else if ss, ok := d["sessions"].([]Session); ok {
 			if len(ss) == 0 {
 				fmt.Fprintln(out, "no sessions")
+			}
+			if lost, _ := d["lost"].([]Session); len(lost) > 0 {
+				defer func() {
+					fmt.Fprintln(out, "were open and are gone; a command takes each up again:")
+					for _, s := range lost {
+						fmt.Fprintf(out, "%s  %-16s %s\n         %s\n", s.ID, s.Project, s.Title, s.Resume)
+					}
+				}()
 			}
 			for _, s := range ss {
 				fmt.Fprintf(out, "%-8s %s  %-16s %s\n", s.Status, s.ID, s.Project, s.Title)

@@ -30,6 +30,7 @@ src=$root/agent
 mkdir -p "$src/sessions" "$src/jobs/aaaa1111" "$src/jobs/bbbb2222" "$src/projects/-work-alpha" "$src/projects/-tmp-x" "$root/data"
 bash -c 'exec -a claude sleep 120' &
 live=$!
+first=$live
 pids+=("$live")
 sleep 120 &
 other=$!
@@ -121,5 +122,44 @@ rang() { "$bin" --json log --action bell.rang --tail 5 | jq -e 'any(.[]; .summar
 wait_for rang || fail "no notification: $("$bin" log --tail 20)"
 "$bin" --json log --action sessions.waiting --tail 5 | jq -e 'length == 1 and .[0].subject == "11111111-aaaa"' >/dev/null || fail "one change must be one event"
 session "$live" 11111111-aaaa '"status":"busy","name":"host-1a","nameSource":"derived"'
+
+# ---- the computer stops: conversations that were open are kept, told once, and leave when they run again
+bash -c 'exec -a claude sleep 120' &
+second=$!
+pids+=("$second")
+session "$second" 66666666-ffff '"status":"busy"'
+state=$root/var/modules/sessions/watch.json
+seen() { jq -e '.sessions["66666666-ffff"].live and .sessions["11111111-aaaa"].live' "$state" >/dev/null 2>&1; }
+wait_for seen || fail "the watcher does not remember both sessions"
+"$bin" module stop sessions >/dev/null 2>&1
+sleep 2
+kill "$second" "$live"
+# as if the pause had been long and the last write had broken off
+jq '.at = "2026-11-01T10:00:00Z"' "$state" >"$root/old.json"
+jq --arg at "$(date -u -d '-2 hours' +%FT%TZ)" '.at = $at' "$root/old.json" >"$root/var/modules/sessions/watch.previous.json"
+head -c 40 "$root/old.json" >"$state"
+"$bin" module start sessions >/dev/null 2>&1
+lost() { expect 0 "$bin" module run sessions -- --json list; [[ $(jq '.data.lost | length' <<<"$out") == "$1" ]]; }
+wait_for lost 2 || fail "lost conversations: $out"
+is '[.data.lost[].id] | sort | join(",")' '11111111-aaaa,66666666-ffff'
+is '.data.lost[] | select(.id == "11111111-aaaa") | .resume' "cd -- '/work/alpha' && claude --resume 11111111-aaaa"
+told() { "$bin" --json log --action bell.rang --tail 20 | jq -e '[.[] | select(.summary | contains("były otwarte: 2"))] | length == 1' >/dev/null; }
+wait_for told || fail "no notification of lost conversations: $("$bin" log --tail 20)"
+expect 7 sa env KOMBINAT_ACTOR=module:other "$root/ses" hide all
+expect 0 "$bin" module run sessions -- hide 66666666-ffff
+lost 1 || fail "a hidden conversation is still listed: $out"
+bash -c 'exec -a claude sleep 120' &
+live=$!
+pids+=("$live")
+session "$live" 11111111-aaaa '"status":"busy"'
+wait_for lost 0 || fail "a conversation that runs again is still listed as lost"
+sleep 5
+told || fail "lost conversations were told more than once"
+"$bin" --json log --action sessions.lost --tail 5 | jq -e 'length == 1 and .[0].payload.count == 2' >/dev/null || fail "one event for all of them"
+rm -- "$src/sessions/"*.json
+echo 'not json' >"$src/sessions/broken.json"
+session "$first" 11111111-aaaa '"status":"busy","name":"host-1a","nameSource":"derived"'
+session "$other" 22222222-bbbb '"status":"busy"'
+session 999999999 33333333-cccc '"status":"busy"'
 [[ $(sum) == "$before" ]] || fail "a source file changed"
 printf '✓ sessions: standalone, gates, mesh and watcher tests passed\n'

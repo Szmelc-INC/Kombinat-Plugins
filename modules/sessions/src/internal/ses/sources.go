@@ -41,7 +41,15 @@ func readJSON(path string, v any) bool {
 }
 
 // writeJSON replaces a file of the module's own data directory in one step.
-func writeJSON(path string, v any) error {
+func writeJSON(path string, v any) error { return putJSON(path, v, false, nil) }
+
+// replaceJSON is writeJSON for what cannot be read anew: the bytes are on the
+// disk before the file takes its name. before runs between the two.
+func replaceJSON(path string, v any, before func() error) error {
+	return putJSON(path, v, true, before)
+}
+
+func putJSON(path string, v any, sync bool, before func() error) error {
 	if path == "" {
 		return nil
 	}
@@ -54,14 +62,25 @@ func writeJSON(path string, v any) error {
 		return err
 	}
 	_, err = f.Write(raw)
+	if err == nil && sync {
+		err = f.Sync()
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
+	}
+	if err == nil && before != nil {
+		err = before()
 	}
 	if err == nil {
 		err = os.Rename(f.Name(), path)
 	}
 	if err != nil {
 		os.Remove(f.Name())
+	} else if sync {
+		if d, derr := os.Open(filepath.Dir(path)); derr == nil {
+			_ = d.Sync()
+			d.Close()
+		}
 	}
 	return err
 }
@@ -161,6 +180,9 @@ func windowsPrograms() (map[int]string, bool) {
 				pids[pid] = strings.ToLower(row[0])
 			}
 		}
+	}
+	if len(pids) == 0 {
+		return nil, false // no list at all is no proof that everything ended
 	}
 	_ = writeJSON(cache, pids)
 	return pids, true

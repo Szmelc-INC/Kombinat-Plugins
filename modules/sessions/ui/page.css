@@ -28,6 +28,15 @@ main:has(.ses) .head { position: absolute; width: 1px; height: 1px; overflow: hi
 .ses-meta { display: flex; flex-wrap: wrap; align-items: center; gap: .2rem .8rem; font: 12px/1.5 var(--font); color: var(--mute); }
 .ses-meta time { margin-left: auto; }
 .ses-why { font-size: .85rem; color: var(--sec); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ses-lost { background: var(--tint); border-bottom: 1px solid var(--edge); }
+.ses-lost header { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .55rem 1rem 0; }
+.ses-lost h3 { position: static; padding: 0; background: none; border: 0; color: var(--head); }
+.ses-lost header .btn { flex: none; white-space: nowrap; }
+.ses-lost p { margin: .2rem 1rem .5rem; }
+.ses-lost .ses-item { padding-bottom: .35rem; }
+.ses-again { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .4rem; padding: 0 1rem .7rem; }
+.ses-again .inline { flex-wrap: nowrap; min-width: 0; margin: 0; }
+.ses-again pre { min-width: 0; margin: 0; padding: .35rem .5rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .ses-head { padding: 1rem max(1.5rem, calc((100% - 60rem) / 2)); border-bottom: 1px solid var(--line); }
 .ses-head h2 { margin: 0 0 .6rem; font-size: 1.5rem; line-height: 1.2; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ses-headrow { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; }

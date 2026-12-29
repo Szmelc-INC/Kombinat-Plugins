@@ -27,6 +27,12 @@ finished_after_seconds = 30
 # string — the module that notifies; "" = none.
 module = "notifications"
 
+[lost]
+# integer 0-200 — conversations kept that were open and are gone (closed windows, a restarted computer); 0 = none.
+keep = 20
+# integer 1-90 — days one of them stays on the list.
+days = 7
+
 [output]
 # string, "en" or "pl" — the language of notifications.
 locale = "en"

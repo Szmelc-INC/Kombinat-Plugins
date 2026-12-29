@@ -31,6 +31,10 @@ type Config struct {
 		FinishedAfterSeconds int    `json:"finished_after_seconds"`
 		Module               string `json:"module"`
 	} `json:"watch"`
+	Lost struct {
+		Keep int `json:"keep"`
+		Days int `json:"days"`
+	} `json:"lost"`
 	Output struct {
 		Locale string `json:"locale"`
 	} `json:"output"`
@@ -66,6 +70,8 @@ func loadConfig() (Config, error) {
 	c.Watch.Notify = true
 	c.Watch.FinishedAfterSeconds = 30
 	c.Watch.Module = "notifications"
+	c.Lost.Keep = 20
+	c.Lost.Days = 7
 	c.Output.Locale = "en"
 	c.Gates.HumanActors = []string{"cli", "web", "tui"}
 	if raw := os.Getenv("KOMBINAT_CONFIG"); raw != "" {
@@ -81,6 +87,8 @@ func loadConfig() (Config, error) {
 		{"reader.page_entries", c.Reader.PageEntries, 10, 500},
 		{"watch.seconds", c.Watch.Seconds, 2, 3600},
 		{"watch.finished_after_seconds", c.Watch.FinishedAfterSeconds, 0, 86400},
+		{"lost.keep", c.Lost.Keep, 0, 200},
+		{"lost.days", c.Lost.Days, 1, 90},
 	} {
 		if r.v < r.min || r.v > r.max {
 			return c, fail("config", "%s must be %d to %d", r.key, r.min, r.max)

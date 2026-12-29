@@ -1,0 +1,36 @@
+# Backup — exhaustive defaults.
+# Every key the code reads appears here; personal values go into config/backup.local.toml.
+# The worker reads its config when it starts: `kombinat module stop backup` and `start` apply a change.
+enabled = false
+
+[target]
+# absolute path — the folder of the copies, best on another drive; the folder above it must exist.
+# "" = inside this installation (var/modules/backup/copies), which does not help when its disk is lost.
+# From WSL a Windows folder is /mnt/c/...
+dir = ""
+
+[keep]
+# integer 1-365 — how many of the newest copies stay; older ones of this installation are deleted.
+copies = 14
+
+[daily]
+# boolean — one copy a day by itself (needs the grant backup:worker).
+enabled = true
+# integer 0-23 — from this hour, local time; a day the computer was off is made up for after the start.
+hour = 12
+# integer 5-1440 — minutes to the next attempt after a failed copy.
+retry_minutes = 60
+
+[limits]
+# integer 1-4096 — larger files are left out and named in the copy's manifest; databases always go in.
+file_mb = 64
+# integer 1-1048576 — a copy that would be larger fails.
+total_mb = 2048
+
+[exclude]
+# array of paths under var/modules — data that can be fetched again. Replaced, not merged.
+paths = ["workshop/repo.git", "workshop/trash"]
+
+[gates]
+# array of actor names — who may start a copy; a run by hand without the core counts as the human.
+human_actors = ["cli", "web", "tui"]

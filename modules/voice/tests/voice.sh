@@ -255,7 +255,7 @@ expect 0 web '{"op":"speak","text":"Cześć"}'
 is .error.code config
 cat >"$root/python" <<'SH'
 #!/bin/bash
-here=$(dirname "$0"); printf '%s\n' "${@:4}" >"$here/speaker"; env >"$here/speaker.env"; echo $$ >"$here/speaker.pid"
+here=$(dirname "$0"); printf '%s\n' "${@:4}" >"$here/speaker"; env >"$here/speaker.env"; echo $$ >"$here/speaker.pid"; [[ ! -e $here/turbo ]] || touch "$here/speaker.again"
 echo '{"ready": true}'
 while read -r line; do
   [[ $line != *zepsuj* ]] || exit 1
@@ -307,6 +307,8 @@ echo model >"$root/turbo/model.safetensors"
 for _ in {1..50}; do [[ ! -S $root/var/modules/voice/listener.sock ]] || break; sleep 0.1; done
 expect 0 web '{"op":"wake"}'
 is .data.engine card
+for _ in {1..30}; do [[ ! -e $root/speaker.again ]] || break; sleep 0.1; done
+[[ -e $root/speaker.again ]] || fail "wake did not load the voice"
 for _ in {1..30}; do [[ ! -e $root/ear.starts ]] || break; sleep 0.1; done
 [[ -e $root/ear.starts ]] || fail "wake did not load the recogniser"
 printf '{"op":"hear","wake":"check","audio":"%s"}' "$(base64 -w0 "$root/long.wav")" >"$root/req"

@@ -18,7 +18,7 @@ const CHECK = 4; // seconds of a sentence that are enough to look for the wake w
 const LOOKS = [1.05, 1.8]; // seconds after which a recogniser on the card looks for it, half of the first before the first sound
 const NAMED = 16; // loud frames (32 ms) that are the wake word alone
 const OPEN_MS = 9000; // time for the sentence after the wake word alone
-const WARM_MS = 600000; // how often a listening page keeps the recogniser loaded
+const WARM_MS = 600000; // how often a listening page keeps the recogniser and the voice loaded
 const LISTEN = 'kombinat.voice.listen'; // this browser's choices
 const NOTICES = 'kombinat.voice.notices'; // also the lock of the one window that reads them
 const SPEAKING = 'kombinat.voice.speaking'; // the lock of the one window that speaks
@@ -562,7 +562,7 @@ class Ear {
 
   warm() {
     this.warmed = Date.now();
-    if (this.quick) live.ctx.api({ op: 'wake' }).catch(() => {}); // a sentence says what is wrong
+    if (this.quick || live.cfg.speaker !== 'browser') live.ctx.api({ op: 'wake' }).catch(() => {}); // a sentence says what is wrong
   }
 
   look(chunks) {

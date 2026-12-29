@@ -6,6 +6,7 @@ const MARKS = { proposed: 'needs', done: 'done', failed: 'failed', rejected: 'id
 
 export default async function mount(root, ctx) {
   const { h, t, api, status, guarded, when, onEvents, lang } = ctx;
+  const HERE = '#/m/' + ctx.module;
   let current = MAIN;
   let turns = [];
   let talks = [];
@@ -26,6 +27,16 @@ export default async function mount(root, ctx) {
     h('div.as-main', {}, thread, form),
     h('aside.as-side', { 'aria-label': t('ui.talks') }, h('h3', {}, t('ui.talks')),
       h('button.btn', { type: 'button', onclick: () => open('web:' + Date.now().toString(36)) }, t('ui.new')), list, forget)));
+
+  // An address may name the conversation: #/m/assistant/voice:main, as the page of voice does.
+  function named() {
+    try {
+      const name = location.hash.startsWith(HERE + '/') ? decodeURIComponent(location.hash.slice(HERE.length + 1)) : '';
+      return /^[a-z0-9:_-]{1,80}$/.test(name) ? name : null;
+    } catch {
+      return null;
+    }
+  }
 
   const pending = () => turns.at(-1)?.state === 'pending';
 
@@ -104,6 +115,7 @@ export default async function mount(root, ctx) {
     calm();
     draw();
     drawTalks();
+    if (location.hash.startsWith(HERE)) history.replaceState(null, '', HERE + '/' + encodeURIComponent(name));
     text.focus();
     await load();
   }
@@ -138,7 +150,7 @@ export default async function mount(root, ctx) {
 
   try {
     await loadTalks();
-    current = talks.find((x) => x.conversation.startsWith('web:'))?.conversation ?? MAIN;
+    current = named() ?? talks.find((x) => x.conversation.startsWith('web:'))?.conversation ?? MAIN;
     drawTalks();
     await load();
   } catch (err) {

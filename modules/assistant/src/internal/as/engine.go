@@ -232,7 +232,7 @@ func (e *engine) turn(ctx context.Context, name, id string) {
 	var r reply
 	var acts []*Action
 	var left []string
-	d := &desk{cfg: e.cfg, bus: e.bus}
+	d := &desk{cfg: e.cfg, bus: e.bus, remote: e.cfg.remote(x)}
 	r, f, err := e.answer(tctx, d, t, x)
 	if ctx.Err() != nil {
 		return // the core stops: the next engine goes on from what is written down

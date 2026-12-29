@@ -81,7 +81,8 @@ export default async function mount(root, ctx) {
       if (!MINE.includes(last.requested_by)) return { why: t('ui.send.module', { who: last.requested_by }) };
       if (ran.length) {
         const from = newest(ran);
-        return { args: ['--continue', String(from.id)], agent: from.agent, gated: from.tier === 'exec' || !!from.dir || !!from.tools || !!from.resumes };
+        return { args: ['--continue', String(from.id)], agent: from.agent, gated: from.tier === 'exec' || !!from.dir || !!from.tools || !!from.resumes,
+          until: !from.tools && Date.parse(from.stamp_until ?? '') > Date.now() ? from.stamp_until : null }; // worker 0.7.0: gate.conversation_minutes
       }
       if (!last.resumes) return { why: t('ui.send.never') };
     }
@@ -529,7 +530,7 @@ export default async function mount(root, ctx) {
       drawCompose();
       body.scrollTop = body.scrollHeight;
     }) },
-    h('p.ses-how', {}, t(way.resume ? 'ui.send.how.resume' : way.gated ? 'ui.send.how.gated' : 'ui.send.how', { agent: way.agent })),
+    h('p.ses-how', {}, t(way.until ? 'ui.send.how.covered' : way.resume ? 'ui.send.how.resume' : way.gated ? 'ui.send.how.gated' : 'ui.send.how', { agent: way.agent, until: way.until ? new Date(way.until).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '' })),
     text, h('button.btn.primary', { type: 'submit' }, t('ui.send')));
     text.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); form.requestSubmit(); } });
     compose.replaceChildren(form);

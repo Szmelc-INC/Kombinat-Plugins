@@ -72,6 +72,7 @@
   "module.sessions.ui.send.placeholder": "Write to the agent… (Ctrl+Enter sends)",
   "module.sessions.ui.send.how": "Goes to agent {agent} through the worker.",
   "module.sessions.ui.send.how.gated": "Goes to agent {agent} through the worker; it starts after your approval in Approvals.",
+  "module.sessions.ui.send.how.covered": "Goes to agent {agent} and starts at once: your approval covers this conversation until {until}.",
   "module.sessions.ui.send.how.resume": "This conversation runs nowhere now. Agent {agent} takes it up in its folder with full access, after your approval in Approvals.",
   "module.sessions.ui.send.approve": "Open Approvals",
   "module.sessions.ui.send.readonly": "Read only.",

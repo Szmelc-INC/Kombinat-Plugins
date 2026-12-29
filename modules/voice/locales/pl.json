@@ -39,6 +39,8 @@
   "module.voice.ui.action.other": "Nieznany stan",
   "module.voice.ui.missing.program": "Mowa jeszcze nie działa: brakuje programu whisper-cli ({path}). Jak go zainstalować, opisuje dokumentacja modułu. Na razie możesz pisać.",
   "module.voice.ui.missing.model": "Mowa jeszcze nie działa: brakuje pliku modelu ({path}). Skąd go wziąć, opisuje dokumentacja modułu. Na razie możesz pisać.",
+  "module.voice.ui.missing.python": "Mowa jeszcze nie działa: brakuje Pythona do rozpoznawania na karcie graficznej ({path}). Jak go zainstalować, opisuje dokumentacja modułu. Na razie możesz pisać.",
+  "module.voice.ui.missing.card_model": "Mowa jeszcze nie działa: brakuje modelu na kartę graficzną ({path}). Skąd go wziąć, opisuje dokumentacja modułu. Na razie możesz pisać.",
   "module.voice.ui.grant": "Ten moduł nie może jeszcze rozmawiać z innymi. Dodaj „voice:modules.call” do modules.grants w konfiguracji rdzenia i uruchom Kombinat ponownie.",
   "module.voice.ui.noassistant": "Moduł {assistant} nie działa, więc nikt nie odpowie. To, co powiesz, możesz zapisać jako zadanie.",
   "module.voice.ui.nothing": "Moduły {assistant} i {tasks} nie działają: tekst zostaje tutaj i możesz go skopiować.",

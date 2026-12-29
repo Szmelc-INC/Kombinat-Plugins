@@ -27,6 +27,7 @@ type request struct {
 	Locale string          `json:"locale"`
 	Turn   json.RawMessage `json:"turn"`
 	Wait   int             `json:"wait"`
+	Known  int             `json:"known"`
 	Wake   string          `json:"wake"`
 	Action string          `json:"action"`
 }
@@ -39,6 +40,7 @@ type turn struct {
 	Answer  string          `json:"answer"`
 	Speech  string          `json:"speech"`
 	Problem string          `json:"problem"`
+	Size    int             `json:"size"` // bytes of answer and speech, for the next look
 	Actions []struct {
 		ID      string `json:"id"`
 		Title   string `json:"title"`
@@ -55,6 +57,7 @@ func (t turn) check(assistant string) (turn, error) {
 		return t, fail("internal", "%s: its answer does not follow the contract", assistant)
 	}
 	t.Answer, t.Speech, t.Problem = plain(t.Answer), plain(t.Speech), clean(t.Problem, 500)
+	t.Size = len(t.Answer) + len(t.Speech)
 	for i := range t.Actions {
 		a := &t.Actions[i]
 		a.ID, a.Title, a.Details, a.Result, a.Digest = clean(a.ID, 200), clean(a.Title, 300), plain(a.Details), plain(a.Result), ""
@@ -80,10 +83,12 @@ func handle(q request) (any, error) {
 	switch q.Op {
 	case "hear":
 		return c.hear(q.Audio, q.Wake)
+	case "wake":
+		return map[string]any{"engine": c.Recognition.Engine}, c.wake()
 	case "say":
 		return c.say(q.Text, q.Locale)
 	case "turn":
-		t, err := c.await(q.Turn, q.Wait)
+		t, err := c.await(q.Turn, q.Wait, q.Known)
 		if err != nil {
 			return nil, err
 		}
@@ -98,7 +103,7 @@ func handle(q request) (any, error) {
 		var none any
 		return map[string]any{}, ask(c.Modules.Assistant, map[string]any{"op": "forget", "conversation": conversation}, &none)
 	}
-	return nil, fail("invalid", "op must be status, config, hear, say, turn, speak, do, task or forget")
+	return nil, fail("invalid", "op must be status, config, hear, wake, say, turn, speak, do, task or forget")
 }
 
 func (c Config) look(id json.RawMessage) (t turn, err error) {
@@ -109,8 +114,8 @@ func (c Config) look(id json.RawMessage) (t turn, err error) {
 }
 
 // await looks at a turn and, while it is pending, for up to wait seconds more. The log says when the assistant
-// wrote something; without the grant events.read the assistant is asked again and again.
-func (c Config) await(id json.RawMessage, wait int) (turn, error) {
+// wrote something, and a part of the answer the caller does not know yet (known: its size) ends the wait; without the grant events.read the assistant is asked again and again.
+func (c Config) await(id json.RawMessage, wait, known int) (turn, error) {
 	if wait < 0 || wait > maxWait {
 		return turn{}, fail("invalid", "wait must be 0 to %d seconds", maxWait)
 	}
@@ -124,6 +129,9 @@ func (c Config) await(id json.RawMessage, wait int) (turn, error) {
 		t, err := c.look(id)
 		if err != nil || t.State != "pending" {
 			return t, err
+		}
+		if n := len(plain(t.Answer)) + len(plain(t.Speech)); n != known && n > 0 { // the assistant wrote a part of it
+			return t, nil
 		}
 		for seen := after; after == seen; {
 			left := time.Until(end)
@@ -178,7 +186,8 @@ func (c Config) status() map[string]any {
 	return map[string]any{
 		"ready": c.missing() == "", "missing": c.missing(),
 		"finds_speech": c.finder(),
-		"program":      c.Recognition.Program, "model": c.Recognition.Model, "language": c.Recognition.Language,
+		"engine":       c.Recognition.Engine, "python": c.Recognition.Python, "card_model": c.Recognition.CardModel,
+		"program": c.Recognition.Program, "model": c.Recognition.Model, "language": c.Recognition.Language,
 		"assistant": map[string]string{"name": c.Modules.Assistant, "state": near[c.Modules.Assistant], "conversation": conversation},
 		"tasks":     map[string]string{"name": c.Modules.Tasks, "state": near[c.Modules.Tasks]},
 		"record":    c.Record, "talk": c.Talk, "listen": c.Listen, "speaker": c.Speaker.Engine, "notices": c.Notices,

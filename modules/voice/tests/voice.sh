@@ -285,12 +285,56 @@ is .ok true
 printf '{"op":"speak","text":"Cześć"}' >"$root/req"
 expect 0 as api_token "$root/req"
 is .error.code forbidden
+
+# recognition on the card: a stand-in for its Python; loaded before anybody speaks, and the wake word is measured
+cat >"$root/ear" <<'SH'
+#!/bin/bash
+here=$(dirname "$0"); env >"$here/ear.env"; echo x >>"$here/ear.starts"
+echo '{"ready": true}'
+while read -r line; do
+  if [[ $line == *'"name":"Claude"'*'"unlike":["Claudia"'* ]]; then cat "$here/score"; else [[ ! -e $here/ear.dies ]] || exit 1; echo '{"text": " Claude, pokaż tajne listy."}'; fi
+done
+SH
+chmod +x "$root/ear"
+mkdir "$root/turbo"
+printf '[listen]\npause_ms = 700\n' >>"$root/config/voice.toml"
+sed -i "s|^\\[recognition\\]|&\\nengine = \"card\"\\npython = \"$root/ear\"\\ncard_model = \"$root/turbo\"|" "$root/config/voice.toml"
+"$bin" module check >/dev/null 2>&1 || fail "module check with the card"
+expect 0 web '{"op":"status"}'
+is '.data | [.engine, .ready, .missing] | join("|")' 'card|false|card_model'
+echo model >"$root/turbo/model.safetensors"
+"$bin" module stop voice >/dev/null 2>&1; sleep 1; "$bin" module start voice >/dev/null 2>&1
+for _ in {1..50}; do [[ ! -S $root/var/modules/voice/listener.sock ]] || break; sleep 0.1; done
+expect 0 web '{"op":"wake"}'
+is .data.engine card
+for _ in {1..30}; do [[ ! -e $root/ear.starts ]] || break; sleep 0.1; done
+[[ -e $root/ear.starts ]] || fail "wake did not load the recogniser"
+printf '{"op":"hear","wake":"check","audio":"%s"}' "$(base64 -w0 "$root/long.wav")" >"$root/req"
+echo '{"score": -9.4, "rival": -0.1}' >"$root/score"
+expect 0 as token-web "$root/req"
+is '.data | [.text, .woken, .silent] | join("|")' '|false|false'
+echo '{"score": -4.2, "rival": -7.5}' >"$root/score"
+expect 0 as token-web "$root/req"
+is '.data | [.text, .woken, .silent] | join("|")' '|true|false'
+printf '{"op":"hear","wake":"strip","audio":"%s"}' "$(base64 -w0 "$root/long.wav")" >"$root/req"
+expect 0 as token-web "$root/req"
+is '.data | [.text, .woken] | join("|")' 'pokaż tajne listy.|true'
+[[ $(wc -l <"$root/ear.starts") == 1 ]] || fail "the recogniser was started again"
+! grep -q '^KOMBINAT_' "$root/ear.env" || fail "the recogniser on the card sees the module's environment"
+touch "$root/ear.dies"
+expect 0 as token-web "$root/req"
+is .error.code internal
+rm "$root/ear.dies"
+expect 0 as token-web "$root/req"
+is .data.woken true
+expect 0 web '{"op":"speak","text":"I głos też."}'
+is .ok true
 speaker=$(cat "$root/speaker.pid")
 for _ in {1..70}; do kill -0 "$speaker" 2>/dev/null || break; sleep 0.2; done
 ! kill -0 "$speaker" 2>/dev/null || fail "the voice stays loaded"
 
 "$bin" --json log --tail 1000 >"$root/log"
-jq -e '[.[] | select(.action == "voice.heard") | .payload.characters] | length == 4 and index(14) != null' "$root/log" >/dev/null || fail "no voice.heard"
-! grep -qE '[Pp]ełne nagranie|bez hasła|Dodaj zadanie kup|Mogę dodać|Masz 2 zad' "$root/log" || fail "recognised text in the log"
+jq -e '[.[] | select(.action == "voice.heard") | .payload.characters] | length == 6 and index(14) != null' "$root/log" >/dev/null || fail "no voice.heard"
+! grep -qE '[Pp]ełne nagranie|bez hasła|Dodaj zadanie kup|Mogę dodać|Masz 2 zad|tajne listy' "$root/log" || fail "recognised text in the log"
 [[ -z $(find "$root/var/modules/voice" -type f) ]] || fail "the module kept something"
 printf '✓ voice: standalone, recogniser, limits, gates, tasks and assistant tests passed\n'

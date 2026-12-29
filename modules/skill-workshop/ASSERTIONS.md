@@ -6,7 +6,7 @@
 - Invariant: no path leaves a skill's folder and no link is followed; a request names a skill by its key only.
 - Invariant: a failed change leaves the installed skill as it was; a new version appears whole or not at all.
 - Invariant: only `skillOverrides` changes in `settings.json`; a file that is no JSON object is left alone.
-- Precondition: a session goes only to an agent with tier `read` and without full access, never to one that shares prompts while `sharing.allow` is false.
+- Precondition: a session goes only to an agent with tier `read` and neither the access `full` nor `look`, never to one that shares prompts while `sharing.allow` is false.
 - Invariant: with the sum of the shown text, exactly that text is sent, or nothing.
 - Invariant: an agent's answer is a draft in the module's own data; it reaches the agent's directory only through the human's `save`.
 - Invariant: no event and no log entry holds the text of a skill, a draft or a session (`log_stdout` is false).

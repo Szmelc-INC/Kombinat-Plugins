@@ -232,7 +232,7 @@ export default async function mount(root, ctx) {
     const area = editor(d.text ?? '');
     const side = homeChoice();
     return [d.name || d.title, marks,
-      d.error && h('p.skw-warn', {}, d.error),
+      d.error && h('p.skw-warn', {}, !d.limit ? d.error : d.limit_until ? t('ui.limit', { agent: d.agent, time: when(d.limit_until).slice(0, 16) }) : t('ui.limit.later', { agent: d.agent })),
       d.text && [h('p.skw-lead', {}, t('ui.draft.help')), area, homes.length > 1 && field(t('ui.home'), side)],
       h('div.skw-acts', {}, d.text && button(t('ui.draft.save'), async () => {
         const got = await api({ op: 'save', draft: id, text: area.value, home: side.value });

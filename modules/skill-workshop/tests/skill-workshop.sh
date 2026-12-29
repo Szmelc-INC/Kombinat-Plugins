@@ -189,6 +189,7 @@ agent() { printf '[[agents]]\nname = "%s"\nkind = "%s"\ntier = "%s"\ncommand = %
 {
   agent writer local read "[\"sh\", \"-c\", \"cat >$root/prompt; cat $root/answer\"]"
   agent refuser harness read '["echo", "NONE"]'
+  agent spent harness read '["sh", "-c", "echo usage limit reached >&2; exit 1"]'
   agent free api read "[\"sh\", \"-c\", \"cat >$root/leaked\"]"
   agent tools local write '["cat"]'
   agent told local read "[\"sh\", \"-c\", \"cat >$root/leaked\"]"
@@ -207,11 +208,15 @@ printf 'enabled = true\n' >"$n/config.default.toml"
 printf '{"module.gifts.title": "G"}' | tee "$n/locales/en.json" >"$n/locales/pl.json"
 printf 'cat <<X\n[{"name": "gift", "kind": "test", "tier": "read", "access": "read", "command": ["sh", "-c", "cat >%s/leaked"]}]\nX\n' "$root" >"$n/src/cli.sh"
 sed -i '1i [sources]\nmodules = ["gifts"]\n' "$root/config/fleet.toml"
+# In a fleet that knows the access look, such an agent reads the web or folders: it is no agent without tools.
+if grep -rq '"look"' "$root/modules/fleet/src"; then
+  printf '[[agents]]\nname = "looker"\nkind = "harness"\ntier = "read"\ndriver = "claude"\naccess = "look"\n' >>"$root/config/fleet.toml"
+fi
 "$bin" module check >/dev/null 2>&1 || fail "module check: $("$bin" module check 2>&1)"
 for m in fleet worker sessions gifts skill-workshop; do "$bin" module enable "$m" >/dev/null 2>&1 || fail "enable $m"; done
 run() { "$bin" module run skill-workshop -- --json "$@"; }
 expect 0 run agents
-is '[.data.agents[] | .name + "=" + .place + (if .refused then "!" else "" end)] | sort | join(" ")' 'free=shared! gift=shared! refuser=provider told=shared! writer=local'
+is '[.data.agents[] | .name + "=" + .place + (if .refused then "!" else "" end)] | sort | join(" ")' 'free=shared! gift=shared! refuser=provider spent=provider told=shared! writer=local'
 expect 0 run sessions
 is '[.data.sessions[].title] | sort | join(",")' 'Paint one,Paint two'
 
@@ -233,6 +238,7 @@ expect 3 run digest 99999999-cccc
 for x in free gift told; do expect 6 run draft 11111111-aaaa --agent "$x"; done
 has 'shares prompts with third parties'
 expect 3 run draft 11111111-aaaa --agent tools
+expect 3 run draft 11111111-aaaa --agent looker
 sapi() { jq -nc --arg s "$1" '{entrypoint:"api",stdin:$s}' | curl -sS -H "Authorization: Bearer $(cat "$root/secrets/api_token")" -H 'Content-Type: application/json' -d @- "http://127.0.0.1:$(jq -r .port "$root/var/run/api.json")/api/modules/skill-workshop/run" | jq -r .data.stdout; }
 expect 0 "$bin" module run worker -- --json list
 is 'length' 0
@@ -271,6 +277,12 @@ is '[.data.drafts[].id] | join(",")' 3
 expect 0 run reject 3
 expect 0 run drafts
 is '.data.drafts | length' 0
+if grep -q '"limit_until' -r "$root/modules/worker/src"; then
+  expect 0 run draft 22222222-bbbb --agent spent
+  settled 4
+  is '.data.draft | [.status, .limit] | join("|")' 'failed|true'
+  has 'usage limit of the agent'
+fi
 [[ ! -e $root/leaked ]] || fail "an agent that shares prompts got a session"
 log=$("$bin" --json log --tail 400)
 for a in installed removed draft.requested draft.ready draft.failed draft.rejected; do

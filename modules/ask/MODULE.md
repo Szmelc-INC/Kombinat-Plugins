@@ -1,8 +1,8 @@
 # Ask
-> One question to several agents at once, their answers side by side. Version 0.1.2; entrypoints: api, cli, and a page in the web panel.
+> One question to several agents at once, their answers side by side. Version 0.2.0; entrypoints: api, cli, and a page in the web panel.
 
 ## How it works
-- Agents come from the fleet (`agents --all` over the module bus). Only tier `read` without full access can be asked: a question needs no tools. This module runs no agent itself.
+- Agents come from the fleet (`agents --all` over the module bus). Only tier `read` without tools can be asked (not the accesses `full` and `look`): a question needs none, and a reader could carry it to the web; give such an agent its question as a job of the worker. An answer that a usage limit stopped has `limit` and, when the worker (0.6.0) knows it, `limit_until`, and its error says so in plain words. This module runs no agent itself.
 - Sending: every agent gets one job of the worker (`enqueue AGENT --stdin`), so its queue, limits, redaction and approvals apply (add `read` to `gate.tiers` of both the worker and the approvals module and every question waits for your stamp). An agent the worker refuses fails alone; the others go on.
 - Asking returns at once with a number; answers are read separately. Each look asks the worker about open answers only, and a finished answer is copied into `KOMBINAT_DATA/questions`, so it outlives the worker's own history.
 - Where a question goes, `place` of an agent: `local` (fleet kind `test` or `local`), `provider` (kind `harness`: the agent's own provider, under your account) or `shared` (third parties that may keep it or train on it). The fleet has no field for this, so everything else is `shared`: kind `api`, any agent another module ships, and models whose name ends in `cloud`. `[sharing]` corrects it. A `shared` agent is marked in the list and on the page, and gets nothing without consent.
@@ -18,7 +18,7 @@
 - Exit codes of `ask`, `show` and `wait`: 0 everybody answered, 1 somebody failed, 3 somebody has not answered yet; `ask` without `--wait` therefore usually exits 3. Errors: 1 `internal`, 2 `invalid`, 4 `not_found`, 5 `config`.
 - Events: `ask.asked` (agents, jobs, shared, prompt_bytes) and `ask.finished` (answered, failed), recorded by the first look after the last answer. Never the question or an answer. The worker's own events carry the start of the question as the job's title.
 - Page (`ui/page.js`): choose agents, type, send (Ctrl+Enter), watch the answers arrive, copy one, open an earlier question or ask it again. It asks for news every 2 to 10 seconds, only while answers are open and the page is visible.
-- Limits of 0.1.1: no choice of model per question; no follow-up in the same conversation, because an agent sees only this question; stop a job with `kombinat module run worker -- cancel JOB`. Called by another module, the chain ask → worker → fleet uses all three nested calls of the core, so agents that modules ship to the fleet are then missing.
+- Limits of 0.2.0: no choice of model per question; no follow-up in the same conversation, because an agent sees only this question; stop a job with `kombinat module run worker -- cancel JOB`. Called by another module, the chain ask → worker → fleet uses all three nested calls of the core, so agents that modules ship to the fleet are then missing.
 - Tests: `tests/ask.sh` (the real fleet and worker of the core with made-up agents) and `go test`.
 
 ## Configuration

@@ -31,7 +31,7 @@ type engine struct {
 
 const parallel = 4
 
-var limitRe = regexp.MustCompile(`(?i)rate.?limit|usage.?limit|quota|too many requests|\b429\b|limit reached|hit your limit`)
+var limitRe = regexp.MustCompile(`(?i)rate.?limit|usage.?limit|quota|too many requests|\b429\b|limit reached|out of (?:extra usage|usage credits)|(?:hit|reached) your (?:[\w-]+ ){0,3}limit`)
 
 // Engine runs until the core stops it.
 func Engine(out, errOut io.Writer) int {
@@ -265,7 +265,7 @@ func (e *engine) turn(ctx context.Context, name, id string) {
 				pr = problem{"late", ""}
 			}
 			state = turnFailed
-			p.State, p.Problem = state, tr(p.Locale, "problem."+pr.key, "why", e.cfg.line(pr.why, 300))
+			p.State, p.Problem = state, pr.say(&e.cfg, p.Locale, time.Now())
 			return nil
 		}
 		p.State, p.Actions, p.Problem = state, acts, describe(left)
@@ -303,6 +303,17 @@ type work struct {
 	Title  string `json:"title"`
 	Error  string `json:"error"`
 	Reason string `json:"reason"`
+	// What stopped the job was a usage limit, and when it resets ("" = not said).
+	Limit      bool      `json:"limit"`
+	LimitUntil string    `json:"limit_until"`
+	Attempts   []attempt `json:"attempts"` // the dispatcher's
+}
+
+// attempt is one try of the dispatcher.
+type attempt struct {
+	JobState   string `json:"job_state"`
+	LimitUntil string `json:"limit_until"`
+	LimitGuess bool   `json:"limit_guess"`
 }
 
 func (w work) job(via string) int64 {
@@ -434,6 +445,8 @@ func (e *engine) ready(ctx context.Context) error {
 	switch {
 	case a.Tier != "read" || a.Access == "full":
 		return problem{"model", a.Name + ": not a read-tier agent"}
+	case a.Access == lookAccess:
+		return problem{"model", a.Name + ": it reads the web or files; the assistant needs an agent without tools"}
 	case !a.Found:
 		return problem{"model", a.Name + ": " + a.Missing}
 	case !a.private() && !e.cfg.Agent.Share:
@@ -445,7 +458,13 @@ func (e *engine) ready(ctx context.Context) error {
 	if err := e.bus.cli(ctx, &doc, e.cfg.Modules.Fleet, "", "meter"); err == nil { // a fleet without its grants cannot say
 		for _, p := range doc.Pools {
 			if p.Pool == a.Pool && p.State == "out" {
-				return problem{"limit", p.Why}
+				if until := p.until(); until != "" {
+					return used(until)
+				}
+				if p.capped() {
+					return problem{"cap", p.Why}
+				}
+				return used("")
 			}
 		}
 	}
@@ -472,9 +491,9 @@ func (e *engine) send(ctx context.Context, title, p string) (work, error) {
 	switch {
 	case w.Status == "waiting": // the dispatcher would try again in half an hour; nobody waits that long for an answer
 		e.drop(w.ID, "no agent can answer now")
-		return w, problem{e.reason(w.Reason), w.Reason}
+		return w, w.fault(w.Reason)
 	case w.State == "failed" || w.State == "cancelled":
-		return w, problem{e.reason(w.Error), w.Error}
+		return w, w.fault(w.Error)
 	case w.Tier != "read":
 		e.drop(w.ID, "the assistant uses read-tier agents only")
 		return w, problem{"model", a.Name + ": not a read-tier agent"}
@@ -483,13 +502,6 @@ func (e *engine) send(ctx context.Context, title, p string) (work, error) {
 		return w, problem{"stamp", ""}
 	}
 	return w, nil
-}
-
-func (e *engine) reason(why string) string {
-	if limitRe.MatchString(why) || strings.Contains(why, "is out") {
-		return "limit"
-	}
-	return "agent"
 }
 
 // follow waits for the job of a turn and reads its answer.
@@ -509,7 +521,7 @@ func (e *engine) follow(ctx context.Context, k, turn string, id int64) (string, 
 		job := w.job(e.cfg.Agent.Via)
 		if w.Status == "waiting" { // the dispatcher found nobody for its second try
 			e.drop(id, "no agent can answer now")
-			return "", problem{e.reason(w.Reason), w.Reason}
+			return "", w.fault(w.Reason)
 		}
 		switch w.State {
 		case "done":
@@ -521,7 +533,7 @@ func (e *engine) follow(ctx context.Context, k, turn string, id int64) (string, 
 			}
 			return out.Output, nil
 		case "failed", "cancelled":
-			return "", problem{e.reason(w.Error), w.Error}
+			return "", w.fault(w.Error)
 		}
 		// Most of the wait: the log says when the job moves. Without the grant events.read it is asked again.
 		quiet := time.Now()

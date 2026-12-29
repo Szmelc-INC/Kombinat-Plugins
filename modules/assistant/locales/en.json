@@ -11,7 +11,7 @@
   "module.assistant.problem.module": "A part of Kombinat that is needed does not answer: {why}",
   "module.assistant.problem.model": "The assistant's agent cannot be used: {why}",
   "module.assistant.problem.shares": "The agent {why} may share what it reads with other companies, so nothing was sent.",
-  "module.assistant.problem.limit": "The model's usage limit is used up. Try again later. {why}",
+  "module.assistant.problem.limit": "The model's usage limit is used up. Try again later.",
   "module.assistant.problem.stamp": "Every agent job waits for your approval here, so the assistant cannot answer. Take the read tier out of the worker's gate.tiers.",
   "module.assistant.result.running": "Confirmed, being carried out.",
   "module.assistant.result.notbegun": "It was not begun and nothing was changed. Ask for it again.",
@@ -112,5 +112,14 @@
   "module.assistant.ui.state.rejected": "Turned down",
   "module.assistant.ui.state.expired": "Time is over",
   "module.assistant.quote": "“{text}”",
-  "module.assistant.problem.queued": "The assistant's agent was busy with other work the whole time. Try again, or give the assistant an agent of its own."
+  "module.assistant.problem.queued": "The assistant's agent was busy with other work the whole time. Try again, or give the assistant an agent of its own.",
+  "module.assistant.problem.limit.until": "The model's usage limit is used up. It resets {when}. Ask again then.",
+  "module.assistant.problem.cap": "The number of jobs you allowed for this agent is used up. Try again later. {why}",
+  "module.assistant.when.today": "at {time}",
+  "module.assistant.when.day": "on {day} at {time}",
+  "module.assistant.act.send.look": "The agent reads the web or the folders you listed, and changes no files.",
+  "module.assistant.act.send.auto": "The dispatcher hands out the work. After a failure it may take another agent that only answers in words, and when a usage limit runs out it waits until the limit resets.",
+  "module.assistant.act.send.waits": "No agent can take it now. The dispatcher sends it by itself as soon as one can.",
+  "module.assistant.act.send.gated": "Job {job} waits for your approval on the Approvals page.",
+  "module.assistant.wrong.waits": "task {id} already waits at the dispatcher for an agent"
 }

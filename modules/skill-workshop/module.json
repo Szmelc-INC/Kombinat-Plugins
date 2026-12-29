@@ -1,7 +1,7 @@
 {
   "name": "skill-workshop",
   "display_name": "Skill workshop",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "The skills of the coding agent on this machine: list, read, install, edit, and remove to a trash that gives them back; plus drafts of new skills that an agent writes from a past session and that become skills only when the human saves them.",
   "depends": [],
   "provides": {

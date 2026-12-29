@@ -1,12 +1,12 @@
 # Capabilities
-> One table of what each agent of the fleet can do and where that is known from, and one question for other modules: may AGENT do CAPABILITY. What nobody registered is refused. Version 0.1.0; entrypoints: cli.
+> One table of what each agent of the fleet can do and where that is known from, and one question for other modules: may AGENT do CAPABILITY. What nobody registered is refused. Version 0.2.0; entrypoints: cli.
 
 ## How it works
 - It answers and forces nothing. No module has to ask, a "no" stops nobody who does not, and today no other module asks by itself: the gates that do stop an agent are the adapters' flags, the worker's tiers and the human's stamps. It cannot tell which agent asks either; it answers about the agent named.
 - It keeps nothing. Every run reads the fleet (`show` or `agents --all`, and `probes`) and the names of the worker's tool sets anew over the module bus. It never starts a probe, but reading `probes` lets the fleet settle its pending ones.
 - Capabilities, and who registers them:
   - `run` — the fleet, when the agent's program is found here.
-  - `files.read`, `files.write`, `commands`, `network` — the fleet: yes for a driver agent with full access. With read access `files.write` is a no and the rest is unknown, because drivers differ there and the fleet does not say how. An agent with a command of its own goes by its tier: `files.write` is a no at `read` and a yes above, `commands` is a yes at `exec`, the rest is unknown.
+  - `files.read`, `files.write`, `commands`, `network` — the fleet: yes for a driver agent with full access. With read access `files.write` is a no and the rest is unknown, because drivers differ there and the fleet does not say how. With the access `look` (reading tools only) the fleet says it all: `files.read` is a yes with `read_dirs`, for those folders alone, `network` is a yes when its web is on, meaning web search and pages and not this computer (so a network probe of the fleet, which asks this computer, answers no and contradicts it: do not run one on such an agent), and `files.write`, `commands` and `tools:SET` are a no. An agent with a command of its own goes by its tier: `files.write` is a no at `read` and a yes above, `commands` is a yes at `exec`, the rest is unknown.
   - `private` (it may be given private text) — the fleet's `shares_prompts`: `false` is a yes, `true` a no, a missing field unknown.
   - `model:VALUE`, `effort:VALUE` — the fleet: yes for the agent's own value and those of its `models` and `efforts`, no for any other.
   - `tools:SET` — a no when the worker has no such set; otherwise unknown until you register it, because no module publishes which agents take MCP servers.
@@ -20,7 +20,7 @@
 - `may --json`: `{agent, capability, may, state, registered, by, proof, why}`; `registered` is true, false or null, `by` is `fleet`, `worker`, `config` or empty, `proof` is `{probe, verdict, can, at}` or null. `table --json`: `{agents: [{agent, source, driver, tier, capabilities: [...]}], problems}`. `why` is in English in every language.
 - Events: `capabilities.refused` (subject `agent/NAME`; payload: agent, capability, state, why, asked_by) for each no of `may`; `asked_by` is the module or person that asked. A yes and the table emit nothing.
 - Asking from a module (grant `modules.call`): run `capabilities`, entrypoint `cli`, args `["--json", "may", AGENT, CAPABILITY]`, and go on only when `exit_code` is 0.
-- Limits of 0.1.0: the question names no directory, host or time, so a yes to `files.write` says nothing about where; tiers, stamps, allowance and who may pick a tool set stay with the worker and the fleet; a probe's verdict is kept under the agent's name, so probe again after you change what the name stands for; one question uses three nested module calls while a probe is pending (caller, fleet, worker), which is the core's limit, so ask from the first module of a chain. There is no page: the table is a command.
+- Limits of 0.2.0: the question names no directory, host or time, so a yes to `files.write` says nothing about where; tiers, stamps, allowance and who may pick a tool set stay with the worker and the fleet; a probe's verdict is kept under the agent's name, so probe again after you change what the name stands for; one question uses three nested module calls while a probe is pending (caller, fleet, worker), which is the core's limit, so ask from the first module of a chain. There is no page: the table is a command.
 - Tests: `tests/capabilities.sh` and the Go tests in `src/cli`.
 
 ## Configuration

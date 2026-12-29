@@ -120,6 +120,9 @@ type job struct {
 	WallMS    int64  `json:"wall_ms"`
 	Truncated bool   `json:"output_truncated"`
 	Error     string `json:"error"`
+	// A usage limit of the agent's service stopped it, and when it resets.
+	Limit      bool   `json:"limit"`
+	LimitUntil string `json:"limit_until"`
 }
 
 // emit writes one event for the core to record. Events never hold a question

@@ -95,6 +95,10 @@ type agent struct {
 	Shares      *bool  `json:"shares_prompts"`
 }
 
+// lookAccess is the fleet's access of an agent with reading tools: the web or listed folders. It changes nothing,
+// but it is no agent without tools.
+const lookAccess = "look"
+
 // private reports a stated promise that the agent's prompts stay with its own provider.
 func (a agent) private() bool { return a.Shares != nil && !*a.Shares }
 
@@ -103,6 +107,12 @@ type pool struct {
 	Agents []string `json:"agents"`
 	State  string   `json:"state"`
 	Why    string   `json:"why"`
+	// What the fleet knows of the end of a limit.
+	Cooldown *time.Time `json:"cooldown_until"`
+	Usage    []struct {
+		Blocks bool       `json:"blocks"`
+		Resets *time.Time `json:"resets_at"`
+	} `json:"usage"`
 }
 
 type task struct {
@@ -357,6 +367,8 @@ func (d *desk) gather(ctx context.Context, sentence string) *facts {
 			can := "answers in words only"
 			if a.Tier != "read" || a.Access == "full" {
 				can = "may change files"
+			} else if a.Access == lookAccess {
+				can = "reads the web or folders the human listed, changes nothing"
 			}
 			rows = append(rows, row{"name": c.line(a.Name, 64), "can": can, "about": c.line(a.Description, 100)})
 		}
@@ -459,6 +471,18 @@ func (t task) order() string {
 		}
 	}
 	return ""
+}
+
+// prompt is the text an agent gets for the task, the same the worker makes of it.
+func (t task) prompt() string {
+	if s, ok := t.Body["prompt"].(string); ok && strings.TrimSpace(s) != "" {
+		return s
+	}
+	s := "You are an agent in the Kombinat system. Do the task below and answer concisely, in the language of the task.\n\n# Task\n" + t.Title + "\n"
+	if o := t.order(); o != "" {
+		s += "\n# Description\n" + o + "\n"
+	}
+	return s
 }
 
 func jsonOf(v any) string {

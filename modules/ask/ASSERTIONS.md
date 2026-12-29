@@ -1,7 +1,7 @@
 # Ask — assertions
 > Deterministic invariants that gate every action.
 
-- Precondition: a question goes only to agents the fleet lists with tier `read`, without full access, that can run here; one other name refuses the whole question before anything is sent (exit 2).
+- Precondition: a question goes only to agents the fleet lists with tier `read` and neither the access `full` nor `look`, that can run here; one other name refuses the whole question before anything is sent (exit 2).
 - Precondition: with an agent marked `shared` among them, nothing is sent without `--share` (`"share": true`).
 - Invariant: this module starts no agent; every answer belongs to a job of the worker. A job the worker froze with another tier than `read` is cancelled and its answer is `failed`.
 - Invariant: it never approves anything; a job in `pending_approval` stays open until the human decides.

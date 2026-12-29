@@ -1,7 +1,7 @@
 {
   "name": "capabilities",
   "display_name": "Capabilities",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "One table of what each agent of the fleet can do and where that is known from (declared, verified, contradicted, unknown), and one question other modules can ask before they act: may AGENT do CAPABILITY. What nobody registered is refused.",
   "depends": [],
   "provides": {

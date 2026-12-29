@@ -164,6 +164,9 @@ type job struct {
 	Tier  string `json:"tier"`
 	State string `json:"state"`
 	Error string `json:"error"`
+	// A usage limit of the agent's service stopped it, and when it resets.
+	Limit      bool   `json:"limit"`
+	LimitUntil string `json:"limit_until"`
 }
 
 // emit writes one event for the core to record. Events never hold the text of

@@ -78,5 +78,7 @@
   "module.skill-workshop.said.removed": "Moved to the trash",
   "module.skill-workshop.said.restored": "Restored",
   "module.skill-workshop.said.switched": "Saved. The agent reads it when a session starts.",
-  "module.skill-workshop.ui.note": "It works, but a strict YAML reader would complain: {note}"
+  "module.skill-workshop.ui.note": "It works, but a strict YAML reader would complain: {note}",
+  "module.skill-workshop.ui.limit": "The usage limit of the service {agent} runs on is used up. It resets: {time}.",
+  "module.skill-workshop.ui.limit.later": "The usage limit of the service {agent} runs on is used up. Try again later."
 }

@@ -38,5 +38,7 @@
   "module.ask.ui.truncated": "Agent napisał więcej, niż zostało zachowane.",
   "module.ask.ui.approval": "Czeka na zgodę nr {id}. Zdecyduj na stronie Zgody.",
   "module.ask.ui.seconds": "{count} s",
-  "module.ask.ui.note": "Nie udało się zapytać robotnika: {why}"
+  "module.ask.ui.note": "Nie udało się zapytać robotnika: {why}",
+  "module.ask.ui.limit": "Skończył się limit usługi, z której korzysta {agent}. Odnowi się: {time}.",
+  "module.ask.ui.limit.later": "Skończył się limit usługi, z której korzysta {agent}. Spróbuj później."
 }

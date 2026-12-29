@@ -33,10 +33,13 @@ type Answer struct {
 	Job      int64  `json:"job,omitempty"`
 	Approval int64  `json:"approval,omitempty"`
 	Error    string `json:"error,omitempty"`
-	Started  string `json:"started_at,omitempty"`
-	Finished string `json:"finished_at,omitempty"`
-	WallMS   int64  `json:"wall_ms,omitempty"`
-	Bytes    int    `json:"bytes,omitempty"`
+	// Limit: a usage limit of the agent's service stopped it; LimitUntil is when it resets, when that is known.
+	Limit      bool   `json:"limit,omitempty"`
+	LimitUntil string `json:"limit_until,omitempty"`
+	Started    string `json:"started_at,omitempty"`
+	Finished   string `json:"finished_at,omitempty"`
+	WallMS     int64  `json:"wall_ms,omitempty"`
+	Bytes      int    `json:"bytes,omitempty"`
 	// Truncated: the agent said more than the worker or this module keeps.
 	Truncated bool `json:"truncated,omitempty"`
 

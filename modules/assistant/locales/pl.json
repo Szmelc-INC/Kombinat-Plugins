@@ -11,7 +11,7 @@
   "module.assistant.problem.module": "Potrzebna część Kombinatu nie odpowiada: {why}",
   "module.assistant.problem.model": "Nie można użyć agenta asystenta: {why}",
   "module.assistant.problem.shares": "Agent {why} może przekazywać treści innym firmom, więc nic nie zostało wysłane.",
-  "module.assistant.problem.limit": "Limit użycia modelu jest wyczerpany. Spróbuj później. {why}",
+  "module.assistant.problem.limit": "Limit użycia modelu się skończył. Spróbuj później.",
   "module.assistant.problem.stamp": "Każde zadanie agenta czeka tu na Twoją zgodę, więc asystent nie może odpowiadać. Usuń poziom read z gate.tiers modułu worker.",
   "module.assistant.result.running": "Potwierdzone, w trakcie wykonywania.",
   "module.assistant.result.notbegun": "Nie rozpoczęto i nic nie zostało zmienione. Poproś o to jeszcze raz.",
@@ -112,5 +112,14 @@
   "module.assistant.ui.state.rejected": "Odrzucone",
   "module.assistant.ui.state.expired": "Czas minął",
   "module.assistant.quote": "„{text}”",
-  "module.assistant.problem.queued": "Agent asystenta był przez cały czas zajęty inną pracą. Spróbuj ponownie albo daj asystentowi osobnego agenta."
+  "module.assistant.problem.queued": "Agent asystenta był przez cały czas zajęty inną pracą. Spróbuj ponownie albo daj asystentowi osobnego agenta.",
+  "module.assistant.problem.limit.until": "Limit użycia modelu się skończył. Odnowi się {when}. Zapytaj wtedy jeszcze raz.",
+  "module.assistant.problem.cap": "Limit użycia, który ustawiono dla tego agenta, się skończył. Spróbuj później. {why}",
+  "module.assistant.when.today": "o {time}",
+  "module.assistant.when.day": "{day} o {time}",
+  "module.assistant.act.send.look": "Agent czyta internet albo wskazane przez Ciebie foldery i nie zmienia plików.",
+  "module.assistant.act.send.auto": "Pracę rozdziela dyspozytor. Po nieudanej próbie może wziąć innego agenta, który też tylko odpowiada słowami, a gdy skończy się limit, poczeka, aż się odnowi.",
+  "module.assistant.act.send.waits": "Teraz żaden agent nie może tego wziąć. Dyspozytor sam wyśle zadanie, gdy tylko będzie to możliwe.",
+  "module.assistant.act.send.gated": "Zlecenie {job} czeka na Twoją zgodę na stronie Zgody.",
+  "module.assistant.wrong.waits": "zadanie {id} czeka już u dyspozytora na agenta"
 }

@@ -179,8 +179,9 @@ func planMove(ctx context.Context, d *desk, l string, raw json.RawMessage) (*pla
 		}}, nil
 }
 
-// planSend names the agent before the human confirms: with auto the dispatcher is asked whom it
-// would take, and the job then goes to the worker, which reads the task itself.
+// planSend names the agent before the human confirms. With auto the dispatcher is asked whom it would
+// take now, and gets the work itself: it tries another agent after a failure and waits out a usage
+// limit. A named agent gets the task at the worker, which reads it itself.
 func planSend(ctx context.Context, d *desk, l string, raw json.RawMessage) (*plan, error) {
 	var a struct {
 		ID    int64  `json:"id"`
@@ -196,9 +197,24 @@ func planSend(ctx context.Context, d *desk, l string, raw json.RawMessage) (*pla
 	if t.Status == "queued" || t.Status == "running" {
 		return nil, wrong(l, "busy", "id", num(a.ID))
 	}
-	if a.Agent == "" || a.Agent == autoAgent {
+	auto := a.Agent == "" || a.Agent == autoAgent
+	if auto {
 		if a.Agent, err = d.pick(ctx); err != nil {
 			return nil, wrong(l, "nobody", "why", d.cfg.line(err.Error(), 200))
+		}
+		auto = d.has(d.cfg.Modules.Dispatcher) // without it the assistant's own agent stands in
+	}
+	if d.has(d.cfg.Modules.Dispatcher) { // work that waits there leaves no mark on the task
+		var open []struct {
+			Task   string `json:"task"`
+			Status string `json:"status"`
+		}
+		if err := d.bus.cli(ctx, &open, d.cfg.Modules.Dispatcher, "", "list", "--status", "waiting"); err == nil {
+			for _, o := range open {
+				if o.Task == num(a.ID) {
+					return nil, wrong(l, "waits", "id", num(a.ID))
+				}
+			}
 		}
 	}
 	if !nameRe.MatchString(a.Agent) {
@@ -219,6 +235,8 @@ func planSend(ctx context.Context, d *desk, l string, raw json.RawMessage) (*pla
 	full := ag.Access == "full" || ag.Tier != "read"
 	if full {
 		details += "\n" + tr(l, "act.send.full")
+	} else if ag.Access == lookAccess {
+		details += "\n" + tr(l, "act.send.look")
 	} else {
 		details += "\n" + tr(l, "act.send.read")
 	}
@@ -229,6 +247,14 @@ func planSend(ctx context.Context, d *desk, l string, raw json.RawMessage) (*pla
 		details += "\n" + tr(l, "act.send.order") + "\n" + o
 	} else {
 		details += "\n" + tr(l, "act.send.empty")
+	}
+	if auto {
+		details += "\n" + tr(l, "act.send.auto")
+		title := tr(l, "act.send.title", "id", num(a.ID), "agent", a.Agent)
+		a.Agent = autoAgent
+		return &plan{args: a, title: title, details: details, risk: riskHigh, seen: hash(t.Title, t.Status, t.Body, autoAgent), do: func(ctx context.Context) (string, error) {
+			return d.dispatch(ctx, l, t)
+		}}, nil
 	}
 	return &plan{args: a, title: tr(l, "act.send.title", "id", num(a.ID), "agent", a.Agent), details: details, risk: riskHigh,
 		seen: hash(t.Title, t.Status, t.Body, ag.Tier, ag.Access, ag.Shares), do: func(ctx context.Context) (string, error) {
@@ -241,6 +267,24 @@ func planSend(ctx context.Context, d *desk, l string, raw json.RawMessage) (*pla
 			}
 			return tr(l, "act.send.done", "job", num(j.ID)), nil
 		}}, nil
+}
+
+// dispatch hands a task to the dispatcher, for an agent that answers in words.
+func (d *desk) dispatch(ctx context.Context, l string, t task) (string, error) {
+	var w work
+	if err := d.bus.cli(ctx, &w, d.cfg.Modules.Dispatcher, t.prompt(), "enqueue", autoAgent, "--stdin", "--task", num(t.ID),
+		"--title", clip(d.cfg.line(t.Title, 1000), 120), "--role", "write", "--needs", "none"); err != nil {
+		return "", err
+	}
+	switch {
+	case w.State == "failed" || w.State == "cancelled":
+		return "", fmt.Errorf("%s", d.cfg.line(w.Error, 300))
+	case w.Status == "waiting":
+		return tr(l, "act.send.waits"), nil
+	case w.State == "pending_approval":
+		return tr(l, "act.send.gated", "job", num(w.Job)), nil
+	}
+	return tr(l, "act.send.done", "job", num(w.Job)), nil
 }
 
 // pick asks the dispatcher for an agent that answers in words; work in files needs a directory,

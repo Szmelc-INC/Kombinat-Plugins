@@ -15,6 +15,8 @@ type agent struct {
 	Driver        string   `json:"driver"`
 	Access        string   `json:"access"`
 	Tier          string   `json:"tier"`
+	ReadDirs      []string `json:"read_dirs"` // access look: the only folders it reads
+	Web           *bool    `json:"web"`       // access look: nil = only without folders
 	Model         string   `json:"model"`
 	Effort        string   `json:"effort"`
 	Models        []string `json:"models"`
@@ -22,6 +24,14 @@ type agent struct {
 	SharesPrompts *bool    `json:"shares_prompts"`
 	Found         bool     `json:"found"`
 	Missing       string   `json:"missing"`
+}
+
+// web reports whether an agent with the access look may use the web, by the fleet's rule.
+func (a agent) web() bool {
+	if a.Web != nil {
+		return *a.Web
+	}
+	return len(a.ReadDirs) == 0
 }
 
 func (a agent) missing() string {
@@ -147,6 +157,18 @@ func (s *sources) declared(a agent, capability string) (says *bool, by, why stri
 		switch {
 		case a.Access == "full" && a.Driver != "":
 			return &yes, "fleet", "full access: its tools are on"
+		case a.Access == "look" && a.Driver != "":
+			switch {
+			case family == "files.read" && len(a.ReadDirs) > 0:
+				return &yes, "fleet", "it reads the folders the fleet lists for it, and no others"
+			case family == "files.read":
+				return &no, "fleet", "look access without folders: it reads the web only"
+			case family == "network" && a.web():
+				return &yes, "fleet", "look access: it searches and reads the web, nothing on this computer or its network"
+			case family == "network":
+				return &no, "fleet", "look access with folders: the web is off"
+			}
+			return &no, "fleet", "look access: it has reading tools only"
 		case family == "files.write" && a.Driver != "" && a.Access == "read":
 			return &no, "fleet", "read access: its tools are off or read-only"
 		case a.Driver != "":
@@ -185,6 +207,9 @@ func (s *sources) declared(a agent, capability string) (says *bool, by, why stri
 		}
 		if !slices.Contains(s.sets, value) {
 			return &no, "worker", "the worker has no such set"
+		}
+		if a.Access == "look" {
+			return &no, "fleet", "look access: it takes no MCP servers"
 		}
 		return nil, "", "nobody says whether it takes MCP servers"
 	}

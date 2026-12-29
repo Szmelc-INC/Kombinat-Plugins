@@ -67,8 +67,8 @@ func (d *desk) call() (*bus, error) {
 	return d.bus, nil
 }
 
-// agents lists the read-tier agents of the fleet. The others may act on the
-// machine, which a question never needs.
+// agents lists the agents of the fleet that answer without tools. The others may
+// act on the machine or read files and the web, which a question never needs.
 func (d *desk) agents() ([]Agent, []string, error) {
 	b, err := d.call()
 	if err != nil {
@@ -83,7 +83,7 @@ func (d *desk) agents() ([]Agent, []string, error) {
 	}
 	out := []Agent{}
 	for _, a := range doc.Agents {
-		if a.Tier != "read" || a.Access == "full" || !nameRe.MatchString(a.Name) {
+		if a.Tier != "read" || a.Access == "full" || a.Access == "look" || !nameRe.MatchString(a.Name) {
 			continue
 		}
 		out = append(out, Agent{Name: a.Name, Description: line(a.Description, 300), Kind: line(a.Kind, 20), Model: line(a.Model, 130),
@@ -138,7 +138,7 @@ func (d *desk) ask(names []string, prompt string, share bool) (*Question, error)
 		i := slices.IndexFunc(all, func(a Agent) bool { return a.Name == n })
 		switch {
 		case i < 0:
-			return nil, fail("invalid", "%q is not a read-tier agent of the fleet; see agents", line(n, 80))
+			return nil, fail("invalid", "%q is not an agent of the fleet that answers without tools; see agents", line(n, 80))
 		case !all[i].Available:
 			return nil, fail("invalid", "%s cannot run here: %s", n, all[i].Missing)
 		}
@@ -272,6 +272,9 @@ func (d *desk) inquire(q *Question, a *Answer, jobs map[int64]job) (*news, error
 		}
 	}
 	n := &news{Answer: Answer{State: known(j.State), Approval: j.Approval, Started: j.Started, Finished: j.Finished, WallMS: j.WallMS, Error: line(j.Error, 500)}}
+	if j.Limit {
+		n.Limit, n.LimitUntil, n.Error = true, j.LimitUntil, limitText(j.LimitUntil)
+	}
 	if n.State != stateDone {
 		return n, nil
 	}
@@ -284,6 +287,15 @@ func (d *desk) inquire(q *Question, a *Answer, jobs map[int64]job) (*news, error
 	text, long := head(strings.TrimSpace(printable(out)), keepBytes)
 	n.text, n.Bytes, n.Truncated = text, len(text), cut || long || j.Truncated
 	return n, nil
+}
+
+// limitText says that a usage limit stopped a job, and when it resets.
+func limitText(until string) string {
+	t, err := time.Parse(time.RFC3339, until)
+	if err != nil {
+		return "the usage limit of its service is used up; try again later"
+	}
+	return "the usage limit of its service is used up; it resets at " + t.Local().Format("2006-01-02 15:04")
 }
 
 // refresh asks the worker about the open answers of q and keeps what is new.
@@ -319,6 +331,7 @@ func (d *desk) refresh(q *Question, jobs map[int64]job) (*Question, error) {
 				}
 			}
 			a.State, a.Error, a.Started, a.Finished = n.State, n.Error, n.Started, n.Finished
+			a.Limit, a.LimitUntil = n.Limit, n.LimitUntil
 			a.WallMS, a.Bytes, a.Truncated = n.WallMS, n.Bytes, n.Truncated
 			if n.Approval != 0 {
 				a.Approval = n.Approval

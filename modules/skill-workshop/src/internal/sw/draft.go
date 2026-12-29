@@ -35,7 +35,7 @@ func agents(c Config, b *bus) ([]Agent, error) {
 	}
 	out := []Agent{}
 	for _, a := range doc.Agents {
-		if a.Tier != "read" || a.Access == "full" || !moduleName.MatchString(a.Name) {
+		if a.Tier != "read" || a.Access == "full" || a.Access == "look" || !moduleName.MatchString(a.Name) {
 			continue
 		}
 		x := Agent{Name: a.Name, Model: line(a.Model, 130), Place: c.placeOf(a)}
@@ -257,7 +257,10 @@ type Draft struct {
 	Name        string `json:"name,omitempty"`
 	Description string `json:"description,omitempty"`
 	Error       string `json:"error,omitempty"`
-	Text        string `json:"text,omitempty"`
+	// Limit: a usage limit of the agent's service stopped it; LimitUntil is when it resets, when that is known.
+	Limit      bool   `json:"limit,omitempty"`
+	LimitUntil string `json:"limit_until,omitempty"`
+	Text       string `json:"text,omitempty"`
 }
 
 func draftDir() (string, error) {
@@ -469,6 +472,14 @@ func ask(c Config, b *bus, d Draft) (Draft, error) {
 	switch j.State {
 	case "done":
 	case "failed", "cancelled":
+		if j.Limit {
+			d.Limit, d.LimitUntil = true, line(j.LimitUntil, 40)
+			why := "the usage limit of the agent's service is used up; try again later"
+			if t, err := time.Parse(time.RFC3339, j.LimitUntil); err == nil {
+				why = "the usage limit of the agent's service is used up; it resets at " + t.Local().Format("2006-01-02 15:04")
+			}
+			return failed(why)
+		}
 		return failed(strings.TrimSpace(j.State + " " + line(j.Error, 300)))
 	default:
 		return d, nil

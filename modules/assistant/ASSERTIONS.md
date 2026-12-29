@@ -5,9 +5,10 @@
 - Precondition: only kinds of the closed list are proposed, only while the module that carries them out runs, and gated ones only while that module's own `gates.human_actors` lists `module:assistant`.
 - Precondition: arguments are decoded strictly; an unknown field, a wrong type or a value outside its list leaves the action out, with the reason in `problem`.
 - Invariant: `title` and `details` come from the checked arguments and from the modules, never from the model's prose.
+- Invariant: `task.send` with `auto` asks the dispatcher only for an agent whose work needs no tools; which one it is may change until it starts, as the proposal says.
 - Invariant: right before the deed the plan is made again; when it differs from what was confirmed, nothing is done and the action is `failed`.
 - Invariant: an action is marked before it begins, so a crash never repeats it; a confirmed action that was not begun is never begun later.
-- Invariant: the model is a job of the worker or the dispatcher with tier `read`, without tools and without a directory. A job of another tier, or one that waits for a stamp, is cancelled and the turn fails.
+- Invariant: the model is a job of the worker or the dispatcher with tier `read`, without tools (never the access `look`) and without a directory. A job of another tier, or one that waits for a stamp, is cancelled and the turn fails.
 - Invariant: a turn sends at most two jobs, also across a restart of the engine: the second only after the first one asked to look something up.
 - Invariant: what can be looked up is a closed list of reads (`look.allow`), at most four at once and once per turn; ids and words are checked, and the result is masked, bounded and framed as data. None of them changes anything.
 - Invariant: for a sentence of an actor in `remote.actors` nothing outside `remote.state` and `remote.look` is read; by default no text or title of a conversation, no note, no journal, no log and no result of work gets into the prompt, neither from the state, nor from a lookup, nor from earlier turns that were answered with more.

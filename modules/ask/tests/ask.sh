@@ -56,6 +56,7 @@ agent() { printf '[[agents]]\nname = "%s"\nkind = "%s"\ntier = "%s"\ncommand = %
 {
   agent plain test read '["cat"]'
   agent loud harness read '["tr", "a-z", "A-Z"]'
+  agent spent local read '["sh", "-c", "echo usage limit reached >&2; exit 1"]'
   agent slow local read '["sh", "-c", "sleep 4; echo late"]'
   agent broken local read '["sh", "-c", "echo oops >&2; exit 4"]'
   agent free api read '["cat"]'
@@ -65,19 +66,24 @@ agent() { printf '[[agents]]\nname = "%s"\nkind = "%s"\ntier = "%s"\ncommand = %
   agent tricky local read '["printf", "a\\033[31mb<b>c"]'
   agent long local read '["sh", "-c", "head -c 50000 /dev/zero | tr \\\\0 x"]'
 } >"$root/config/fleet.toml"
+# In a fleet that knows the access look, such an agent reads the web or folders: it is no agent without tools.
+if grep -rq '"look"' "$root/modules/fleet/src"; then
+  printf '[[agents]]\nname = "looker"\nkind = "harness"\ntier = "read"\ndriver = "claude"\naccess = "look"\n' >>"$root/config/fleet.toml"
+fi
 "$bin" module check >/dev/null 2>&1 || fail "module check: $("$bin" module check 2>&1)"
 for m in fleet worker approvals ask; do "$bin" module enable "$m" >/dev/null 2>&1 || fail "enable $m"; done
 ask() { "$bin" module run ask -- "$@"; }
 api() { "$bin" module run ask -- --json "$@"; }
 
 expect 0 api agents
-is '[.data.agents[] | .name + "=" + .place] | sort | join(" ")' 'absent=local broken=local free=shared long=local loud=provider plain=local slow=local tricky=local'
+is '[.data.agents[] | .name + "=" + .place] | sort | join(" ")' 'absent=local broken=local free=shared long=local loud=provider plain=local slow=local spent=local tricky=local'
 is '.data.agents[] | select(.name == "absent") | .available' false
 expect 0 ask agents
 has 'SHARED WITH THIRD PARTIES'
 
 # refused as a whole, before anything is kept or sent
 expect 2 ask ask plain,writer hi
+expect 2 ask ask plain,looker hi
 expect 2 ask ask plain,absent hi
 expect 2 ask ask plain,nobody hi
 expect 2 ask ask plain,free hi
@@ -108,13 +114,20 @@ expect 0 api show 1
 is '[.data.question.answers[].text] | join("|")' 'first question|FIRST QUESTION'
 
 # a failure, a late answer, and the order 3 before 1
-expect 3 ask ask broken,slow 'second'
+expect 3 ask ask broken,slow,spent 'second'
 expect 3 ask wait 2 1
 expect 1 ask wait 2
 has 'late'
 has 'failed'
 is_open() { "$bin" --json log --action ask --tail 50 | jq -e "$1" >/dev/null; }
 is_open '[.[] | select(.action == "ask.finished" and .subject == "question/2")] | length == 1 and .[0].payload.answered == 1' || fail "ask.finished must be there once"
+
+# a usage limit in plain words
+if grep -q '"limit_until' -r "$root/modules/worker/src"; then
+  expect 1 api show 2
+  is '.data.question.answers[] | select(.agent == "spent") | [.state, .limit] | join("|")' 'failed|true'
+  has 'usage limit of its service is used up'
+fi
 
 # consent, stdin, a text no terminal obeys, a long answer
 expect 0 ask ask --share --wait free 'for others'

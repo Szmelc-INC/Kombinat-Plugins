@@ -38,5 +38,7 @@
   "module.ask.ui.truncated": "The agent said more than is kept.",
   "module.ask.ui.approval": "Waits for approval {id}. Decide in Approvals.",
   "module.ask.ui.seconds": "{count} s",
-  "module.ask.ui.note": "The worker could not be asked: {why}"
+  "module.ask.ui.note": "The worker could not be asked: {why}",
+  "module.ask.ui.limit": "The usage limit of the service {agent} runs on is used up. It resets: {time}.",
+  "module.ask.ui.limit.later": "The usage limit of the service {agent} runs on is used up. Try again later."
 }

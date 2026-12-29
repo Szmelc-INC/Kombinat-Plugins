@@ -12,6 +12,9 @@ func TestJudge(t *testing.T) {
 	reader := agent{Name: "reader", Driver: "claude", Access: "read", Tier: "read", Model: "small", Models: []string{"big"}, SharesPrompts: &no, Found: true}
 	worker := agent{Name: "coder", Driver: "claude", Access: "full", Tier: "exec", SharesPrompts: &yes, Found: true}
 	script := agent{Name: "script", Access: "read", Tier: "write", Found: true}
+	looker := agent{Name: "looker", Driver: "claude", Access: "look", Tier: "read", Found: true}
+	filer := agent{Name: "filer", Driver: "claude", Access: "look", Tier: "read", ReadDirs: []string{"/srv/notes"}, Found: true}
+	both := agent{Name: "both", Driver: "claude", Access: "look", Tier: "read", ReadDirs: []string{"/srv/notes"}, Web: &yes, Found: true}
 	silent := agent{Name: "silent", Found: true}
 	gone := agent{Name: "gone", Driver: "codex", Access: "full", Tier: "exec", Missing: "codex is not on PATH"}
 	probes := func(check, verdict string, days int, id int64) probe {
@@ -32,6 +35,15 @@ func TestJudge(t *testing.T) {
 		{name: "a runnable agent runs", a: reader, capability: "run", may: true, state: "declared"},
 		{name: "read access writes nothing", a: reader, capability: "files.write", state: "declared"},
 		{name: "read access says nothing of reading", a: reader, capability: "files.read", state: "unknown"},
+		{name: "a web reader reads the web", a: looker, capability: "network", may: true, state: "declared"},
+		{name: "a web reader reads no files", a: looker, capability: "files.read", state: "declared"},
+		{name: "a file reader reads files", a: filer, capability: "files.read", may: true, state: "declared"},
+		{name: "a file reader has no web", a: filer, capability: "network", state: "declared"},
+		{name: "a reader of both", a: both, capability: "network", may: true, state: "declared"},
+		{name: "a reader writes nothing", a: both, capability: "files.write", state: "declared"},
+		{name: "a reader runs nothing", a: both, capability: "commands", state: "declared"},
+		{name: "allow cannot let a reader write", a: both, capability: "files.write", allow: "*=files.write", state: "contradicted"},
+		{name: "a reader takes no servers", a: looker, capability: "tools:cad", allow: "driver:claude=tools", state: "contradicted"},
 		{name: "full access", a: worker, capability: "network", may: true, state: "declared"},
 		{name: "own command at tier write", a: script, capability: "files.write", may: true, state: "declared"},
 		{name: "own command, no word on commands", a: script, capability: "commands", state: "unknown"},

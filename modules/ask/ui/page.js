@@ -132,7 +132,9 @@ export default async function mount(root, ctx) {
   function card(q, a) {
     const full = async () => (a.cut ? (await api({ op: 'answer', id: q.id, agent: a.agent })).text : a.text ?? '');
     const body = h('div.ask-text', {}, prose(a.text ?? ''));
-    const why = a.state === 'pending_approval' && a.approval ? t('ui.approval', { id: a.approval }) : a.error || a.wait;
+    const why = a.state === 'pending_approval' && a.approval ? t('ui.approval', { id: a.approval })
+      : a.limit ? (a.limit_until ? t('ui.limit', { agent: a.agent, time: when(a.limit_until).slice(0, 16) }) : t('ui.limit.later', { agent: a.agent }))
+      : a.error || a.wait;
     return h('article.ask-card', { 'aria-label': a.agent },
       h('header', {}, h('b', {}, a.agent), a.model && h('span.small.mute', {}, a.model), word(a.state),
         a.wall_ms > 0 && h('span.small.mute', {}, t('ui.seconds', { count: (a.wall_ms / 1000).toFixed(1) })),

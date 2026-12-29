@@ -78,5 +78,7 @@
   "module.skill-workshop.said.removed": "Przeniesiono do kosza",
   "module.skill-workshop.said.restored": "Przywrócono",
   "module.skill-workshop.said.switched": "Zapisano. Agent odczyta to na początku sesji.",
-  "module.skill-workshop.ui.note": "Działa, ale ścisły czytnik YAML miałby uwagę: {note}"
+  "module.skill-workshop.ui.note": "Działa, ale ścisły czytnik YAML miałby uwagę: {note}",
+  "module.skill-workshop.ui.limit": "Skończył się limit usługi, z której korzysta {agent}. Odnowi się: {time}.",
+  "module.skill-workshop.ui.limit.later": "Skończył się limit usługi, z której korzysta {agent}. Spróbuj później."
 }

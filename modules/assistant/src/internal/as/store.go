@@ -66,7 +66,7 @@ type Turn struct {
 	Stage    string    `json:"stage,omitempty"`
 	Job      int64     `json:"job,omitempty"`
 	Round    int       `json:"round,omitempty"` // 1: the job that answers with what was looked up
-	Answer   string    `json:"answer"`
+	Answer   string    `json:"answer"`          // while pending: what of it can be read already, and speech likewise
 	Speech   string    `json:"speech"`
 	Problem  string    `json:"problem"`
 	Actions  []*Action `json:"actions"`

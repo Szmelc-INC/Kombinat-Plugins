@@ -1,6 +1,6 @@
 // Package as turns a sentence of the human into an answer and, where something
 // should change, into proposed actions that only a confirmation carries out.
-// It runs no program and no model itself.
+// The model is a job of the worker, or with agent.live a program that stays.
 package as
 
 import (
@@ -22,12 +22,15 @@ type Config struct {
 		Effort  string `json:"effort"`
 		Share   bool   `json:"share"`
 		Timeout int    `json:"timeout_seconds"`
+		Live    bool   `json:"live"`
+		Idle    int    `json:"live_idle_seconds"`
 	} `json:"agent"`
 	Talk struct {
 		Turns int `json:"turns"`
 	} `json:"talk"`
 	Prompt struct {
-		MaxBytes int `json:"max_bytes"`
+		MaxBytes int    `json:"max_bytes"`
+		About    string `json:"about"`
 	} `json:"prompt"`
 	Look struct {
 		Allow []string `json:"allow"`
@@ -108,6 +111,7 @@ func codeOf(err error) string {
 func loadConfig() (Config, error) {
 	var c Config
 	c.Agent.Via, c.Agent.Name, c.Agent.Timeout = viaWorker, "claude", 120
+	c.Agent.Idle = 600
 	c.Talk.Turns = 6
 	c.Prompt.MaxBytes = 12000
 	c.Actions.Allow, c.Actions.ValidMinutes, c.Actions.Max = kindNames(), 30, 3
@@ -143,6 +147,8 @@ func (c *Config) check() error {
 		v, min, max int
 	}{
 		{"agent.timeout_seconds", c.Agent.Timeout, 20, 900},
+		{"agent.live_idle_seconds", c.Agent.Idle, 5, 86400},
+		{"prompt.about (characters)", len([]rune(c.Prompt.About)), 0, 1500},
 		{"talk.turns", c.Talk.Turns, 0, 20},
 		{"prompt.max_bytes", c.Prompt.MaxBytes, minPrompt, 60000},
 		{"actions.valid_minutes", c.Actions.ValidMinutes, 1, 1440},
@@ -157,6 +163,9 @@ func (c *Config) check() error {
 	}
 	if c.Agent.Via != viaWorker && c.Agent.Via != viaDispatcher {
 		return fail("config", "agent.via must be worker or dispatcher")
+	}
+	if c.Agent.Live && c.Agent.Via != viaWorker {
+		return fail("config", "agent.live needs agent.via = \"worker\"")
 	}
 	if !nameRe.MatchString(c.Agent.Name) || (c.Agent.Name == autoAgent && c.Agent.Via == viaWorker) {
 		return fail("config", "agent.name: %q is not an agent's name (auto needs agent.via = \"dispatcher\")", c.Agent.Name)

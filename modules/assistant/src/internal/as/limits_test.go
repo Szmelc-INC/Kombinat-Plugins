@@ -156,13 +156,13 @@ func TestSendTask(t *testing.T) {
 		`{"pools":[{"pool":"claude","state":"out","why":"a job hit a usage limit","cooldown_until":"2026-12-29T15:45:00Z"}]}`: {"limit", "2026-12-29T15:45:00Z"},
 	} {
 		answers["fleet meter"] = meter
-		if err := e.ready(context.Background()); err != want {
+		if _, err := e.ready(context.Background(), &desk{cfg: c, bus: b}, false); err != want {
 			t.Errorf("%s: %v", meter, err)
 		}
 	}
 	// the assistant itself needs an agent without tools
 	answers["fleet show"] = `{"name":"looker","tier":"read","access":"look","found":true}`
-	if err := e.ready(context.Background()); err == nil || !strings.Contains(err.Error(), "without tools") {
+	if _, err := e.ready(context.Background(), &desk{cfg: c, bus: b}, false); err == nil || !strings.Contains(err.Error(), "without tools") {
 		t.Errorf("a reader as the assistant's agent: %v", err)
 	}
 }

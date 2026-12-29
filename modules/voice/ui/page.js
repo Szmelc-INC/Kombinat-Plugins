@@ -685,8 +685,24 @@ function mark() {
   const { h, t } = live.ctx;
   badge = h('a.btn', { href: '#/m/voice', role: 'status', onclick: (e) => { if (live.reading) { e.preventDefault(); hush(); } } },
     '● ' + (live.reading ? t('ui.reading') : t('ui.ear.' + live.ear.state, { word: live.cfg.listen.name })));
-  Object.assign(badge.style, { position: 'fixed', right: '1rem', bottom: '3rem', zIndex: 50 });
-  document.body.append(badge);
+  place();
+}
+
+// The sign stands in the panel's bottom bar, where it covers nothing. The panel draws the bar anew now and then, and
+// the sign goes back into it. A panel without that bar gets it in the bottom corner on the left.
+let bar = null;
+function place() {
+  const now = document.getElementById?.('statusbar');
+  if (!now || now.hidden) {
+    Object.assign(badge.style, { position: 'fixed', left: '1rem', bottom: '.5rem', zIndex: 50 });
+    document.body.append(badge);
+    return;
+  }
+  Object.assign(badge.style, { minHeight: '0', padding: '0 .6rem', fontSize: 'inherit', lineHeight: '1.5' });
+  now.insertBefore(badge, now.querySelector('.push'));
+  if (bar === now) return;
+  bar = now;
+  new MutationObserver(() => { if (badge && bar.isConnected && !badge.isConnected) bar.insertBefore(badge, bar.querySelector('.push')); }).observe(bar, { childList: true });
 }
 
 // Esc stops the reading on every page of the panel, and does nothing else then.

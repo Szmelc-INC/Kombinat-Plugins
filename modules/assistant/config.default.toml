@@ -14,6 +14,11 @@ effort = ""
 share = false
 # integer 20-900 — how long one answer may take, counted from the sentence.
 timeout_seconds = 120
+# boolean — true keeps the agent's program running between the sentences of a conversation, so that answers come sooner
+# and can be read while they are written. Only for an agent of the fleet with the driver claude, and via = "worker".
+live = false
+# integer 5-86400 — seconds without a sentence after which that program ends.
+live_idle_seconds = 600
 
 [talk]
 # integer 0-20 — earlier turns of the conversation that go along with each sentence.
@@ -22,6 +27,9 @@ turns = 6
 [prompt]
 # integer 6000-60000 — the longest prompt; keep it at or under the worker's queue.prompt_max_bytes.
 max_bytes = 12000
+# string, at most 1500 characters — what the assistant should know about your names and habits, in your own words, for
+# example "The garden is the project in task 12". The model trusts it. Not sent for the actors of remote.actors.
+about = ""
 
 [look]
 # array — what the model may look up in a second step when the overview is not enough; all of it only reads.

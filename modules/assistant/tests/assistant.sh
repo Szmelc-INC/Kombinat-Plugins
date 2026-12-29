@@ -59,6 +59,31 @@ cat >"$1/prompts/$n"
 [ ! -e "$1/broken" ] || { cat "$1/broken" >&2; exit 1; }
 cat "$1/says"
 SH
+# The made-up Claude Code. As a job it is the model above; with streams it stays, keeps what it is sent in live/ and
+# writes each line of live.says as one answer, a few characters at a time.
+mkdir -p "$root/bin" "$root/live"
+cat >"$root/bin/claude" <<'SH'
+#!/bin/bash
+root=$(cd "$(dirname "$0")/.." && pwd)
+[[ " $* " == *" --input-format stream-json "* ]] || exec bash "$root/brain.sh" "$root"
+echo $$ >>"$root/live.pids"; printf '%s|' "$@" >"$root/live.args"; env >"$root/live.env"; pwd >"$root/live.pwd"
+[[ ! -e $root/live.dead ]] || exit 1
+echo '{"type":"system","subtype":"init"}'
+while read -r line; do
+  n=$(($(find "$root/live" -type f | wc -l) + 1))
+  jq -r .message.content <<<"$line" >"$root/live/$n"
+  says=$(sed -n "$(cat "$root/live.next")p" "$root/live.says")
+  echo $(($(cat "$root/live.next") + 1)) >"$root/live.next"
+  if [[ $says == LIMIT* ]]; then jq -cn --arg r "$says" '{type: "result", subtype: "success", is_error: true, result: $r}'; continue; fi
+  echo '{"type":"stream_event","event":{"type":"message_start"}}'
+  jq -cn --arg s "$says" '$s | [scan("(?s).{1,12}")][] | {type: "stream_event", event: {type: "content_block_delta", delta: {type: "text_delta", text: .}}}' |
+    while read -r d; do echo "$d"; sleep "$(cat "$root/live.pace")"; done
+  [[ $says == *'}' ]] || exit 1
+  jq -cn --arg r "$says" '{type: "result", subtype: "success", is_error: false, result: $r}'
+done
+SH
+chmod +x "$root/bin/claude"
+PATH=$root/bin:$PATH
 agent() { printf '[[agents]]\nname = "%s"\nkind = "local"\ntier = "%s"\npool = "%s"\nshares_prompts = %s\ncommand = %s\n' "$@"; }
 {
   agent brain read brain false "[\"bash\", \"$root/brain.sh\", \"$root\"]"
@@ -66,6 +91,7 @@ agent() { printf '[[agents]]\nname = "%s"\nkind = "local"\ntier = "%s"\npool = "
   agent sleeper read sleep false '["sleep", "60"]'
   agent open read open true '["cat"]'
   agent hands write hands false '["cat"]'
+  printf '[[agents]]\nname = "alive"\ndriver = "claude"\naccess = "read"\ntier = "read"\nmodels = ["sonnet"]\npool = "alive"\n'
 } >"$root/config/fleet.toml"
 conf() { printf '%s\n' "$@" >"$root/config/assistant.toml"; }
 conf '[agent]' 'name = "brain"' 'timeout_seconds = 20'
@@ -273,6 +299,83 @@ expect 0 as say --conversation voice:main 'add a task'
 prompt | grep -q 'need no button' || fail "the model still points to a button"
 expect 0 as say 'add a task'
 if prompt | grep -q 'need no button'; then fail "a button is needed in other conversations"; fi
+
+# A program that stays: the answer can be read while it grows, always as a beginning of the finished one.
+live() { printf '%s\n' "$@" >"$root/live.says"; echo 1 >"$root/live.next"; }
+asked() { find "$root/live" -type f | wc -l; }
+jobs() { mod worker list --limit 200 | jq length; }
+starts() { wc -l <"$root/live.pids"; }
+echo 0.05 >"$root/live.pace"
+conf '[agent]' 'name = "alive"' 'model = "sonnet"' 'live = true' 'live_idle_seconds = 5' '[prompt]' 'about = "The garden is task 1."' '[gates]' 'low_risk_actors = []'
+expect 5 env KOMBINAT_CONFIG='{"agent":{"live":true,"via":"dispatcher"}}' "$root/as" config
+restart
+before=$(jobs)
+live '{"answer": "Raz jest zrobione. Dwa jeszcze czeka na farbę i pędzel. Trzy to płot przy domu, który stoi od lat. Koniec.", "speech": "Raz. Dwa. Trzy.", "actions": [{"kind": "task.add", "args": {"title": "Live paint"}}]}' '{"answer": "Drugie.", "speech": "Drugie.", "actions": []}'
+expect 0 env KOMBINAT_DATA="$data" "$root/api" <<<'{"op":"say","conversation":"cli:live","text":"co slychac w ogrodzie","locale":"pl"}'
+turn=$(jq -r .data.turn <<<"$out")
+: >"$root/parts"
+for _ in {1..200}; do
+  KOMBINAT_DATA=$data "$root/as" --json turn "$turn" >"$root/turn" 2>/dev/null || true
+  jq -c '.data | {state, answer, speech}' "$root/turn" >>"$root/parts"
+  [[ $(jq -r .data.state "$root/turn") == pending ]] || break
+  sleep 0.05
+done
+jq -se '(last | .state == "done") and (last.answer as $end | all(.[]; .answer as $a | $end | startswith($a))) and ([.[] | select(.state == "pending").answer] | unique | length >= 3) and any(.[]; .answer == "Raz jest zrobione.") and (last.speech as $s | all(.[]; .speech == "" or .speech == $s))' "$root/parts" >/dev/null || fail "the parts: $(sort -u "$root/parts")"
+expect 0 as turn "$turn"
+is '.data | [.actions[0].kind, .actions[0].state] | join("|")' 'task.add|proposed'
+[[ $(jobs) == "$before" && $(asked) == 1 ]] || fail "a job was sent beside the live agent"
+grep -q 'garden is task 1' "$root/live/1" || fail "what the human says about names is missing"
+[[ $(cat "$root/live.args") == '-p|--strict-mcp-config|--no-session-persistence|--restricted|--tools||--input-format|'*'|--model|sonnet|' ]] || fail "flags: $(cat "$root/live.args")"
+! grep -q '^KOMBINAT_' "$root/live.env" || fail "the live agent sees the module's environment"
+[[ $(cat "$root/live.pwd") == "$data"/live/* ]] || fail "it runs in $(cat "$root/live.pwd")"
+expect 0 as say --conversation cli:live 'i co jeszcze'
+is '.data.answer' 'Drugie.'
+[[ $(starts) == 1 && $(asked) == 2 ]] || fail "the program did not stay"
+
+# A look: the few words before it are shown, and the second message holds only what was found.
+live '{"answer": "Już sprawdzam.", "look": [{"what": "task", "id": 1}]}' '{"answer": "To jest dom.", "speech": "Dom.", "actions": []}'
+expect 0 as say --conversation cli:live 'co to jest'
+is '.data | [.answer, .speech] | join("|")' 'To jest dom.|Dom.'
+[[ $(asked) == 4 ]] || fail "$(asked) messages after a look"
+grep -q 'Paint the whole house' "$root/live/4" || fail "the look did not come back"
+if grep -q 'State of Kombinat' "$root/live/4"; then fail "the whole state was sent twice"; fi
+
+# Another conversation, and a sentence from outside in the same one, have a program of their own.
+live '{"answer": "A."}' '{"answer": "B."}' '{"answer": "C."}'
+expect 0 as say --conversation discord:7 'x'
+expect 0 env KOMBINAT_DATA="$data" KOMBINAT_ACTOR=module:discord "$root/as" --json say --conversation discord:7 'x'
+[[ $(starts) == 3 ]] || fail "$(starts) programs for three kinds of talk"
+if grep -q 'garden is task 1' "$root/live/$(asked)"; then fail "the human's notes went outside"; fi
+
+# It breaks in the middle, does not start, or hits a limit: the worker answers, once.
+says '{"answer": "From the worker."}'
+for how in '{"answer": "Half of it is here. And then' 'LIMIT hit your limit'; do
+  before=$(jobs)
+  live "$how"
+  expect 0 as say --conversation cli:broken 'x'
+  is '.data.answer' 'From the worker.'
+  [[ $(jobs) == $((before + 1)) ]] || fail "$(($(jobs) - before)) jobs after a broken live answer"
+done
+touch "$root/live.dead"
+expect 0 as say --conversation cli:broken 'x'
+is '.data.answer' 'From the worker.'
+rm "$root/live.dead"
+
+# It ends when nobody speaks, and at once when its conversation is forgotten.
+left() { local n=0 p; while read -r p; do ! kill -0 "$p" 2>/dev/null || n=$((n + 1)); done <"$root/live.pids"; echo "$n"; }
+for _ in {1..60}; do [[ $(left) != 0 ]] || break; sleep 0.2; done
+[[ $(left) == 0 && -z $(ls "$data/live" 2>/dev/null) ]] || fail "$(left) programs stay without a sentence"
+echo 1 >"$root/live.pace"
+live '{"answer": "This one takes very long, much longer than anybody would ever wait for it."}'
+before=$(jobs)
+expect 0 env KOMBINAT_DATA="$data" "$root/api" <<<'{"op":"say","conversation":"cli:gone","text":"x"}'
+for _ in {1..50}; do [[ $(left) != 0 ]] && break; sleep 0.1; done
+expect 0 as forget cli:gone
+for _ in {1..30}; do [[ $(left) != 0 ]] || break; sleep 0.1; done
+sleep 1
+[[ $(left) == 0 && $(jobs) == "$before" ]] || fail "a forgotten sentence goes on"
+"$bin" --json log --tail 1000 | jq -e '[.[] | select(.action == "assistant.speaking")] | length >= 5 and (tostring | contains("Raz") or contains("sprawdzam") | not)' >/dev/null || fail "assistant.speaking is wrong"
+if grep -rqE 'Raz jest|Half of it' "$root/var/log" "$root/serve.log"; then fail "an answer in the log"; fi
 
 # The dispatcher as the way to the model, and agents that are never used.
 says '{"answer": "through the dispatcher"}'

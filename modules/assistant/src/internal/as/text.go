@@ -100,6 +100,9 @@ func (c *Config) line(s string, max int) string {
 	return clip(strings.Join(strings.Fields(c.mask(printable(s))), " "), max)
 }
 
+// openRe is a value in quotes that has not ended yet, see assignRe.
+var openRe = regexp.MustCompile(`[:=][ \t]*(?:"[^"]*|'[^']*)$`)
+
 var (
 	fenceRe  = regexp.MustCompile("(?s)```.*?(?:```|$)")
 	linkRe   = regexp.MustCompile(`!?\[([^\]\n]*)\]\([^)\n]*\)`)

@@ -93,6 +93,13 @@ type agent struct {
 	Found       bool   `json:"found"`
 	Missing     string `json:"missing"`
 	Shares      *bool  `json:"shares_prompts"`
+	// How a live one is started.
+	Driver  string   `json:"driver"`
+	Model   string   `json:"model"`
+	Effort  string   `json:"effort"`
+	Models  []string `json:"models"`
+	Efforts []string `json:"efforts"`
+	PassEnv []string `json:"pass_env"`
 }
 
 // lookAccess is the fleet's access of an agent with reading tools: the web or listed folders. It changes nothing,
@@ -167,6 +174,22 @@ type desk struct {
 	on  []string // modules that run now
 	// remote: the sentence came through an actor of remote.actors, so only the lists of remote.* are read.
 	remote bool
+
+	meterOnce sync.Once
+	pools     []pool
+	poolsErr  error
+}
+
+// meter is the fleet's allowance meter, asked once for a sentence.
+func (d *desk) meter(ctx context.Context) ([]pool, error) {
+	d.meterOnce.Do(func() {
+		var doc struct {
+			Pools []pool `json:"pools"`
+		}
+		d.poolsErr = d.bus.cli(ctx, &doc, d.cfg.Modules.Fleet, "", "meter")
+		d.pools = doc.Pools
+	})
+	return d.pools, d.poolsErr
 }
 
 func (d *desk) has(module string) bool { return module != "" && slices.Contains(d.on, module) }
@@ -376,14 +399,12 @@ func (d *desk) gather(ctx context.Context, sentence string) *facts {
 		return nil
 	})
 	ask(m.Fleet, "limits", "limits", func() error {
-		var doc struct {
-			Pools []pool `json:"pools"`
-		}
-		if err := d.bus.cli(ctx, &doc, m.Fleet, "", "meter"); err != nil {
+		pools, err := d.meter(ctx)
+		if err != nil {
 			return err
 		}
 		var rows []row
-		for _, p := range doc.Pools[:min(len(doc.Pools), 15)] {
+		for _, p := range pools[:min(len(pools), 15)] {
 			rows = append(rows, row{"pool": c.line(p.Pool, 64), "state": p.State, "agents": c.line(strings.Join(p.Agents, " "), 200)}.put("why", c.line(p.Why, 160)))
 		}
 		f.add("limits", rows)

@@ -9,6 +9,10 @@
 - Invariant: right before the deed the plan is made again; when it differs from what was confirmed, nothing is done and the action is `failed`.
 - Invariant: an action is marked before it begins, so a crash never repeats it; a confirmed action that was not begun is never begun later.
 - Invariant: the model is a job of the worker or the dispatcher with tier `read`, without tools (never the access `look`) and without a directory. A job of another tier, or one that waits for a stamp, is cancelled and the turn fails.
+- Invariant: with `agent.live` the model is a Claude Code of an agent that passes the same checks (driver `claude`, tier and access `read`, `shares_prompts` or `agent.share`), started with `--restricted --tools "" --strict-mcp-config --no-session-persistence` in an empty directory, without any `KOMBINAT_*` variable; check: `tests/assistant.sh`.
+- Invariant: two conversations never share a live program, and neither do sentences of `remote.actors` and others of one conversation. It ends with the engine, when idle, and when its conversation is forgotten.
+- Invariant: an early part of an answer is masked like the finished one, ends with a sentence or line and never inside quotes, so it is a beginning of the finished text; it proposes nothing, and `assistant.speaking` holds no text.
+- Invariant: `prompt.about` comes from the configuration alone and never goes along with a sentence of `remote.actors`.
 - Invariant: a turn sends at most two jobs, also across a restart of the engine: the second only after the first one asked to look something up.
 - Invariant: what can be looked up is a closed list of reads (`look.allow`), at most four at once and once per turn; ids and words are checked, and the result is masked, bounded and framed as data. None of them changes anything.
 - Invariant: for a sentence of an actor in `remote.actors` nothing outside `remote.state` and `remote.look` is read; by default no text or title of a conversation, no note, no journal, no log and no result of work gets into the prompt, neither from the state, nor from a lookup, nor from earlier turns that were answered with more.

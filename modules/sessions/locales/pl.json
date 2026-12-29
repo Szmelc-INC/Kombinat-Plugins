@@ -72,6 +72,7 @@
   "module.sessions.ui.send.placeholder": "Napisz do agenta… (Ctrl+Enter wysyła)",
   "module.sessions.ui.send.how": "Pójdzie do agenta {agent} przez kolejkę agentów.",
   "module.sessions.ui.send.how.gated": "Pójdzie do agenta {agent} przez kolejkę agentów; ruszy po Twojej zgodzie w Zgodach.",
+  "module.sessions.ui.send.how.covered": "Pójdzie do agenta {agent} i ruszy od razu: Twoja zgoda obejmuje tę rozmowę do {until}.",
   "module.sessions.ui.send.how.resume": "Ta rozmowa nigdzie teraz nie działa. Agent {agent} podejmie ją w jej folderze z pełnym dostępem, po Twojej zgodzie w Zgodach.",
   "module.sessions.ui.send.approve": "Otwórz Zgody",
   "module.sessions.ui.send.readonly": "Tylko do czytania.",

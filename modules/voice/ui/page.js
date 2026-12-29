@@ -15,17 +15,39 @@ const TAP_MS = 350; // a shorter press starts a recording that the next press en
 const TAIL_MS = 200; // the end of the last word comes after the key is released
 const MARKS = { proposed: 'needs', done: 'done', failed: 'failed', rejected: 'idle', expired: 'idle' };
 const CHECK = 4; // seconds of a sentence that are enough to look for the wake word
-const LISTEN = 'kombinat.voice.listen'; // this browser's choice
+const LISTEN = 'kombinat.voice.listen'; // this browser's choices
+const NOTICES = 'kombinat.voice.notices'; // also the lock of the one window that reads them
+const SPEAKING = 'kombinat.voice.speaking'; // the lock of the one window that speaks
+const TURN_WAIT = 20; // seconds the module may wait for an answer
+const GATHER = 3; // seconds without another notice end a series
+const GATHER_MS = 15000; // and a series that goes on is read after this
+const STALE_MS = 300000; // a notice this old is not news any more
 
-// What outlives a visit to the page while the panel is open: the talks, the voice and the ear.
+// What outlives a visit to the page while the panel is open: the talks, the voice, the ear and the watch for notices.
 const live = {
   talks: [], cfg: null, ctx: null, page: null, ear: null, sending: false, speech: 0, reading: false, spoken: [],
-  aloud: true,
+  aloud: true, watch: null, notice: false, far: 0,
 };
 const alive = () => Boolean(live.page || live.ear);
 
+const kept = (key) => { try { return localStorage.getItem(key); } catch { return null; } };
+const keep = (key, on) => { try { localStorage.setItem(key, on ? '1' : '0'); } catch { /* until the next reload */ } };
+
+const touched = (fn) => { for (const e of ['pointerdown', 'keydown']) document.addEventListener(e, fn, { once: true, capture: true }); };
+const sleep = (ms) => new Promise((r) => { setTimeout(r, ms); });
 // wait counts with the microphone's ticks while it is open: a hidden window slows its timers down.
-const wait = (ms) => new Promise((r) => { if (live.ear) live.ear.waits.push([Date.now() + ms, r]); else setTimeout(r, ms); });
+const wait = (ms) => (live.ear?.audio?.state === 'running' ? new Promise((r) => { live.ear.waits.push([Date.now() + ms, r]); }) : sleep(ms));
+
+// alone runs fn while no other window of this browser holds the lock; an abort gives the lock back at once.
+async function alone(name, signal, fn) {
+  const end = new Promise((r) => { signal.addEventListener('abort', r, { once: true }); });
+  const run = () => (signal.aborted ? null : Promise.race([fn(), end]));
+  try {
+    await (globalThis.navigator?.locks ? navigator.locks.request(name, { signal }, run) : run());
+  } catch (err) {
+    if (!signal.aborted) throw err;
+  }
+}
 
 function wav(chunks) {
   const n = chunks.reduce((s, c) => s + c.length, 0);
@@ -52,12 +74,25 @@ const synth = globalThis.speechSynthesis;
 
 function quiet() {
   live.speech++;
-  live.reading = false;
+  live.cut?.abort();
+  live.cut = null;
   live.spoken = [];
   synth?.cancel();
   live.playing?.stop();
   live.playing = null;
-  live.page?.reading(false);
+  reads(false);
+}
+
+// hush is quiet by the human's hand: what waits to be read goes too.
+function hush() {
+  if (live.watch) live.watch.queue.length = 0;
+  quiet();
+}
+
+function reads(on) {
+  live.reading = on;
+  live.page?.reading(on);
+  mark();
 }
 
 async function voice(tongue) {
@@ -123,29 +158,32 @@ async function play(parts, mine) {
   }
 }
 
-// read resolves when the last word is out, or when something else stopped the reading.
-async function read(text) {
+// read resolves when the last word is out, or when something else stopped the reading; false means that it never
+// began. Other windows of this browser are silent and deaf meanwhile.
+async function read(text, notice = false) {
   quiet();
   const parts = sentences(text ?? '');
-  if (!live.aloud || parts.length === 0) return;
+  if ((!live.aloud && !notice) || parts.length === 0) return false;
   const mine = live.speech;
-  const { cfg, ctx } = live;
-  if (cfg.speaker !== 'browser') {
-    if (live.page?.busy()) return;
-    live.reading = true;
-    live.page?.reading(true);
-    await play(parts, mine);
-    if (mine === live.speech) quiet();
-    return;
-  }
-  const v = await voice(cfg.language === 'auto' ? ctx.lang : cfg.language);
-  if (mine !== live.speech || !alive()) return;
-  if (live.page?.busy()) { quiet(); return; }
-  if (!v) { quiet(); ctx.toast(ctx.t('ui.novoice'), true); return; }
-  live.reading = true;
-  live.page?.reading(true);
+  live.cut = new AbortController();
+  let began = false;
+  await alone(SPEAKING, live.cut.signal, async () => {
+    const { cfg, ctx } = live;
+    const v = cfg.speaker === 'browser' ? await voice(cfg.language === 'auto' ? ctx.lang : cfg.language) : null;
+    if (mine !== live.speech || (notice ? occupied() : !alive() || live.page?.busy())) return;
+    began = true;
+    if (cfg.speaker === 'browser' && !v) { ctx.toast(ctx.t('ui.novoice'), true); return; }
+    others?.postMessage('');
+    reads(true);
+    if (v) await utter(parts, mine, v); else await play(parts, mine);
+  });
+  if (mine === live.speech) quiet();
+  return began;
+}
+
+async function utter(parts, mine, v) {
   // The list keeps them: a browser may drop an utterance nobody holds, and with it the end event.
-  live.spoken = parts.map((x) => Object.assign(new SpeechSynthesisUtterance(x), { voice: v, lang: v.lang, rate: cfg.talk.rate }));
+  live.spoken = parts.map((x) => Object.assign(new SpeechSynthesisUtterance(x), { voice: v, lang: v.lang, rate: live.cfg.talk.rate }));
   await new Promise((done) => {
     const last = live.spoken.at(-1);
     last.onend = done;
@@ -156,7 +194,6 @@ async function read(text) {
       done();
     })();
   });
-  if (mine === live.speech) quiet();
 }
 
 // --- A sentence goes to the assistant; the answer comes back, is shown and read.
@@ -179,18 +216,16 @@ async function converse(text) {
   if (alive() && talked.turn.state !== 'pending') await read(aloudText(talked.turn));
 }
 
-// Looks until the answer is there.
+// The module waits for the answer, so that it is here as soon as it is written.
 async function follow(talked) {
-  let bad = 0;
-  for (let ms = 1000; alive() && talked.turn.state === 'pending'; ms = Math.min(ms * 1.2, 2000)) {
-    show();
-    await wait(ms);
-    if (!alive()) return;
+  show();
+  for (let bad = 0; alive() && talked.turn.state === 'pending';) {
     try {
-      talked.turn = await live.ctx.api({ op: 'turn', turn: talked.turn.turn });
+      talked.turn = await live.ctx.api({ op: 'turn', turn: talked.turn.turn, wait: TURN_WAIT });
       bad = 0;
     } catch (err) {
       if (++bad === 5) talked.turn = { ...talked.turn, state: 'failed', problem: err.message };
+      else await wait(1500);
     }
   }
   show();
@@ -215,6 +250,101 @@ function aloudText(turn) {
   const said = live.cfg.talk.read === 'short' ? turn.speech || turn.answer : turn.answer || turn.speech;
   return [said, ...(turn.actions ?? []).map((a) => (a.state === 'proposed'
     ? t('ui.say.waits', { title: a.title }) : t('ui.say.' + (a.state === 'done' ? 'done' : 'failed'), { title: a.title, result: a.result })))].join('\n');
+}
+
+// --- Notices: what the notifications module told the human, read aloud. A title is data: it goes to the voice and
+// nowhere else, neither to the assistant nor into the talks.
+
+const LEVELS = ['attention', 'elevated', 'error', 'done', 'info']; // the order in which a series names them
+const WHOLE = ['module:sessions', 'module:notifications']; // their titles say what happened by themselves
+
+// quietAt says whether the silent hours FROM to TO hold at a time of this computer; equal ends mean none.
+export function quietAt(from, to, at = new Date()) {
+  const min = (s) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3));
+  const [a, b, now] = [min(from), min(to), at.getHours() * 60 + at.getMinutes()];
+  return a < b ? now >= a && now < b : a > b && (now >= a || now < b);
+}
+
+// noticeText is one sentence for one notice, and one for a whole series.
+export function noticeText(list, t) {
+  const last = list.at(-1);
+  const flat = String(last.summary ?? '').replace(/[\s\p{C}]+/gu, ' ').trim();
+  const title = [...flat].length > 120 ? [...flat].slice(0, 119).join('') + '…' : flat;
+  if (list.length === 1) return WHOLE.includes(last.actor) ? title : t('ui.notice.' + last.payload.level, { title });
+  const counts = LEVELS.map((level) => [level, list.filter((e) => e.payload.level === level).length]).filter(([, count]) => count > 0);
+  return t('ui.notice.many', { list: counts.map(([level, count]) => t('ui.notice.count.' + level, { count })).join(', '), title });
+}
+
+const wanted = (e) => live.cfg.notices.levels.includes(e.payload?.level) && Date.now() - Date.parse(e.ts) < STALE_MS
+  && !quietAt(live.cfg.notices.quiet_from, live.cfg.notices.quiet_to);
+
+// occupied: the human speaks, may go on speaking, waits for an answer or hears one.
+const occupied = () => deaf() || Boolean(live.ear && (live.ear.now || live.ear.queue > 0 || Date.now() < live.ear.openUntil));
+
+// A browser lets a page make sound only after the first click or key in it, unless its owner allowed it before.
+async function audible(signal) {
+  if (navigator.userActivation?.hasBeenActive ?? true) return;
+  await new Promise((go) => {
+    touched(go);
+    signal.addEventListener('abort', go, { once: true });
+    live.sound ??= new AudioContext();
+    live.sound.resume().then(go, () => {});
+  });
+}
+
+// The lock is held as long as the window watches: of several windows one reads, and when it closes the next takes over.
+async function startWatch() {
+  if (live.watch) return;
+  const stop = new AbortController();
+  const mine = { stop, queue: [] };
+  live.watch = mine;
+  try {
+    await audible(stop.signal);
+    if (!stop.signal.aborted) await alone(NOTICES, stop.signal, () => tell(mine));
+  } finally {
+    if (live.watch === mine) live.watch = null;
+  }
+}
+
+function stopWatch() {
+  live.watch?.stop.abort();
+  live.watch = null;
+  if (live.notice) quiet();
+}
+
+// tell keeps one waiting request open, also in a hidden window. It begins at the newest event, so nothing old is read.
+async function tell(mine) {
+  const over = mine.stop.signal;
+  let last = null;
+  let since = 0;
+  let pause = 2000;
+  while (!over.aborted) {
+    let got;
+    try {
+      last ??= (await live.ctx.events({ limit: 1 })).at(-1)?.id ?? 0;
+      got = await live.ctx.events({ action: 'notifications.sent', after: last, limit: 1000, wait: mine.queue.length ? GATHER : 25 });
+      pause = 2000;
+    } catch (err) {
+      if (!Number.isInteger(err.status) || err.status === 401 || err.status === 403) return; // no grant, no session
+      await sleep(pause);
+      pause = Math.min(pause * 2, 60000);
+      continue;
+    }
+    if (over.aborted) return;
+    const fresh = got.filter((e) => e.id > last);
+    last = fresh.at(-1)?.id ?? last;
+    if (mine.queue.length === 0) since = Date.now();
+    mine.queue.push(...fresh);
+    mine.queue = mine.queue.filter(wanted);
+    if (mine.queue.length === 0 || (fresh.length > 0 && Date.now() - since < GATHER_MS) || occupied()) continue;
+    const count = mine.queue.length;
+    live.notice = true;
+    try {
+      if (await read(noticeText(mine.queue, live.ctx.t), true)) mine.queue.splice(0, count);
+    } finally {
+      live.notice = false;
+    }
+  }
 }
 
 // --- The ear: the microphone stays open and sound is cut into sentences here. Only a sentence
@@ -270,7 +400,7 @@ function first(chunks, seconds) {
   return out;
 }
 
-const deaf = () => live.reading || live.sending || Boolean(live.page?.busy());
+const deaf = () => live.reading || live.sending || live.far > 0 || Boolean(live.page?.busy());
 
 class Ear {
   constructor() {
@@ -293,6 +423,9 @@ class Ear {
     tap.port.onmessage = (e) => this.take(e.data);
     this.audio.createMediaStreamSource(this.stream).connect(tap);
     this.stream.getTracks().forEach((x) => { x.onended = () => { if (!this.over) { stopEar(); live.ctx.toast(live.ctx.t('ui.ear.lost'), true); } }; });
+    touched(() => { if (!this.over) this.audio.resume(); });
+    if (this.audio.state !== 'running') await Promise.race([this.audio.resume(), sleep(500)]);
+    if (!this.over && this.audio.state !== 'running') this.is('asleep'); // opened without a click: no sound before the first one
   }
 
   close() {
@@ -397,36 +530,94 @@ function stopEar() {
   const ear = live.ear;
   live.ear = null;
   ear?.close();
-  if (!live.page) quiet();
+  if (!live.page && !live.notice) quiet();
   show();
 }
 
 const noMic = (err) => (err.name === 'NotAllowedError' ? live.ctx.t('ui.nomic.denied') : err.name === 'NotFoundError' ? live.ctx.t('ui.nomic.none') : err.message);
 
-// Away from the page a sign says that the microphone is open, and leads back to the switch.
+// Away from the page a sign says that the microphone is open or something is read. A click stops the reading, else it
+// leads back to the switch.
 let badge = null;
 function show() {
   live.page?.draw();
+  mark();
+}
+
+function mark() {
   badge?.remove();
   badge = null;
-  if (!live.ear || live.page) return;
+  if ((!live.ear && !live.reading) || live.page) return;
   const { h, t } = live.ctx;
-  badge = h('a.btn', { href: '#/m/voice', role: 'status' }, '● ' + t('ui.ear.' + live.ear.state, { word: live.cfg.listen.name }));
+  badge = h('a.btn', { href: '#/m/voice', role: 'status', onclick: (e) => { if (live.reading) { e.preventDefault(); hush(); } } },
+    '● ' + (live.reading ? t('ui.reading') : t('ui.ear.' + live.ear.state, { word: live.cfg.listen.name })));
   Object.assign(badge.style, { position: 'fixed', right: '1rem', bottom: '3rem', zIndex: 50 });
   document.body.append(badge);
 }
 
-// A newer copy of this file takes over from the one before it.
+// Esc stops the reading on every page of the panel, and does nothing else then.
+function escape(e) {
+  if (e.key !== 'Escape' || e.isComposing || !live.reading) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  hush();
+}
+
+function stopAll() {
+  stopWatch();
+  stopEar();
+  quiet();
+}
+
+// While another window of this browser speaks, this one is deaf: a title read there is no order here.
+let others = null;
 if (globalThis.document) {
+  // A newer copy of this file takes over from the one before it.
   document.dispatchEvent(new Event('kombinat:voice-stop'));
-  for (const e of ['kombinat:voice-stop', 'kombinat:logout']) document.addEventListener(e, stopEar);
+  document.addEventListener('kombinat:logout', stopAll);
+  document.addEventListener('kombinat:events', (e) => {
+    if (e.detail?.some((x) => x.action === 'core.module.disable' && x.subject === 'voice')) stopAll();
+  });
+  document.addEventListener('keydown', escape, true);
+  if (globalThis.BroadcastChannel && globalThis.navigator?.locks) {
+    others = new BroadcastChannel(SPEAKING);
+    others.onmessage = () => {
+      live.far++;
+      navigator.locks.request(SPEAKING, { mode: 'shared' }, () => {}).finally(() => {
+        live.far--;
+        if (live.ear) live.ear.deafUntil = Date.now() + 300;
+      });
+    };
+  }
+  document.addEventListener('kombinat:voice-stop', stopAll);
+}
+
+function know(cfg, ctx) {
+  Object.assign(live, { cfg, ctx });
+  if (!live.met) { live.met = true; live.aloud = cfg.talk.speak; }
+}
+
+const listens = (cfg) => kept(LISTEN) === '1' && cfg.ready && cfg.assistant.state === 'ok';
+const tells = (cfg) => (kept(NOTICES) ?? (cfg.notices.enabled ? '1' : '0')) === '1';
+
+// resume is for the panel, at its start: what this browser was told to do goes on without a visit to the page. ctx is
+// a page's context. The microphone opens only where the browser allows it already, so nothing asks.
+export async function resume(ctx) {
+  const cfg = await ctx.api({ op: 'status' });
+  if (live.page) return; // the page came first and did it
+  know(cfg, ctx);
+  mark();
+  if (tells(cfg)) startWatch().catch(() => {});
+  if (!listens(cfg) || live.ear) return;
+  const mic = await navigator.permissions?.query({ name: 'microphone' }).catch(() => null);
+  if (mic?.state === 'granted') await startEar();
 }
 
 export default async function mount(root, ctx) {
   const { h, t, api, status, toast, guarded, lang } = ctx;
   root.replaceChildren(h('p.empty', {}, t('ui.loading')));
   const cfg = await api({ op: 'status' });
-  Object.assign(live, { cfg, ctx });
+  know(cfg, ctx);
   const max = cfg.record.max_seconds;
   const canAsk = cfg.assistant.state === 'ok';
   const canSave = cfg.tasks.state === 'ok';
@@ -436,7 +627,7 @@ export default async function mount(root, ctx) {
   let latched = false;
   let gone = false;
 
-  const hush = h('button.btn', { type: 'button', hidden: true, onclick: quiet }, t('ui.hush'));
+  const stop = h('button.btn', { type: 'button', hidden: true, onclick: hush }, t('ui.hush'));
 
   // --- The controls.
 
@@ -447,13 +638,25 @@ export default async function mount(root, ctx) {
     if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && canAsk) { e.preventDefault(); send.click(); }
   } });
   const send = h('button.btn.primary', { type: 'button', hidden: !canAsk, onclick: guarded(ask) }, t('ui.send'));
-  const save = h('button.btn' + (canAsk ? '' : '.primary'), { type: 'button', hidden: !canSave, onclick: guarded(keep) }, t('ui.save'));
+  const save = h('button.btn' + (canAsk ? '' : '.primary'), { type: 'button', hidden: !canSave, onclick: guarded(saveTask) }, t('ui.save'));
   const fresh = h('button.btn', { type: 'button', hidden: !canAsk, onclick: guarded(forget) }, t('ui.forget'));
   const once = h('input', { type: 'checkbox', checked: cfg.talk.send_at_once });
-  if (!live.met) { live.met = true; live.aloud = cfg.talk.speak; }
   const aloud = h('input', { type: 'checkbox', checked: live.aloud, onchange: () => { live.aloud = aloud.checked; if (!live.aloud) quiet(); } });
   const listen = h('input', { type: 'checkbox', onchange: () => { choose(listen.checked); } });
   const heard = h('span.mute', { role: 'status' });
+  const notices = h('input', { type: 'checkbox', checked: tells(cfg), onchange: guarded(async () => {
+    keep(NOTICES, notices.checked);
+    if (!notices.checked) { stopWatch(); return; }
+    try {
+      await ctx.events({ limit: 1 }); // says what is missing when the module may not read the log
+    } catch (err) {
+      notices.checked = false;
+      keep(NOTICES, false);
+      throw err;
+    }
+    if (notices.checked) startWatch().catch(() => {});
+  }) });
+  const { quiet_from: from, quiet_to: to } = cfg.notices;
   const list = h('ul.vo-list');
   const notes = [];
   if (!cfg.ready) notes.push(t('ui.missing.' + cfg.missing, { path: cfg[cfg.missing] }));
@@ -464,12 +667,13 @@ export default async function mount(root, ctx) {
     cfg.ready && canAsk && h('div.vo-row.vo-ear', {}, h('label', {}, listen, h('b', {}, t('ui.listen', { word: cfg.listen.name }))), heard),
     cfg.ready && talk, cfg.ready && h('div.vo-row', {}, level, said),
     text,
-    h('div.vo-row', {}, send, save, hush, fresh),
+    h('div.vo-row', {}, send, save, stop, fresh),
     (canAsk || canSave) && h('div.vo-row', {}, canAsk && h('label', {}, once, t('ui.once')), h('label', {}, aloud, t('ui.aloud'))),
+    h('div.vo-row', {}, h('label', {}, notices, t('ui.notices')), from !== to && h('span.mute', {}, t('ui.notices.quiet', { from, to }))),
     list));
 
   async function choose(on) {
-    try { localStorage.setItem(LISTEN, on ? '1' : '0'); } catch { /* until the next reload */ }
+    keep(LISTEN, on);
     try {
       if (on) await startEar(); else stopEar();
     } catch (err) {
@@ -588,7 +792,7 @@ export default async function mount(root, ctx) {
 
   const ready = () => { if (cfg.ready) talk.focus({ preventScroll: true }); };
 
-  async function keep() {
+  async function saveTask() {
     const mine = text.value.trim();
     if (!mine) throw new Error(t('ui.empty'));
     ready();
@@ -636,7 +840,7 @@ export default async function mount(root, ctx) {
         a.risk === 'high' && h('span.st.risk.vo-bad', {}, t('ui.risk'))),
       a.details && h('pre.out', {}, a.details),
       a.result && h('p.vo-answer', {}, a.result),
-      a.state === 'proposed' && h('div', {}, h('a.btn', { href: '#/m/' + cfg.assistant.name }, t('ui.confirm'))))),
+      a.state === 'proposed' && h('div', {}, h('a.btn', { href: '#/m/' + cfg.assistant.name + '/' + encodeURIComponent(cfg.assistant.conversation) }, t('ui.confirm'))))),
   ];
 
   // Back from the assistant's page: what was proposed may be decided, what was open may be there.
@@ -652,17 +856,16 @@ export default async function mount(root, ctx) {
   }
 
   turn('idle');
-  live.page = { draw, busy: () => state !== 'idle', reading: (on) => { hush.hidden = !on; } };
-  hush.hidden = !live.reading;
+  live.page = { draw, busy: () => state !== 'idle', reading: (on) => { stop.hidden = !on; } };
+  stop.hidden = !live.reading;
   show();
   if (canAsk) catchUp();
-  let wanted = null;
-  try { wanted = localStorage.getItem(LISTEN); } catch { /* the switch starts off */ }
-  if (wanted === '1' && cfg.ready && canAsk && !live.ear) choose(true);
+  if (listens(cfg) && !live.ear) choose(true);
+  if (tells(cfg)) startWatch().catch(() => {});
   return () => {
     gone = true;
     live.page = null;
-    if (!live.ear) quiet();
+    if (!live.ear && !live.notice) quiet();
     show();
     if (rec) { rec.over = true; close(rec); }
     document.removeEventListener('keydown', down);

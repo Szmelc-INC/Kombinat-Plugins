@@ -8,7 +8,9 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
+	"strconv"
 	"time"
 )
 
@@ -114,6 +116,22 @@ func reach(names ...string) map[string]string {
 		}
 	}
 	return out
+}
+
+// news answers the id of the newest event of this module's conversation past the id after, or after itself when
+// none came within wait. Reading the log writes nothing into it.
+func news(after int64, wait time.Duration) (int64, error) {
+	q := url.Values{"subject": {"conversation/" + conversation}, "after": {strconv.FormatInt(after, 10)}, "wait": {strconv.Itoa(int(wait / time.Second))}, "limit": {"50"}}
+	var got []struct {
+		ID int64 `json:"id"`
+	}
+	if err := bus(http.MethodGet, "/events?"+q.Encode(), nil, &got); err != nil {
+		return after, err
+	}
+	for _, e := range got {
+		after = max(after, e.ID)
+	}
+	return after, nil
 }
 
 // emit writes one event for the core to record. Events never hold sound or text.

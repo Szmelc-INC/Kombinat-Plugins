@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 )
 
 const (
@@ -14,6 +15,8 @@ const (
 	maxTitle   = 160  // bytes of a task's title
 	// conversation is this module's one name at the assistant.
 	conversation = "voice:main"
+	// maxWait is how long turn may wait for an answer, in seconds, clear of the core's 30.
+	maxWait = 20
 )
 
 // request is one call; every op uses the fields it names in MODULE.md.
@@ -23,6 +26,7 @@ type request struct {
 	Text   string          `json:"text"`
 	Locale string          `json:"locale"`
 	Turn   json.RawMessage `json:"turn"`
+	Wait   int             `json:"wait"`
 	Wake   string          `json:"wake"`
 	Action string          `json:"action"`
 }
@@ -79,7 +83,7 @@ func handle(q request) (any, error) {
 	case "say":
 		return c.say(q.Text, q.Locale)
 	case "turn":
-		t, err := c.look(q.Turn)
+		t, err := c.await(q.Turn, q.Wait)
 		if err != nil {
 			return nil, err
 		}
@@ -102,6 +106,39 @@ func (c Config) look(id json.RawMessage) (t turn, err error) {
 		return t, fail("invalid", "turn must be the id that say answered")
 	}
 	return t, ask(c.Modules.Assistant, map[string]any{"op": "turn", "turn": id}, &t)
+}
+
+// await looks at a turn and, while it is pending, for up to wait seconds more. The log says when the assistant
+// wrote something; without the grant events.read the assistant is asked again and again.
+func (c Config) await(id json.RawMessage, wait int) (turn, error) {
+	if wait < 0 || wait > maxWait {
+		return turn{}, fail("invalid", "wait must be 0 to %d seconds", maxWait)
+	}
+	end := time.Now().Add(time.Duration(wait) * time.Second)
+	var after int64
+	var deaf error
+	if wait > 0 {
+		after, deaf = news(0, 0) // before the look, so that nothing falls between the two
+	}
+	for {
+		t, err := c.look(id)
+		if err != nil || t.State != "pending" {
+			return t, err
+		}
+		for seen := after; after == seen; {
+			left := time.Until(end)
+			if left < time.Second {
+				return t, nil
+			}
+			if deaf == nil {
+				after, deaf = news(after, min(left, 15*time.Second))
+			}
+			if deaf != nil {
+				time.Sleep(min(left, 1500*time.Millisecond))
+				break
+			}
+		}
+	}
 }
 
 // do carries out an action of low risk that the assistant proposed for a sentence
@@ -142,9 +179,9 @@ func (c Config) status() map[string]any {
 		"ready": c.missing() == "", "missing": c.missing(),
 		"finds_speech": c.finder(),
 		"program":      c.Recognition.Program, "model": c.Recognition.Model, "language": c.Recognition.Language,
-		"assistant": map[string]string{"name": c.Modules.Assistant, "state": near[c.Modules.Assistant]},
+		"assistant": map[string]string{"name": c.Modules.Assistant, "state": near[c.Modules.Assistant], "conversation": conversation},
 		"tasks":     map[string]string{"name": c.Modules.Tasks, "state": near[c.Modules.Tasks]},
-		"record":    c.Record, "talk": c.Talk, "listen": c.Listen, "speaker": c.Speaker.Engine,
+		"record":    c.Record, "talk": c.Talk, "listen": c.Listen, "speaker": c.Speaker.Engine, "notices": c.Notices,
 	}
 }
 

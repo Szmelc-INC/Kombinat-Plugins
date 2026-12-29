@@ -52,5 +52,20 @@
   "module.voice.ui.say.done": "Done: {title}.",
   "module.voice.ui.say.failed": "This did not work: {title}. {result}",
   "module.voice.ui.say.waits": "This waits for your click: {title}.",
-  "module.voice.ui.speaker.failed": "The voice does not work, so nothing is read aloud: {why}"
+  "module.voice.ui.speaker.failed": "The voice does not work, so nothing is read aloud: {why}",
+  "module.voice.ui.notices": "Say notifications aloud",
+  "module.voice.ui.notices.quiet": "Silent from {from} to {to}",
+  "module.voice.ui.notice.attention": "This waits for you: {title}",
+  "module.voice.ui.notice.elevated": "This needs your consent: {title}",
+  "module.voice.ui.notice.error": "This did not work: {title}",
+  "module.voice.ui.notice.done": "Finished: {title}",
+  "module.voice.ui.notice.info": "News: {title}",
+  "module.voice.ui.notice.many": "New notifications: {list}; the last one: {title}",
+  "module.voice.ui.notice.count.attention": "waiting for you: {count}",
+  "module.voice.ui.notice.count.elevated": "need your consent: {count}",
+  "module.voice.ui.notice.count.error": "failed: {count}",
+  "module.voice.ui.notice.count.done": "finished: {count}",
+  "module.voice.ui.notice.count.info": "other: {count}",
+  "module.voice.ui.reading": "Reading. Click here or press Esc to stop",
+  "module.voice.ui.ear.asleep": "Click anywhere, then I start listening"
 }

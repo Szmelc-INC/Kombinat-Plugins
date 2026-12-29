@@ -1,7 +1,7 @@
 {
   "name": "ask",
   "display_name": "Ask",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "One question to several agents of the fleet at once, through the worker, with their answers side by side in the command line and in the web panel; agents that share questions with third parties are marked and need consent.",
   "depends": [],
   "provides": {

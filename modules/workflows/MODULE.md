@@ -1,5 +1,5 @@
 # Workflows
-> Workflows written as data: agent steps, checks, bounded loops and human gates, up to whole projects in stages that the human accepts one by one. Agents run as jobs of the worker, under its limits and stamps. Version 0.3.1; entrypoints: api, cli, worker.
+> Workflows written as data: agent steps, checks, bounded loops and human gates, up to whole projects in stages that the human accepts one by one. Agents run as jobs of the worker, under its limits and stamps. Version 0.3.2; entrypoints: api, cli, worker.
 
 ## How it works
 - Library: definitions as JSON. Built in: `staged-project`, `code-change`, `code-review`, `research`, `write`. A saved definition (`save`) with the same name hides the built-in one until `forget`.

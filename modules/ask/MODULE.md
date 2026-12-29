@@ -1,5 +1,5 @@
 # Ask
-> One question to several agents at once, their answers side by side. Version 0.1.1; entrypoints: api, cli, and a page in the web panel.
+> One question to several agents at once, their answers side by side. Version 0.1.2; entrypoints: api, cli, and a page in the web panel.
 
 ## How it works
 - Agents come from the fleet (`agents --all` over the module bus). Only tier `read` without full access can be asked: a question needs no tools. This module runs no agent itself.

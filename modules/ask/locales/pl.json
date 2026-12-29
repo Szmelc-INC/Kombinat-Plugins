@@ -36,7 +36,7 @@
   "module.ask.ui.copied": "Skopiowano",
   "module.ask.ui.whole": "Pokaż całość",
   "module.ask.ui.truncated": "Agent napisał więcej, niż zostało zachowane.",
-  "module.ask.ui.approval": "Czeka na zgodę nr {id}. Zdecyduj w Akceptacjach.",
+  "module.ask.ui.approval": "Czeka na zgodę nr {id}. Zdecyduj na stronie Zgody.",
   "module.ask.ui.seconds": "{count} s",
   "module.ask.ui.note": "Nie udało się zapytać robotnika: {why}"
 }

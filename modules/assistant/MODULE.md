@@ -1,5 +1,5 @@
 # Assistant
-> Talk to Kombinat in plain words. A sentence comes in, an answer comes out; what would change something is proposed as an action from a closed list and carried out only after the human confirms it. Version 0.5.0; entrypoints: api, cli, worker, and a page in the web panel.
+> Talk to Kombinat in plain words. A sentence comes in, an answer comes out; what would change something is proposed as an action from a closed list and carried out only after the human confirms it. Version 0.5.1; entrypoints: api, cli, worker, and a page in the web panel.
 
 ## How it works
 - The brain behind three mouths: this module's page and command line, and the plugins `discord` and `voice`, which call its `api` over the module bus.
@@ -19,7 +19,7 @@ The module writes `title` and `details` itself, from the checked arguments and f
 |---|---|---|---|
 | `task.add` | `title`, `note`, `status` (`idea`, `planned`) | tasks | low |
 | `task.move` | `id`, `status` (`idea`, `planned`, `done`, `dropped`) | tasks | low |
-| `task.send` | `id`, `agent` (`auto`: the dispatcher names one before the human is asked, and gets the work) | dispatcher for `auto`, else worker | high |
+| `task.send` | `id`, `look` (with `auto`: an agent that searches the web or reads the folders opened to it), `agent` (`auto`: the dispatcher names one before the human is asked, and gets the work) | dispatcher for `auto`, else worker | high |
 | `job.cancel` | `id` | worker | high |
 | `proposal.approve`, `proposal.reject` | `id`, `reason` | proposals, gated | high, low |
 | `schedule.hold`, `schedule.resume` | `id` of a slot | schedule, gated | low, high |
@@ -28,7 +28,7 @@ The module writes `title` and `details` itself, from the checked arguments and f
 - Gated: that module lets only the actors of its own `gates.human_actors` decide. By default `module:assistant` is not among them; then the action is never offered and a proposal of it is left out. When the human adds it there, the action is offered, and the other module still checks its gate when the action runs.
 - Never an action: a stamp in `approvals`, a module's lifecycle, configuration, secrets, grants, starting or accepting a workflow's step, sending a slot now, the schedule's mode, deleting anything.
 - A proposal waits `actions.valid_minutes`. `confirm` needs the digest of what was shown, works once, and hands the action to the engine. Before the deed the engine looks at the task, job, proposal, slot or run again: when it is not what the human saw, nothing is done.
-- `task.send` with `auto` queues the task at the dispatcher, for an agent that only answers in words: the proposal names whom it would take now, and says that another one may do it after a failure and that it waits out a usage limit. When the dispatcher is off, the assistant's own agent gets it at the worker. A task that waits at the dispatcher is not handed out twice. With a named agent it puts a job into the worker's queue; for an agent whose tier the worker gates, the worker still asks for its stamp.
+- `task.send` with `auto` queues the task at the dispatcher, for an agent that only answers in words, or with `look` one that reads: the proposal names whom it would take now, and says that another one may do it after a failure and that it waits out a usage limit. When the dispatcher is off, the assistant's own agent gets it at the worker. A task that waits at the dispatcher is not handed out twice. With a named agent it puts a job into the worker's queue; for an agent whose tier the worker gates, the worker still asks for its stamp.
 
 ### States
 - A turn: `pending`, `done`, `failed` with `problem`: no answer in time (its job is cancelled), the agent was busy the whole time, the agent failed, the usage limit is used up, with the time it resets when somebody knows it (from the fleet's meter before anything is sent, or from the failed job: `limit` and `limit_until` of worker 0.6.0; with an older one the words of its error decide), an unreadable answer, a needed module that does not answer, an agent that may not be used, a restart.

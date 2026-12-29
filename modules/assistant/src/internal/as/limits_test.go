@@ -125,6 +125,9 @@ func TestSendTask(t *testing.T) {
 		t.Errorf("auto went as %s", got)
 	}
 	// another agent may be free by the time of the confirmation: that is no change of what was agreed
+	if send(`{"id":7,"agent":"auto","look":true}`); !strings.Contains(strings.Join(*asked, "\n"), "--role research --needs read") {
+		t.Errorf("look does not ask for an agent that reads: %q", *asked)
+	}
 	answers["dispatcher pick"] = `{"pick":{"agent":"other"}}`
 	if again, _ := send(`{"id":7,"agent":"auto"}`); again.seen != p.seen || jsonOf(again.args) != jsonOf(p.args) {
 		t.Error("the plan changed with the dispatcher's pick")

@@ -15,6 +15,10 @@ const TAP_MS = 350; // a shorter press starts a recording that the next press en
 const TAIL_MS = 200; // the end of the last word comes after the key is released
 const MARKS = { proposed: 'needs', done: 'done', failed: 'failed', rejected: 'idle', expired: 'idle' };
 const CHECK = 4; // seconds of a sentence that are enough to look for the wake word
+const LOOKS = [1.05, 1.8]; // seconds after which a recogniser on the card looks for it, half of the first before the first sound
+const NAMED = 16; // loud frames (32 ms) that are the wake word alone
+const OPEN_MS = 9000; // time for the sentence after the wake word alone
+const WARM_MS = 600000; // how often a listening page keeps the recogniser loaded
 const LISTEN = 'kombinat.voice.listen'; // this browser's choices
 const NOTICES = 'kombinat.voice.notices'; // also the lock of the one window that reads them
 const SPEAKING = 'kombinat.voice.speaking'; // the lock of the one window that speaks
@@ -123,19 +127,54 @@ export function pieces(parts) {
   return out;
 }
 
+// Script is what is read aloud. An answer that is still being written grows piece by piece.
+export class Script {
+  constructor(text) {
+    this.said = '';
+    this.parts = [];
+    this.pieces = [];
+    this.over = false;
+    this.waits = [];
+    if (text !== undefined) { this.grow(text); this.end(); }
+  }
+
+  // grow takes the whole text so far. One that no longer begins with what was said is read anew.
+  grow(text) {
+    const more = sentences(text.startsWith(this.said) ? text.slice(this.said.length) : text);
+    this.said = text;
+    this.parts.push(...more);
+    this.pieces.push(...pieces(more));
+    this.news();
+  }
+
+  end() { this.over = true; this.news(); }
+
+  news() { const all = this.waits; this.waits = []; for (const go of all) go(); }
+
+  // piece waits for the piece number i; null means that there is none any more.
+  async piece(i) {
+    while (i >= this.pieces.length && !this.over) await new Promise((go) => { this.waits.push(go); });
+    return this.pieces[i] ?? null;
+  }
+
+  async whole() {
+    while (!this.over) await new Promise((go) => { this.waits.push(go); });
+    return this.parts;
+  }
+}
+
 // play reads with the module's own voice and fetches the next piece while one is heard. When that voice fails, the
 // page says so and stays silent: no other voice takes over.
-async function play(parts, mine) {
-  const all = pieces(parts);
+async function play(script, mine) {
   live.sound ??= new AudioContext();
   if (live.sound.state === 'suspended') await Promise.race([live.sound.resume(), wait(1000)]);
   const fetchOne = (i) => {
-    const got = i < all.length ? live.ctx.api({ op: 'speak', text: all[i] }) : null;
-    got?.catch(() => {}); // whoever awaits it sees the error
+    const got = script.piece(i).then((text) => (text === null || mine !== live.speech ? null : live.ctx.api({ op: 'speak', text })));
+    got.catch(() => {}); // whoever awaits it sees the error
     return got;
   };
   let next = fetchOne(0);
-  for (let i = 0; i < all.length; i++) {
+  for (let i = 0; ; i++) {
     let got;
     try {
       got = await next;
@@ -143,7 +182,7 @@ async function play(parts, mine) {
       if (mine === live.speech) live.ctx.toast(live.ctx.t('ui.speaker.failed', { why: err.message }), true);
       return;
     }
-    if (mine !== live.speech) return;
+    if (mine !== live.speech || !got) return;
     next = fetchOne(i + 1);
     const raw = Uint8Array.from(atob(got.pcm), (c) => c.charCodeAt(0));
     const pcm = new Int16Array(raw.buffer);
@@ -162,8 +201,8 @@ async function play(parts, mine) {
 // began. Other windows of this browser are silent and deaf meanwhile.
 async function read(text, notice = false) {
   quiet();
-  const parts = sentences(text ?? '');
-  if ((!live.aloud && !notice) || parts.length === 0) return false;
+  const script = text instanceof Script ? text : new Script(text ?? '');
+  if ((!live.aloud && !notice) || (script.over && script.parts.length === 0)) return false;
   const mine = live.speech;
   live.cut = new AbortController();
   let began = false;
@@ -175,7 +214,9 @@ async function read(text, notice = false) {
     if (cfg.speaker === 'browser' && !v) { ctx.toast(ctx.t('ui.novoice'), true); return; }
     others?.postMessage('');
     reads(true);
-    if (v) await utter(parts, mine, v); else await play(parts, mine);
+    if (!v) { await play(script, mine); return; }
+    const parts = await script.whole();
+    if (mine === live.speech && parts.length > 0) await utter(parts, mine, v);
   });
   if (mine === live.speech) quiet();
   return began;
@@ -202,27 +243,43 @@ async function converse(text) {
   const { ctx } = live;
   if (live.sending) throw new Error(ctx.t('ui.busy'));
   live.sending = true;
+  const script = new Script();
+  let reading = null;
   let talked;
   try {
     const turn = await ctx.api({ op: 'say', text, locale: ctx.lang });
     talked = { said: text, turn };
     live.talks.unshift(talked);
-    await follow(talked);
+    await follow(talked, (part) => { // the first sentences are read while the rest is still being written
+      script.grow(part);
+      reading ??= read(script);
+    });
     if (live.cfg.talk.do_at_once) await carryOut(talked.turn);
+    if (talked.turn.state !== 'pending') script.grow(aloudText(talked.turn));
   } finally {
     live.sending = false;
+    script.end();
     show();
   }
-  if (alive() && talked.turn.state !== 'pending') await read(aloudText(talked.turn));
+  if (reading) await reading;
+  else if (alive() && talked.turn.state !== 'pending') await read(script);
 }
 
-// The module waits for the answer, so that it is here as soon as it is written.
-async function follow(talked) {
+// spokenPart is what of an answer is for the ear.
+const spokenPart = (turn) => (live.cfg.talk.read === 'short' ? turn.speech || (turn.state === 'done' ? turn.answer : '') : turn.answer || (turn.state === 'done' ? turn.speech : ''));
+
+// The module waits for the answer, so that it is here as soon as it is written, and part by part where the assistant
+// shows them.
+async function follow(talked, part) {
   show();
   for (let bad = 0; alive() && talked.turn.state === 'pending';) {
     try {
-      talked.turn = await live.ctx.api({ op: 'turn', turn: talked.turn.turn, wait: TURN_WAIT });
+      talked.turn = await live.ctx.api({ op: 'turn', turn: talked.turn.turn, wait: TURN_WAIT, known: talked.turn.size ?? 0 });
       bad = 0;
+      if (talked.turn.state === 'pending' && talked.turn.size > 0) {
+        show();
+        if (spokenPart(talked.turn)) part?.(spokenPart(talked.turn));
+      }
     } catch (err) {
       if (++bad === 5) talked.turn = { ...talked.turn, state: 'failed', problem: err.message };
       else await wait(1500);
@@ -247,8 +304,7 @@ async function carryOut(turn) {
 function aloudText(turn) {
   const { t } = live.ctx;
   if (turn.state !== 'done') return t('ui.failed');
-  const said = live.cfg.talk.read === 'short' ? turn.speech || turn.answer : turn.answer || turn.speech;
-  return [said, ...(turn.actions ?? []).map((a) => (a.state === 'proposed'
+  return [spokenPart(turn), ...(turn.actions ?? []).map((a) => (a.state === 'proposed'
     ? t('ui.say.waits', { title: a.title }) : t('ui.say.' + (a.state === 'done' ? 'done' : 'failed'), { title: a.title, result: a.result })))].join('\n');
 }
 
@@ -366,6 +422,17 @@ export class Cutter {
     this.loud = 0;
     this.still = 0;
     this.speaking = false;
+    this.from = 0; // the chunk where the last run of words begins: after a short pause somebody may say the wake word
+    this.runs = 0;
+  }
+
+  // drop forgets what came before a chunk, so that the sentence has its whole length from there.
+  drop(chunk) {
+    const at = this.chunks.indexOf(chunk);
+    if (at < 1) return;
+    this.chunks.splice(0, at);
+    this.count -= at * 512;
+    this.from = 0;
   }
 
   // feed takes 128 samples and answers 'start', 'end' (chunks hold the sentence) or ''.
@@ -388,7 +455,11 @@ export class Cutter {
       this.still = 0;
       return 'start';
     }
-    if (loud) { this.loud++; this.still = 0; } else this.still++;
+    if (loud) {
+      if (this.still >= 8) { this.from = Math.max(0, this.chunks.length - 11); this.runs++; }
+      this.loud++;
+      this.still = 0;
+    } else this.still++;
     return this.still >= this.pause || this.count + 512 > this.max ? 'end' : '';
   }
 }
@@ -407,6 +478,8 @@ class Ear {
     this.waits = [];
     this.cut = new Cutter(live.cfg.listen.pause_ms, live.cfg.record.max_seconds);
     this.now = null; // the sentence that is being said
+    this.quick = live.cfg.engine === 'card';
+    this.warmed = 0;
     this.queue = 0;
     this.last = Promise.resolve();
     this.openUntil = 0; // until then a sentence needs no wake word
@@ -416,6 +489,7 @@ class Ear {
 
   async open() {
     this.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    this.warm();
     this.audio = new AudioContext({ sampleRate: RATE });
     await this.audio.audioWorklet.addModule(import.meta.url);
     if (this.over) { this.close(); return; }
@@ -450,16 +524,45 @@ class Ear {
       for (const [, go] of due) go();
     }
     if (this.over) return;
+    if (now - this.warmed > WARM_MS) this.warm();
     if (deaf() || now < this.deafUntil) { this.cut.reset(); this.now = null; return; }
     const what = this.cut.feed(samples);
-    if (what === 'start') this.now = { free: now < this.openUntil, check: null };
-    if (this.now && !this.now.free && !this.now.check && this.queue === 0 && this.cut.count >= CHECK * RATE) this.now.check = this.look(this.cut.chunks);
+    if (what === 'start') this.now = { free: now < this.openUntil, woken: false, check: null, looked: 0, run: 0 };
+    if (this.now && !this.now.free && !this.now.woken) this.search(this.now);
     if (what === 'end') {
-      const said = { ...this.now, chunks: this.cut.chunks, count: this.cut.count, loud: this.cut.loud };
+      const said = { ...this.now, chunks: this.cut.chunks, count: this.cut.count, loud: this.cut.loud, from: this.cut.from };
+      const one = this.now;
       this.now = null;
       this.cut.reset();
-      if (said.loud >= 5 && this.queue < 2) this.next(said);
+      if (said.loud >= 5 && this.queue < 2) this.next(said, one);
     } else if (this.queue === 0 && !this.now) this.is(now < this.openUntil ? 'open' : 'waiting');
+  }
+
+  // search looks for the wake word while the sentence is still being said. The recogniser on the processor needs
+  // seconds for a look, so it gets one; the one on the card looks early, and again where a new run of words begins.
+  search(now) {
+    if (!this.quick) {
+      if (!now.check && this.queue === 0 && this.cut.count >= CHECK * RATE) now.check = this.look(this.cut.chunks);
+      return;
+    }
+    if (now.run !== this.cut.runs) { now.run = this.cut.runs; now.looked = 0; }
+    const chunks = this.cut.chunks.slice(this.cut.from);
+    if (now.check || now.looked >= LOOKS.length || chunks.length * 512 < LOOKS[now.looked] * RATE) return;
+    now.looked++;
+    const from = this.cut.chunks[this.cut.from];
+    now.check = this.look(chunks).then((got) => {
+      if (!got.woken || this.over || deaf()) return;
+      now.woken = true;
+      now.from = from;
+      if (this.now === now) this.cut.drop(from); // what was said before is not for the assistant
+      this.beep(880, 1320); // at once: the human goes on speaking meanwhile
+      this.is('open');
+    }, () => {}).finally(() => { now.check = null; });
+  }
+
+  warm() {
+    this.warmed = Date.now();
+    if (this.quick) live.ctx.api({ op: 'wake' }).catch(() => {}); // a sentence says what is wrong
   }
 
   look(chunks) {
@@ -468,9 +571,31 @@ class Ear {
     return asked;
   }
 
-  next(said) {
+  next(said, now) {
     this.queue++;
-    this.last = this.last.then(() => this.hear(said)).catch((err) => { if (!this.over) live.ctx.toast(err.message, true); }).finally(() => { this.queue--; });
+    this.last = this.last.then(() => (this.quick ? this.hearQuick(said, now) : this.hear(said))).catch((err) => { if (!this.over) live.ctx.toast(err.message, true); }).finally(() => { this.queue--; });
+  }
+
+  // hearQuick is hear for the recogniser on the card: the wake word was found meanwhile, or is looked for once more
+  // in a sentence that was too short for all looks.
+  async hearQuick(said, now) {
+    if (this.over || deaf()) return;
+    if (now.check) await now.check;
+    const start = now.woken ? said.chunks.indexOf(now.from) : said.free ? 0 : said.from;
+    const chunks = said.chunks.slice(Math.max(0, start));
+    if (!said.free && !now.woken) {
+      if (now.looked >= LOOKS.length || !(await this.look(chunks)).woken || this.over) return;
+      this.beep(880, 1320);
+    }
+    if (!said.free && said.loud < NAMED) { this.openUntil = Date.now() + OPEN_MS; return; }
+    this.is('hearing');
+    const got = await live.ctx.api({ op: 'hear', wake: 'strip', audio: base64(wav(chunks)) });
+    if (this.over || deaf()) return;
+    if (!got.text) {
+      if (!said.free) this.openUntil = Date.now() + OPEN_MS;
+      return;
+    }
+    await this.pass(got.text);
   }
 
   async hear(said) {
@@ -481,6 +606,7 @@ class Ear {
       const got = await (said.check ?? this.look(said.chunks));
       if (this.over || !got.woken) return;
       text = got.text;
+      this.beep(880, 1320);
     }
     if (said.free || said.count > CHECK * RATE) {
       this.is('hearing');
@@ -488,10 +614,13 @@ class Ear {
     }
     if (this.over || deaf()) return;
     if (!text) {
-      if (!said.free) { this.beep(880); this.openUntil = Date.now() + 8000; }
+      if (!said.free) this.openUntil = Date.now() + OPEN_MS;
       return;
     }
-    this.beep(660);
+    await this.pass(text);
+  }
+
+  async pass(text) {
     this.openUntil = 0;
     this.is('thinking');
     await converse(text);
@@ -499,17 +628,22 @@ class Ear {
     this.openUntil = Date.now() + live.cfg.listen.follow_seconds * 1000;
   }
 
-  beep(pitch) {
+  // beep makes the sound of the wake word: two short tones, the second one higher. It is short and quiet enough to be
+  // talked over, so the ear stays open.
+  beep(low, high) {
     const at = this.audio.currentTime;
-    const tone = this.audio.createOscillator();
-    const gain = this.audio.createGain();
-    tone.frequency.value = pitch;
-    gain.gain.setValueAtTime(0.08, at);
-    gain.gain.exponentialRampToValueAtTime(0.001, at + 0.18);
-    tone.connect(gain).connect(this.audio.destination);
-    tone.start(at);
-    tone.stop(at + 0.2);
-    this.deafUntil = Date.now() + 250;
+    for (const [i, pitch] of [low, high].entries()) {
+      const from = at + i * 0.07;
+      const tone = this.audio.createOscillator();
+      const gain = this.audio.createGain();
+      tone.frequency.value = pitch;
+      gain.gain.setValueAtTime(0.0001, from);
+      gain.gain.exponentialRampToValueAtTime(0.12, from + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, from + 0.11);
+      tone.connect(gain).connect(this.audio.destination);
+      tone.start(from);
+      tone.stop(from + 0.12);
+    }
   }
 }
 

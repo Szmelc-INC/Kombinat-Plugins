@@ -39,6 +39,8 @@
   "module.voice.ui.action.other": "Unknown",
   "module.voice.ui.missing.program": "Speech is not recognised yet: the program whisper-cli is missing ({path}). The module's documentation says how to install it. You can type meanwhile.",
   "module.voice.ui.missing.model": "Speech is not recognised yet: the model file is missing ({path}). The module's documentation says how to get it. You can type meanwhile.",
+  "module.voice.ui.missing.python": "Speech does not work yet: the Python for recognition on the graphics card is missing ({path}). The module’s documentation says how to install it. You can type meanwhile.",
+  "module.voice.ui.missing.card_model": "Speech does not work yet: the model for the graphics card is missing ({path}). The module’s documentation says where to get it. You can type meanwhile.",
   "module.voice.ui.grant": "This module may not talk to other modules yet. Add \"voice:modules.call\" to modules.grants in the core's config and restart Kombinat.",
   "module.voice.ui.noassistant": "The module {assistant} is not running, so nobody answers. You can save what you say as a task.",
   "module.voice.ui.nothing": "The modules {assistant} and {tasks} are not running: the text stays here, and you can copy it.",

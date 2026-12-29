@@ -1,7 +1,7 @@
 {
   "name": "voice",
   "display_name": "Voice",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "Talk to Kombinat: push to talk or a wake word in the web panel, speech recognised on this computer by whisper.cpp, the text sent to the assistant or saved as a task, and the answer read aloud. On request it also says aloud what the notifications module reports. Only actions of low risk can run without a click, and only when the human switched that on.",
   "depends": [],
   "provides": {
@@ -9,6 +9,7 @@
       "voice.status",
       "voice.config",
       "voice.hear",
+      "voice.wake",
       "voice.say",
       "voice.turn",
       "voice.speak",
@@ -17,6 +18,7 @@
       "voice.forget"
     ],
     "events": [
+      "voice.woken",
       "voice.heard",
       "voice.said",
       "voice.did",
@@ -25,6 +27,10 @@
     "capabilities": [],
     "config": [
       "enabled",
+      "recognition.engine",
+      "recognition.python",
+      "recognition.card_model",
+      "recognition.idle_seconds",
       "recognition.program",
       "recognition.model",
       "recognition.speech_model",
@@ -47,6 +53,8 @@
       "speaker.idle_seconds",
       "listen.name",
       "listen.words",
+      "listen.unlike",
+      "listen.reach",
       "listen.pause_ms",
       "listen.follow_seconds",
       "notices.enabled",

@@ -1,4 +1,4 @@
-// The worker entrypoint: it keeps the program that reads answers aloud (grant worker).
+// The worker entrypoint: it keeps the programs that read aloud and recognise (grant worker).
 package main
 
 import (
@@ -7,4 +7,4 @@ import (
 	"kombinat/voice/src/internal/vo"
 )
 
-func main() { os.Exit(vo.Speaker(os.Stdout, os.Stderr)) }
+func main() { os.Exit(vo.Worker(os.Stdout, os.Stderr)) }

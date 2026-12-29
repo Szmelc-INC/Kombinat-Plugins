@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Page test: every text the page asks for is in both language packs, it never writes HTML, and, where
-# node is there, its notices behave in a made-up browser (page.mjs). Needs no core.
+# node is there, its notices and its ear behave in a made-up browser (page.mjs, ear.mjs). Needs no core.
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 page=$here/ui/page.js
@@ -17,12 +17,14 @@ while read -r k; do
 done <<<"$want"
 if grep -nE 'innerHTML|outerHTML|insertAdjacentHTML|document\.write' "$page"; then fail "the page writes HTML"; fi
 if ! command -v node >/dev/null; then
-  echo "✓ voice page: texts (without node its notices are not tested)"
+  echo "✓ voice page: texts (without node its notices and its ear are not tested)"
   exit 0
 fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cp "$page" "$tmp/page.mjs"
 cp "$here/tests/page.mjs" "$tmp/test.mjs"
+cp "$here/tests/ear.mjs" "$tmp/ear.mjs"
 node "$tmp/test.mjs" "$here/locales/pl.json" || fail "the notices are wrong"
-echo "✓ voice page: texts and notices"
+node "$tmp/ear.mjs" || fail "the ear is wrong"
+echo "✓ voice page: texts, notices, ear"

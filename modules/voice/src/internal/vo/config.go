@@ -17,6 +17,10 @@ import (
 type Config struct {
 	Enabled     bool `json:"enabled"`
 	Recognition struct {
+		Engine         string   `json:"engine"`
+		Python         string   `json:"python"`
+		CardModel      string   `json:"card_model"`
+		IdleSeconds    int      `json:"idle_seconds"`
 		Program        string   `json:"program"`
 		Model          string   `json:"model"`
 		SpeechModel    string   `json:"speech_model"`
@@ -47,6 +51,8 @@ type Config struct {
 	Listen struct {
 		Name          string   `json:"name"`
 		Words         []string `json:"words"`
+		Unlike        []string `json:"unlike"`
+		Reach         float64  `json:"reach"`
 		PauseMS       int      `json:"pause_ms"`
 		FollowSeconds int      `json:"follow_seconds"`
 	} `json:"listen"`
@@ -94,6 +100,10 @@ var voiceRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,60}$`)
 
 func loadConfig() (Config, error) {
 	var c Config
+	c.Recognition.Engine = engineProgram
+	c.Recognition.Python = "~/.local/share/kombinat-tts/v-reverb/bin/python"
+	c.Recognition.CardModel = "~/.local/share/kombinat-voice/turbo"
+	c.Recognition.IdleSeconds = 3600
 	c.Recognition.Program = "~/.local/share/kombinat-voice/whisper-cli"
 	c.Recognition.Model = "~/.local/share/kombinat-voice/ggml-large-v3-turbo-q8_0.bin"
 	c.Recognition.SpeechModel = "~/.local/share/kombinat-voice/silero-vad.bin"
@@ -111,6 +121,8 @@ func loadConfig() (Config, error) {
 	c.Speaker.IdleSeconds = 300
 	c.Listen.Name = "Claude"
 	c.Listen.Words = []string{"claude", "claud", "clode", "clod", "clot", "cloud", "cloude", "clawd", "klaude", "klaud", "klode", "klod", "klot", "kloud", "klodzie"}
+	c.Listen.Unlike = []string{"Claudia", "Klaudia", "Claudiusz", "Klaudiusz", "Klaudio"}
+	c.Listen.Reach = 12
 	c.Listen.PauseMS = 900
 	c.Listen.FollowSeconds = 6
 	c.Notices.Levels = []string{"attention", "done", "error"}
@@ -132,6 +144,7 @@ func loadConfig() (Config, error) {
 	}{
 		{"recognition.threads", c.Recognition.Threads, 0, 64},
 		{"recognition.timeout_seconds", c.Recognition.TimeoutSeconds, 1, 28},
+		{"recognition.idle_seconds", c.Recognition.IdleSeconds, 10, 86400},
 		{"speaker.idle_seconds", c.Speaker.IdleSeconds, 10, 86400},
 		{"listen.pause_ms", c.Listen.PauseMS, 300, 3000},
 		{"listen.follow_seconds", c.Listen.FollowSeconds, 0, 30},
@@ -144,6 +157,9 @@ func loadConfig() (Config, error) {
 	if !slices.Contains([]string{"pl", "en", "auto"}, c.Recognition.Language) {
 		return c, fail("config", "recognition.language must be pl, en or auto")
 	}
+	if c.Recognition.Engine != engineProgram && c.Recognition.Engine != engineCard {
+		return c, fail("config", "recognition.engine must be program or card")
+	}
 	if c.Speaker.Engine != engineBrowser && c.Speaker.Engine != engineReverb {
 		return c, fail("config", "speaker.engine must be browser or reverb")
 	}
@@ -155,6 +171,12 @@ func loadConfig() (Config, error) {
 	}
 	if len(c.Listen.Words) == 0 || slices.ContainsFunc(c.Listen.Words, func(w string) bool { return len([]rune(bare(w))) < 3 || strings.ContainsAny(w, " \t\n") }) {
 		return c, fail("config", "listen.words needs single words of at least 3 letters")
+	}
+	if c.Listen.Reach < 0 || c.Listen.Reach > 30 {
+		return c, fail("config", "listen.reach must be 0 to 30")
+	}
+	if n := len(c.Listen.Name); n == 0 || n > 60 || len(c.Listen.Unlike) > 12 || slices.ContainsFunc(c.Listen.Unlike, func(w string) bool { return bare(w) == "" || len(w) > 60 }) {
+		return c, fail("config", "listen.name and listen.unlike need words of at most 60 bytes, at most 12 of them")
 	}
 	for _, l := range c.Notices.Levels {
 		if !slices.Contains(noticeLevels, l) {
@@ -173,7 +195,7 @@ func loadConfig() (Config, error) {
 	for _, f := range []struct {
 		key  string
 		path *string
-	}{{"recognition.program", &c.Recognition.Program}, {"recognition.model", &c.Recognition.Model}, {"recognition.speech_model", &c.Recognition.SpeechModel}, {"speaker.python", &c.Speaker.Python}, {"speaker.model", &c.Speaker.Model}} {
+	}{{"recognition.program", &c.Recognition.Program}, {"recognition.model", &c.Recognition.Model}, {"recognition.speech_model", &c.Recognition.SpeechModel}, {"recognition.python", &c.Recognition.Python}, {"recognition.card_model", &c.Recognition.CardModel}, {"speaker.python", &c.Speaker.Python}, {"speaker.model", &c.Speaker.Model}} {
 		if f.key == "recognition.speech_model" && *f.path == "" {
 			continue
 		}

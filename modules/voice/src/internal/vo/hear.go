@@ -8,6 +8,7 @@ import (
 	"math"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
@@ -32,6 +33,12 @@ const (
 	// twice then, see once.
 	checkSeconds = 4
 	checkContext = "512"
+
+	engineProgram = "program"
+	engineCard    = "card"
+	// unlikeBy is how much better than a word of listen.unlike the wake word must fit at least; it may be a little
+	// worse, because a name that is said fits its own word almost perfectly.
+	unlikeBy = -3
 )
 
 type heard struct {
@@ -111,8 +118,17 @@ func loudest(pcm []byte) float64 {
 	return top
 }
 
-// missing says what the recogniser lacks: "", "program" or "model".
+// missing says what the recogniser lacks: "", "program" or "model", on the card "python" or "card_model".
 func (c Config) missing() string {
+	if c.Recognition.Engine == engineCard {
+		if info, err := os.Stat(home(c.Recognition.Python)); err != nil || info.IsDir() || info.Mode()&0o111 == 0 {
+			return "python"
+		}
+		if info, err := os.Stat(filepath.Join(home(c.Recognition.CardModel), "model.safetensors")); err != nil || !info.Mode().IsRegular() || info.Size() == 0 {
+			return "card_model"
+		}
+		return ""
+	}
 	if info, err := os.Stat(home(c.Recognition.Program)); err != nil || info.IsDir() || info.Mode()&0o111 == 0 {
 		return "program"
 	}
@@ -131,7 +147,7 @@ func (c Config) finder() bool {
 // hear turns one recording into text. The sound goes to the program through a
 // pipe: it is never written to a disk. With wake "check" only its beginning is
 // looked at, and without the wake word the text goes nowhere; with "strip" the
-// wake word is taken off.
+// wake word is taken off. On the card a check gives no text.
 func (c Config) hear(wav []byte, wake string) (heard, error) {
 	if wake != "" && wake != "check" && wake != "strip" {
 		return heard{}, fail("invalid", "wake must be check or strip")
@@ -149,6 +165,13 @@ func (c Config) hear(wav []byte, wake string) (heard, error) {
 		return h, fail("config", "no recogniser at recognition.program (%s): see Setup in MODULE.md", c.Recognition.Program)
 	case "model":
 		return h, fail("config", "no model at recognition.model (%s): see Setup in MODULE.md", c.Recognition.Model)
+	case "python":
+		return h, fail("config", "no Python at recognition.python (%s): see Setup in MODULE.md", c.Recognition.Python)
+	case "card_model":
+		return h, fail("config", "no model at recognition.card_model (%s): see Setup in MODULE.md", c.Recognition.CardModel)
+	}
+	if c.Recognition.Engine == engineCard {
+		return c.hearCard(pcm, h, wake)
 	}
 	var more []string
 	if wake == "check" {
@@ -171,6 +194,49 @@ func (c Config) hear(wav []byte, wake string) (heard, error) {
 			return heard{Silent: h.Text == "", Seconds: h.Seconds, TookMS: h.TookMS}, nil
 		}
 		if h.Woken = woken; woken {
+			h.Text = text
+		}
+	}
+	h.Silent = h.Text == "" && !h.Woken
+	emit("heard", "voice", "a recording became text", map[string]any{"seconds": h.Seconds, "took_ms": h.TookMS, "characters": len([]rune(h.Text))})
+	return h, nil
+}
+
+// woken says whether the beginning of a sentence sounds like the wake word: near enough to the likeliest
+// beginning, and not clearly more like one of the words it must not be taken for.
+func (c Config) woken(score, rival float64) bool {
+	return score >= -c.Listen.Reach && score-rival > unlikeBy
+}
+
+// hearCard is hear with the program that stays loaded on the graphics card. Whether the wake word was said is
+// measured, not read: a written text often leaves it out or spells it as another word.
+func (c Config) hearCard(pcm []byte, h heard, wake string) (heard, error) {
+	if h.Silent = loudest(pcm) < quiet; h.Silent {
+		return h, nil
+	}
+	start := time.Now()
+	if wake == "check" {
+		part := pcm[:min(len(pcm), checkSeconds*bytesPerSec)]
+		got, err := askCard(cardOrder{PCM: part, Name: c.Listen.Name, Unlike: c.Listen.Unlike})
+		h.TookMS = time.Since(start).Milliseconds()
+		if err != nil {
+			return h, err
+		}
+		if h.Woken = c.woken(got.Score, got.Rival); h.Woken {
+			emit("woken", "voice", "the wake word was heard", map[string]any{"took_ms": h.TookMS, "score": math.Round(got.Score*10) / 10})
+		}
+		return h, nil
+	}
+	got, err := askCard(cardOrder{PCM: pcm, Prompt: c.Recognition.Prompt})
+	h.TookMS = time.Since(start).Milliseconds()
+	if err != nil {
+		return h, err
+	}
+	h.Text = c.spoken(got.Text)
+	if wake != "" {
+		text, named := c.called(once(h.Text))
+		h.Woken = h.Woken || named
+		if h.Woken {
 			h.Text = text
 		}
 	}
@@ -224,7 +290,7 @@ func (c Config) recognise(wav []byte, more ...string) (string, error) {
 // spoken is the text without what the recogniser is known to invent.
 func (c Config) spoken(out string) string {
 	text := clean(out, maxText)
-	if text == "[BLANK_AUDIO]" {
+	if text == "[BLANK_AUDIO]" || bare(text) == "" {
 		return ""
 	}
 	for _, p := range c.Recognition.Ignore {

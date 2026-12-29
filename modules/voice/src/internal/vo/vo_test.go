@@ -123,3 +123,15 @@ func TestHuman(t *testing.T) {
 		}
 	}
 }
+
+func TestWoken(t *testing.T) {
+	c, _ := loadConfig()
+	for _, x := range []struct {
+		score, rival float64
+		want         bool
+	}{{0, -6, true}, {-11.4, -12.5, true}, {-10, -10.9, true}, {-9.4, 0, false}, {-13.6, -14.3, false}} {
+		if c.woken(x.score, x.rival) != x.want {
+			t.Errorf("%v", x)
+		}
+	}
+}

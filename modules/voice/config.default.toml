@@ -3,6 +3,16 @@
 enabled = false
 
 [recognition]
+# "program" or "card" — who turns speech into text: whisper.cpp on the processor, started for each recording, or Whisper
+# on an NVIDIA card, which stays loaded and answers in a fraction of a second (Setup in MODULE.md).
+engine = "program"
+# string — for "card": the Python that has torch and transformers, an absolute path or one that starts with ~/.
+python = "~/.local/share/kombinat-tts/v-reverb/bin/python"
+# string — for "card": the directory with the model's files, the same way.
+card_model = "~/.local/share/kombinat-voice/turbo"
+# integer 10-86400 — for "card": seconds without a sound to recognise after which it leaves the card's memory (about
+# 2 GB). A page that listens keeps it loaded.
+idle_seconds = 3600
 # string — whisper.cpp's whisper-cli: an absolute path, or one that starts with ~/.
 program = "~/.local/share/kombinat-voice/whisper-cli"
 # string — its model file, the same way.
@@ -58,6 +68,11 @@ idle_seconds = 300
 name = "Claude"
 # array of words — how the recogniser may write it; case and punctuation do not matter.
 words = ["claude", "claud", "clode", "clod", "clot", "cloud", "cloude", "clawd", "klaude", "klaud", "klode", "klod", "klot", "kloud", "klodzie"]
+# array of words, at most 12 — for "card": words that sound like the wake word but are not it.
+unlike = ["Claudia", "Klaudia", "Claudiusz", "Klaudiusz", "Klaudio"]
+# number 0-30 — for "card": how far the sound may be from the wake word. More catches it more often, also when it was
+# not said; the events voice.woken hold the measured values (0 = certain, -12 = just near enough).
+reach = 12.0
 # integer 300-3000 — milliseconds of silence that end a sentence.
 pause_ms = 900
 # integer 0-30 — seconds after an answer in which the next sentence needs no wake word; 0 = always needs it.

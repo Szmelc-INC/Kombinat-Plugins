@@ -49,7 +49,7 @@ func init() { // the plans need the table's own names
 	kinds = map[string]kind{
 		"task.add":         {tasks, false, `{"title": "one line", "note": "optional, what exactly to do", "status": "idea or planned"}`, "adds a task", planAdd},
 		"task.move":        {tasks, false, `{"id": 1, "status": "idea, planned, done or dropped"}`, "moves a task", planMove},
-		"task.send":        {worker, false, `{"id": 1, "agent": "a name from agents, or auto"}`, "gives a task to an agent now; auto picks one", planSend},
+		"task.send":        {worker, false, `{"id": 1, "agent": "a name from agents, or auto", "look": false}`, "gives a task to an agent now; auto picks one, and look = true with auto picks one that searches the web or reads the folders opened to it: use it when the task needs facts from there", planSend},
 		"job.cancel":       {worker, false, `{"id": 1}`, "stops a job that waits or runs", planCancel},
 		"proposal.approve": {proposals, true, `{"id": 1}`, "approves a new proposal, so that it goes on the schedule", planVerdict("approve")},
 		"proposal.reject":  {proposals, true, `{"id": 1, "reason": "the human's reason"}`, "rejects a new proposal; ask for the reason when there is none", planVerdict("reject")},
@@ -186,6 +186,7 @@ func planSend(ctx context.Context, d *desk, l string, raw json.RawMessage) (*pla
 	var a struct {
 		ID    int64  `json:"id"`
 		Agent string `json:"agent"`
+		Look  bool   `json:"look,omitempty"`
 	}
 	if strict(raw, &a) != nil || a.ID < 1 {
 		return nil, wrong(l, "args")
@@ -198,8 +199,11 @@ func planSend(ctx context.Context, d *desk, l string, raw json.RawMessage) (*pla
 		return nil, wrong(l, "busy", "id", num(a.ID))
 	}
 	auto := a.Agent == "" || a.Agent == autoAgent
+	if a.Look && (!auto || !d.has(d.cfg.Modules.Dispatcher)) {
+		return nil, wrong(l, "args") // a named agent has its own access, and only the dispatcher knows who can look
+	}
 	if auto {
-		if a.Agent, err = d.pick(ctx); err != nil {
+		if a.Agent, err = d.pick(ctx, a.Look); err != nil {
 			return nil, wrong(l, "nobody", "why", d.cfg.line(err.Error(), 200))
 		}
 		auto = d.has(d.cfg.Modules.Dispatcher) // without it the assistant's own agent stands in
@@ -252,8 +256,8 @@ func planSend(ctx context.Context, d *desk, l string, raw json.RawMessage) (*pla
 		details += "\n" + tr(l, "act.send.auto")
 		title := tr(l, "act.send.title", "id", num(a.ID), "agent", a.Agent)
 		a.Agent = autoAgent
-		return &plan{args: a, title: title, details: details, risk: riskHigh, seen: hash(t.Title, t.Status, t.Body, autoAgent), do: func(ctx context.Context) (string, error) {
-			return d.dispatch(ctx, l, t)
+		return &plan{args: a, title: title, details: details, risk: riskHigh, seen: hash(t.Title, t.Status, t.Body, autoAgent, a.Look), do: func(ctx context.Context) (string, error) {
+			return d.dispatch(ctx, l, t, a.Look)
 		}}, nil
 	}
 	return &plan{args: a, title: tr(l, "act.send.title", "id", num(a.ID), "agent", a.Agent), details: details, risk: riskHigh,
@@ -269,11 +273,19 @@ func planSend(ctx context.Context, d *desk, l string, raw json.RawMessage) (*pla
 		}}, nil
 }
 
-// dispatch hands a task to the dispatcher, for an agent that answers in words.
-func (d *desk) dispatch(ctx context.Context, l string, t task) (string, error) {
+// needs are the dispatcher's words for the work: an agent that answers in words, or one that may also look things up.
+func needs(look bool) []string {
+	if look {
+		return []string{"--role", "research", "--needs", "read"}
+	}
+	return []string{"--role", "write", "--needs", "none"}
+}
+
+// dispatch hands a task to the dispatcher.
+func (d *desk) dispatch(ctx context.Context, l string, t task, look bool) (string, error) {
 	var w work
-	if err := d.bus.cli(ctx, &w, d.cfg.Modules.Dispatcher, t.prompt(), "enqueue", autoAgent, "--stdin", "--task", num(t.ID),
-		"--title", clip(d.cfg.line(t.Title, 1000), 120), "--role", "write", "--needs", "none"); err != nil {
+	if err := d.bus.cli(ctx, &w, d.cfg.Modules.Dispatcher, t.prompt(), append([]string{"enqueue", autoAgent, "--stdin", "--task", num(t.ID),
+		"--title", clip(d.cfg.line(t.Title, 1000), 120)}, needs(look)...)...); err != nil {
 		return "", err
 	}
 	switch {
@@ -287,9 +299,9 @@ func (d *desk) dispatch(ctx context.Context, l string, t task) (string, error) {
 	return tr(l, "act.send.done", "job", num(w.Job)), nil
 }
 
-// pick asks the dispatcher for an agent that answers in words; work in files needs a directory,
+// pick asks the dispatcher for an agent that answers in words or, with look, reads first; work in files needs a directory,
 // which no module but the human gives.
-func (d *desk) pick(ctx context.Context) (string, error) {
+func (d *desk) pick(ctx context.Context, look bool) (string, error) {
 	if !d.has(d.cfg.Modules.Dispatcher) {
 		if d.cfg.Agent.Name != autoAgent {
 			return d.cfg.Agent.Name, nil
@@ -301,7 +313,7 @@ func (d *desk) pick(ctx context.Context) (string, error) {
 			Agent string `json:"agent"`
 		} `json:"pick"`
 	}
-	if err := d.bus.cli(ctx, &doc, d.cfg.Modules.Dispatcher, "", "pick", "--role", "write", "--needs", "none"); err != nil {
+	if err := d.bus.cli(ctx, &doc, d.cfg.Modules.Dispatcher, "", append([]string{"pick"}, needs(look)...)...); err != nil {
 		return "", err
 	}
 	return doc.Pick.Agent, nil

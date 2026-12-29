@@ -1,5 +1,5 @@
 # Discord
-> Your private Discord server as a channel to Kombinat: what waits for you, failures and finished work go out, a few commands come in, and when you switch it on you can talk to Kombinat there. Version 0.3.0; entrypoints: cli, worker.
+> Your private Discord server as a channel to Kombinat: what waits for you, failures and finished work go out, a few commands come in, and when you switch it on you can talk to Kombinat there. Version 0.3.1; entrypoints: cli, worker.
 
 ## How it works
 - The bot (`src/worker/main.go`, standard library only) runs under `kombinat serve`. It connects out to Discord's gateway and REST API; nothing listens on this computer.

@@ -62,7 +62,7 @@
   "module.assistant.act.send.order": "Dostanie ten tekst:",
   "module.assistant.act.send.empty": "Dostanie tylko tytuł.",
   "module.assistant.act.send.done": "Przekazano jako pracę {job}.",
-  "module.assistant.act.send.stamp": "Praca {job} czeka na Twoją zgodę: prośba {approval} w Akceptacjach.",
+  "module.assistant.act.send.stamp": "Zlecenie {job} czeka na Twoją zgodę: prośba {approval} na stronie Zgody.",
   "module.assistant.act.cancel.title": "Zatrzymaj pracę {id}",
   "module.assistant.act.cancel.details": "Praca {id}: {title}\nAgent: {agent}\nTeraz: {state}\nTo, co dotąd zrobiła, przepadnie.",
   "module.assistant.act.cancel.done": "Praca {id} jest zatrzymana.",

@@ -27,6 +27,17 @@ max_bytes = 12000
 # array — what the model may look up in a second step when the overview is not enough; all of it only reads.
 allow = ["conversation", "conversations", "evaluation", "evaluations", "friends", "health", "job", "log", "memory", "proposal", "request", "skills", "task", "workflow"]
 
+[remote]
+# array of actors whose sentences come from outside this computer and whose answers go there. For them the model reads
+# only the two lists below, and they reach only their own conversations.
+actors = ["module:discord"]
+# array — the parts of the overview they get, without free texts; also possible: "conversations" (titles) and
+# "mentioned" (the texts of tasks and the answers of jobs whose numbers were said).
+state = ["agents", "jobs", "limits", "proposals", "requests", "schedule", "tasks", "workflows"]
+# array — what the model may look up for them, out of look.allow. Everything else there may hold what conversations,
+# notes, the journal or the results of work say.
+look = ["health"]
+
 [actions]
 # array — the kinds that may be proposed at all; a kind left out is never offered.
 allow = ["task.add", "task.move", "task.send", "job.cancel", "proposal.approve", "proposal.reject", "schedule.hold", "schedule.resume", "workflow.pause", "workflow.resume", "workflow.stop"]

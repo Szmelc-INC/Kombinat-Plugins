@@ -32,6 +32,11 @@ type Config struct {
 	Look struct {
 		Allow []string `json:"allow"`
 	} `json:"look"`
+	Remote struct {
+		Actors []string `json:"actors"`
+		State  []string `json:"state"`
+		Look   []string `json:"look"`
+	} `json:"remote"`
 	Actions struct {
 		Allow        []string `json:"allow"`
 		ValidMinutes int      `json:"valid_minutes"`
@@ -112,6 +117,9 @@ func loadConfig() (Config, error) {
 	m.Worker, m.Fleet, m.Dispatcher, m.Tasks = "worker", "fleet", "dispatcher", "tasks"
 	m.Approvals, m.Proposals, m.Schedule, m.Workflows = "approvals", "proposals", "schedule", "workflows"
 	c.Look.Allow = lookNames()
+	c.Remote.Actors = []string{"module:discord"}
+	c.Remote.State = []string{"agents", "jobs", "limits", "proposals", "requests", "schedule", "tasks", "workflows"}
+	c.Remote.Look = []string{"health"}
 	c.Modules.Sessions = "sessions"
 	c.Modules.Memory = "memory5"
 	c.Modules.Evaluations = "evaluations"
@@ -158,9 +166,16 @@ func (c *Config) check() error {
 			return fail("config", "%s: %q is not a plain value", key, v)
 		}
 	}
-	for _, k := range c.Look.Allow {
-		if _, ok := looks[k]; !ok {
-			return fail("config", "look.allow: nothing is called %q", k)
+	for key, list := range map[string][]string{"look.allow": c.Look.Allow, "remote.look": c.Remote.Look} {
+		for _, k := range list {
+			if _, ok := looks[k]; !ok {
+				return fail("config", "%s: nothing is called %q", key, k)
+			}
+		}
+	}
+	for _, k := range c.Remote.State {
+		if !slices.Contains(stateNames, k) {
+			return fail("config", "remote.state: nothing is called %q", k)
 		}
 	}
 	for _, k := range c.Actions.Allow {
@@ -185,7 +200,7 @@ func (c *Config) check() error {
 			return fail("config", "%s: %q is not another module's name", key, v)
 		}
 	}
-	for key, list := range map[string][]string{"gates.talk_actors": c.Gates.Talk, "gates.confirm_actors": c.Gates.Confirm, "gates.low_risk_actors": c.Gates.LowRisk} {
+	for key, list := range map[string][]string{"remote.actors": c.Remote.Actors, "gates.talk_actors": c.Gates.Talk, "gates.confirm_actors": c.Gates.Confirm, "gates.low_risk_actors": c.Gates.LowRisk} {
 		for _, a := range list {
 			if !actorRe.MatchString(a) {
 				return fail("config", "%s: %q is not an actor name", key, a)

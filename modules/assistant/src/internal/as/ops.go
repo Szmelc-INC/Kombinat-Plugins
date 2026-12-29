@@ -97,17 +97,20 @@ func handle(q request) (any, error) {
 	if q.Op != "confirm" && !allowed(c.Gates.Talk) {
 		return nil, fail("forbidden", "%s may not talk to the assistant (gates.talk_actors)", actor())
 	}
+	if err := s.own(&c, q); err != nil {
+		return nil, err
+	}
 	switch q.Op {
 	case "say":
 		return s.say(c, q)
 	case "talks":
-		return s.talks()
+		return s.talks(&c)
 	case "forget", "history":
 		if !talkRe.MatchString(q.Conversation) {
 			return nil, badTalk()
 		}
 		if q.Op == "history" {
-			return s.history(q.Conversation)
+			return s.history(&c, q.Conversation)
 		}
 		return s.forget(q.Conversation)
 	case "turn":
@@ -166,7 +169,7 @@ func (s Store) say(c Config, q request) (any, error) {
 	if t.settle(); t.pending() {
 		return nil, fail("busy", "%s", tr(q.Locale, "problem.busy"))
 	}
-	x := &Turn{ID: newID("t", t.Name), Text: c.text(text, maxBytes), Locale: q.Locale, By: actor(), State: turnPending, Actions: []*Action{}, Created: now(),
+	x := &Turn{ID: newID("t", t.Name), Text: c.text(text, maxBytes), Locale: q.Locale, By: actor(), Remote: slices.Contains(c.Remote.Actors, actor()), State: turnPending, Actions: []*Action{}, Created: now(),
 		Deadline: stamp(time.Now().Add(time.Duration(c.Agent.Timeout) * time.Second))}
 	t.Turns, t.Updated = append(t.Turns, x), x.Created
 	for len(t.Turns) > c.Keep.Turns {
@@ -186,7 +189,7 @@ func (s Store) say(c Config, q request) (any, error) {
 	return map[string]any{"turn": x.ID, "conversation": t.Name, "state": x.State}, nil
 }
 
-func (s Store) talks() (any, error) {
+func (s Store) talks(c *Config) (any, error) {
 	type head struct {
 		Conversation string `json:"conversation"`
 		Updated      string `json:"updated_at"`
@@ -201,9 +204,15 @@ func (s Store) talks() (any, error) {
 	}
 	out := []head{}
 	for _, t := range all {
+		if !c.owns(t.Name) {
+			continue
+		}
 		t.settle()
 		h := head{Conversation: t.Name, Updated: t.Updated, Turns: len(t.Turns), Pending: t.pending()}
 		for _, x := range t.Turns {
+			if !c.asked(x) {
+				continue
+			}
 			h.Last = clip(strings.Join(strings.Fields(x.Text), " "), 100)
 			for _, a := range x.Actions {
 				if a.State == actProposed {
@@ -216,7 +225,7 @@ func (s Store) talks() (any, error) {
 	return map[string]any{"talks": out, "engine": s.alive()}, nil
 }
 
-func (s Store) history(name string) (any, error) {
+func (s Store) history(c *Config, name string) (any, error) {
 	turns := []turnView{}
 	t, err := s.load(key(name))
 	if err != nil && codeOf(err) != "not_found" {
@@ -227,6 +236,9 @@ func (s Store) history(name string) (any, error) {
 		size := 0
 		for i := len(t.Turns) - 1; i >= 0; i-- { // the latest that fit under the core's limit of 1 MiB
 			x := t.Turns[i]
+			if !c.asked(x) {
+				continue
+			}
 			v := x.view()
 			v.Text, v.By, v.Created = x.Text, x.By, x.Created
 			if size += len(jsonOf(v)); size > 600<<10 {

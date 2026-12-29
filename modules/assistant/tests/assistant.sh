@@ -208,6 +208,14 @@ out=$(cat "$root/turn") err=
 is '.data | [.state, .answer, (.actions | length)] | join("|")' 'done|after the restart|1'
 [[ $(find "$root/prompts" -type f | wc -l) == $((before + 1)) ]] || fail "the model was asked twice"
 
+# From outside: only the short lists, no free text of a job, and nothing of other conversations.
+prompt | grep -q 'came from outside the computer' || fail "the model is not told where the sentence came from"
+prompt | grep -q 'Paint the whole house' || fail "the short overview has no tasks"
+if prompt | grep -qE '"mentioned"|- (task|job|log|memory|conversation) '; then fail "more than remote.* is read for Discord"; fi
+prompt | sed -n '/^State of Kombinat/,/^<.data/p' | grep '^{' | jq -e '(.jobs | length > 0) and all(.jobs[]; has("title") or has("error") | not)' >/dev/null || fail "a job's texts go to Discord: $(prompt)"
+expect 7 env KOMBINAT_DATA="$data" KOMBINAT_ACTOR=module:discord "$root/api" <<<'{"op":"history","conversation":"cli:main"}'
+expect 5 env KOMBINAT_CONFIG='{"remote":{"state":["secrets"]}}' "$root/as" config
+
 # A crash while an action was carried out leaves a question, never a second try.
 file=$(grep -l '"discord:42"' "$data"/talks/*.json)
 "$bin" module stop assistant >/dev/null 2>&1; sleep 1.5

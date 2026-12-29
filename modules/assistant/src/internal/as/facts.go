@@ -155,6 +155,8 @@ type desk struct {
 	cfg Config
 	bus *bus
 	on  []string // modules that run now
+	// remote: the sentence came through an actor of remote.actors, so only the lists of remote.* are read.
+	remote bool
 }
 
 func (d *desk) has(module string) bool { return module != "" && slices.Contains(d.on, module) }
@@ -203,8 +205,8 @@ func (d *desk) gather(ctx context.Context, sentence string) *facts {
 	open := map[string]bool{}
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	ask := func(module, what string, fn func() error) {
-		if module == "" {
+	ask := func(module, name, what string, fn func() error) {
+		if module == "" || !d.sees(name) {
 			return
 		}
 		if !d.has(module) {
@@ -232,7 +234,7 @@ func (d *desk) gather(ctx context.Context, sentence string) *facts {
 		}
 	}
 
-	ask(m.Tasks, "tasks", func() error {
+	ask(m.Tasks, "tasks", "tasks", func() error {
 		var doc struct {
 			Tasks []task `json:"tasks"`
 		}
@@ -252,7 +254,7 @@ func (d *desk) gather(ctx context.Context, sentence string) *facts {
 		f.add("tasks", rows)
 		return nil
 	})
-	ask(m.Worker, "jobs", func() error {
+	ask(m.Worker, "jobs", "jobs", func() error {
 		var jobs []job
 		if err := d.bus.cli(ctx, &jobs, m.Worker, "", "list", "--limit", "60"); err != nil {
 			return err
@@ -271,7 +273,7 @@ func (d *desk) gather(ctx context.Context, sentence string) *facts {
 		f.add("jobs", rows)
 		return nil
 	})
-	ask(m.Approvals, "requests waiting for the human's stamp", func() error {
+	ask(m.Approvals, "requests", "requests waiting for the human's stamp", func() error {
 		var doc struct {
 			Requests []struct {
 				ID        int64  `json:"id"`
@@ -291,7 +293,7 @@ func (d *desk) gather(ctx context.Context, sentence string) *facts {
 		f.add("requests", rows)
 		return nil
 	})
-	ask(m.Proposals, "proposals", func() error {
+	ask(m.Proposals, "proposals", "proposals", func() error {
 		var list []proposal
 		if err := d.bus.cli(ctx, &list, m.Proposals, "", "list", "--limit", "20"); err != nil {
 			return err
@@ -303,7 +305,7 @@ func (d *desk) gather(ctx context.Context, sentence string) *facts {
 		f.add("proposals", rows)
 		return nil
 	})
-	ask(m.Schedule, "schedule", func() error {
+	ask(m.Schedule, "schedule", "schedule", func() error {
 		var st struct {
 			Mode    string `json:"mode"`
 			Gate    string `json:"gate"`
@@ -324,7 +326,7 @@ func (d *desk) gather(ctx context.Context, sentence string) *facts {
 		f.add("schedule_slots", rows)
 		return nil
 	})
-	ask(m.Workflows, "workflows", func() error {
+	ask(m.Workflows, "workflows", "workflows", func() error {
 		var doc struct {
 			Runs []wfRun `json:"runs"`
 		}
@@ -343,7 +345,7 @@ func (d *desk) gather(ctx context.Context, sentence string) *facts {
 		f.add("workflows", rows)
 		return nil
 	})
-	ask(m.Fleet, "agents", func() error {
+	ask(m.Fleet, "agents", "agents", func() error {
 		var doc struct {
 			Agents []agent `json:"agents"`
 		}
@@ -361,7 +363,7 @@ func (d *desk) gather(ctx context.Context, sentence string) *facts {
 		f.add("agents", rows)
 		return nil
 	})
-	ask(m.Fleet, "limits", func() error {
+	ask(m.Fleet, "limits", "limits", func() error {
 		var doc struct {
 			Pools []pool `json:"pools"`
 		}
@@ -376,7 +378,7 @@ func (d *desk) gather(ctx context.Context, sentence string) *facts {
 		return nil
 	})
 	if d.has(m.Sessions) { // a machine without it is not worth a word
-		ask(m.Sessions, "conversations with coding agents", func() error {
+		ask(m.Sessions, "conversations", "conversations with coding agents", func() error {
 			rows, err := d.sessionRows(ctx, "list", "", 12)
 			f.add("open_conversations", rows)
 			return err
@@ -385,9 +387,14 @@ func (d *desk) gather(ctx context.Context, sentence string) *facts {
 	gate(m.Proposals, "proposal.")
 	gate(m.Schedule, "schedule.")
 	gate(m.Workflows, "workflow.")
-	wg.Add(1)
-	go func() { defer wg.Done(); d.mentioned(ctx, f, sentence) }()
+	if d.sees("mentioned") {
+		wg.Add(1)
+		go func() { defer wg.Done(); d.mentioned(ctx, f, sentence) }()
+	}
 	wg.Wait()
+	if d.remote {
+		f.withhold()
+	}
 
 	for _, k := range kindNames() {
 		mod := kinds[k].module(c)

@@ -56,6 +56,9 @@ Answer with one JSON object and nothing around it:
 			fmt.Fprintf(&s, "- %s %s: %s\n", k, looks[k].args, looks[k].help)
 		}
 	}
+	if c.remote(x) {
+		s.WriteString("This sentence came from outside the computer, so what conversations, notes, the journal and the results of work say is not here. When the human asks for that, say that it can be asked in the panel.\n")
+	}
 	if from, _, _ := strings.Cut(t.Name, ":"); slices.Contains(c.Gates.LowRisk, "module:"+from) {
 		s.WriteString("In this conversation task.add, task.move, proposal.reject, schedule.hold and workflow.pause need no button: they are carried out right after your answer and the human then hears the result. For those say in one short sentence what you are about to do, and mention no button. The other kinds still wait for it.\n")
 	}
@@ -65,7 +68,7 @@ Answer with one JSON object and nothing around it:
 	}
 	room := c.Prompt.MaxBytes - s.Len() - len(tail) - 200 // the two frames
 	room -= len(found)
-	past := history(t, x, c.Talk.Turns, room/3)
+	past := history(c, t, x, room/3)
 	state, err := f.render(room - len(past))
 	if err != nil {
 		return "", err
@@ -80,12 +83,16 @@ Answer with one JSON object and nothing around it:
 	return s.String() + tail, nil
 }
 
-// history is the turns before x, oldest first, as many of the last ones as fit into max bytes.
-func history(t *Talk, x *Turn, turns, max int) string {
+// history is the turns before x, oldest first, as many of the last ones as fit into max bytes. A remote sentence
+// gets the ones that were answered as remote: the others may tell what it must not know.
+func history(c *Config, t *Talk, x *Turn, max int) string {
 	var rows []row
 	for _, p := range t.Turns {
 		if p == x || p.ID == x.ID {
 			break
+		}
+		if c.remote(x) && !p.Remote {
+			continue
 		}
 		r := row{"human": clip(p.Text, 600)}
 		if p.State == turnDone {
@@ -106,7 +113,7 @@ func history(t *Talk, x *Turn, turns, max int) string {
 		}
 		rows = append(rows, r)
 	}
-	rows = rows[len(rows)-min(len(rows), turns):]
+	rows = rows[len(rows)-min(len(rows), c.Talk.Turns):]
 	for ; len(rows) > 0; rows = rows[1:] {
 		if out := jsonOf(rows); len(out) <= max {
 			return out

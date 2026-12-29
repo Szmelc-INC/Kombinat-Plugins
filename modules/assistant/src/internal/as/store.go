@@ -61,6 +61,7 @@ type Turn struct {
 	Text     string    `json:"text"`
 	Locale   string    `json:"locale"`
 	By       string    `json:"by"`
+	Remote   bool      `json:"remote,omitempty"` // answered with the short lists of remote.*
 	State    string    `json:"state"`
 	Stage    string    `json:"stage,omitempty"`
 	Job      int64     `json:"job,omitempty"`

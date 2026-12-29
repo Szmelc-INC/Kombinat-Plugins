@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"maps"
 	"net/http"
@@ -46,6 +47,9 @@ var looks = map[string]look{
 		var j job
 		if err := d.bus.cli(ctx, &j, d.cfg.Modules.Worker, "", "show", l.id()); err != nil {
 			return "", err
+		}
+		if strings.HasPrefix(j.Title, jobTitle) {
+			return "", errors.New("that job answers a sentence to you")
 		}
 		var out struct {
 			Output string `json:"output"`
@@ -99,7 +103,7 @@ func (d *desk) apiText(ctx context.Context, module string, req map[string]any) (
 func (d *desk) readable() []string {
 	var out []string
 	for _, k := range lookNames() {
-		if slices.Contains(d.cfg.Look.Allow, k) && (looks[k].module == nil || d.has(looks[k].module(&d.cfg))) {
+		if slices.Contains(d.cfg.Look.Allow, k) && (!d.remote || slices.Contains(d.cfg.Remote.Look, k)) && (looks[k].module == nil || d.has(looks[k].module(&d.cfg))) {
 			out = append(out, k)
 		}
 	}

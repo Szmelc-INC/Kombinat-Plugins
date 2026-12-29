@@ -10,6 +10,9 @@
 - Invariant: the model is a job of the worker or the dispatcher with tier `read`, without tools and without a directory. A job of another tier, or one that waits for a stamp, is cancelled and the turn fails.
 - Invariant: a turn sends at most two jobs, also across a restart of the engine: the second only after the first one asked to look something up.
 - Invariant: what can be looked up is a closed list of reads (`look.allow`), at most four at once and once per turn; ids and words are checked, and the result is masked, bounded and framed as data. None of them changes anything.
+- Invariant: for a sentence of an actor in `remote.actors` nothing outside `remote.state` and `remote.look` is read; by default no text or title of a conversation, no note, no journal, no log and no result of work gets into the prompt, neither from the state, nor from a lookup, nor from earlier turns that were answered with more.
+- Precondition: such an actor may use only conversations that begin with its own name, and of them see, confirm and reject only what it asked itself (exit 7).
+- Invariant: a job of this module, which holds a whole conversation, is never looked up, whoever asks.
 - Invariant: titles, results, answers and earlier turns reach the model only as JSON inside a frame with a random name; `<` and `>` are escaped in it.
 - Invariant: sentences, answers and foreign texts are masked before they are kept, sent or shown; events and the log never hold them (`log_stdout` is false); files have mode 0600.
 - Invariant: conversations, turns and days are bounded by `keep.*`; a conversation with open work is not pruned.

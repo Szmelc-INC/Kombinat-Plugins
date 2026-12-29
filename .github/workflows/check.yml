@@ -1,5 +1,6 @@
 name: check
-# Manual only: run tools/check.sh locally instead (or not at all); it never gates a merge.
+# Dispatched by the nightly timer; run tools/check.sh locally (or not at all): it never gates a merge.
+# gh-nightly-ci
 on:
   workflow_dispatch:
 permissions:

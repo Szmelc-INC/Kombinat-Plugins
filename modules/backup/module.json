@@ -1,0 +1,46 @@
+{
+  "name": "backup",
+  "display_name": "Backup",
+  "version": "0.1.0",
+  "description": "A copy of this Kombinat once a day and on request: databases in one consistent state, personal settings and module data, checked after writing, the newest ones kept; passwords, tokens and keys are never copied.",
+  "depends": [],
+  "provides": {
+    "api": [
+      "backup.status",
+      "backup.now",
+      "backup.check",
+      "backup.config"
+    ],
+    "events": [
+      "backup.made",
+      "backup.failed"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "target.dir",
+      "keep.copies",
+      "daily.enabled",
+      "daily.hour",
+      "daily.retry_minutes",
+      "limits.file_mb",
+      "limits.total_mb",
+      "exclude.paths",
+      "gates.human_actors"
+    ]
+  },
+  "entrypoints": {
+    "api": true,
+    "cli": true,
+    "ui": false,
+    "worker": true
+  },
+  "locales": [
+    "en",
+    "pl"
+  ],
+  "grants": [
+    "worker"
+  ],
+  "log_stdout": false
+}

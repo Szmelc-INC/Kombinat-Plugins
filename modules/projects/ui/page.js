@@ -133,7 +133,7 @@ export default async function mount(root, ctx) {
   function drawOne(p) {
     const n = openOf(p);
     fill(h('header.prj-hero', {}, h('div', {}, h('a.prj-back', { href: HERE }, t('ui.back')), h('h1', {}, p.title), p.about && h('p', {}, p.about),
-      step(p), p.live && slots(p), h('div.prj-acts', {}, n > 0 && h('a.btn.primary', { href: '#/m/review' }, t('ui.look', { count: n })),
+      step(p), p.live && slots(p), h('div.prj-acts', {}, n > 0 && h('a.btn.primary', { href: '#/m/review/project/' + p.name }, t('ui.look', { count: n })),
         p.live && h('button.btn', { type: 'button', onclick: () => edit(p) }, t('ui.edit')))), solid(p.shape)),
     p.draft && proposal(p), p.live && h('div.prj-pad', {}, p.draft && h('h2.prj-now', {}, t('ui.now')), rules(p.live), counts && work(p)));
   }

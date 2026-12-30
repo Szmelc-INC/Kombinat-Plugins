@@ -1,0 +1,57 @@
+{
+  "name": "review",
+  "display_name": "Review",
+  "version": "0.1.0",
+  "description": "What agents hand over for the human to look at: finished work with a picture before and after, and questions with ready answers; the human accepts, puts off or sends back with places marked on the picture, remarks and reference pictures.",
+  "depends": [],
+  "provides": {
+    "api": [
+      "review.submit",
+      "review.list",
+      "review.show",
+      "review.image",
+      "review.decide",
+      "review.undo",
+      "review.withdraw",
+      "review.counts",
+      "review.answers",
+      "review.mark",
+      "review.unmark",
+      "review.draft",
+      "review.tick",
+      "review.sent",
+      "review.upload",
+      "review.config"
+    ],
+    "events": [
+      "review.submitted",
+      "review.decided",
+      "review.undone",
+      "review.withdrawn"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "review.later_hours",
+      "review.max_open",
+      "review.max_marks",
+      "pictures.max_mb",
+      "pictures.total_mb",
+      "history.keep",
+      "output.locale",
+      "gates.human_actors"
+    ]
+  },
+  "entrypoints": {
+    "api": true,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": [
+    "en",
+    "pl"
+  ],
+  "grants": [],
+  "log_stdout": false
+}

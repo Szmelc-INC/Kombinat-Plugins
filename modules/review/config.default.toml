@@ -1,0 +1,29 @@
+# Review — exhaustive defaults.
+# Every key the code reads appears here; runtime values come from the core config store.
+enabled = false
+
+[review]
+# integer 1-720 — hours after which an item put off waits for the human again.
+later_hours = 18
+# integer 1-1000 — items that may wait for the human or for a correction at once; more are refused.
+max_open = 200
+# integer 1-99 — places the human may mark on one item.
+max_marks = 30
+
+[pictures]
+# integer 1-12 — the largest picture taken, in MB.
+max_mb = 12
+# integer 50-100000 — MB all kept pictures may take; the oldest decided items go first.
+total_mb = 2000
+
+[history]
+# integer 0-5000 — decided items kept with their pictures; the oldest go first.
+keep = 200
+
+[output]
+# string, "en" or "pl" — the language of the corrections an agent gets.
+locale = "en"
+
+[gates]
+# array of actor names — who may decide, mark places and add pictures; a run by hand without the core counts as the human.
+human_actors = ["cli", "web", "tui"]

@@ -1,0 +1,199 @@
+/* Review page: the list beside a stage for the picture. Colours come from the panel's tokens only; those of the theme
+   "studio" have a stand-in for the others. --need is red and means one thing: it waits for you. Marks are light and
+   dark at once, so they show on any picture. */
+main:has(.rv) { max-width: none; padding: 0; display: grid; }
+main > div:has(> div > .rv) { --plane: var(--scene, var(--raise)); --mark: var(--clay, var(--head)); --on-mark: var(--on-clay, var(--bg)); display: grid; grid-template: auto minmax(0, 1fr) / minmax(16rem, 21rem) minmax(0, 1fr); }
+main:has(.rv) > div > .head:has(+ div > .rv) { margin: 0; padding: 1.7rem 1.4rem 1.1rem; background: var(--surface); }
+main:has(.rv) > div > .head:has(+ div > .rv) h1 { margin: 0; font-size: clamp(1.7rem, 1.3rem + .8vw, 2.3rem); font-weight: 800; }
+main > div > div:has(> .rv), .rv { display: contents; }
+.rv :is(h2, h3, p, ul, ol) { margin: 0; padding: 0; max-width: none; }
+.rv :is(ul, ol) { list-style: none; }
+.rv li { max-width: none; overflow-wrap: anywhere; }
+.rv h2 { font-size: clamp(1.5rem, 1.2rem + .7vw, 2.1rem); font-weight: 750; line-height: 1.12; overflow-wrap: anywhere; text-wrap: balance; }
+.rv h3 { font-size: 1.12rem; font-weight: 700; }
+.rv small, .rv-mute { color: var(--mute); font-size: .9rem; }
+.rv-text { white-space: pre-wrap; overflow-wrap: anywhere; max-width: 78ch; }
+.rv [hidden] { display: none !important; }
+
+.rv-clay { --c: var(--clay, var(--silver)); }
+.rv-blue { --c: var(--wire, var(--accent-l)); }
+.rv-green { --c: var(--done, var(--accent-t)); }
+.rv-amber { --c: var(--broke, var(--danger-l)); }
+.rv-dark { --c: var(--ctl); }
+.rv-solid path { stroke: var(--bg); stroke-width: 1; stroke-linejoin: round; }
+.rv-top { fill: color-mix(in srgb, var(--c) 68%, white); }
+.rv-left { fill: color-mix(in srgb, var(--c) 80%, black); }
+.rv-right { fill: color-mix(in srgb, var(--c) 52%, black); }
+.rv-dark.rv-top { fill: color-mix(in srgb, var(--c) 78%, black); }
+.rv-dark.rv-left { fill: color-mix(in srgb, var(--c) 55%, black); }
+.rv-dark.rv-right { fill: color-mix(in srgb, var(--c) 38%, black); }
+
+/* The list. */
+.rv-list { grid-area: 2 / 1; background: var(--surface); padding-bottom: 1.5rem; font-family: var(--font-body); }
+.rv-item { display: grid; grid-template-columns: 2.9rem minmax(0, 1fr); gap: .8rem; align-items: center; width: 100%; padding: .85rem 1.4rem; font: inherit; color: inherit; text-align: left; background: none; border: 0; cursor: pointer; transition: background-color .16s; }
+.rv-item:hover { background: var(--plane); }
+.rv-item[aria-pressed=true] { background: var(--plane); box-shadow: inset 4px 0 var(--need, var(--accent)); }
+.rv-off .rv-item[aria-pressed=true] { box-shadow: inset 4px 0 var(--edge); }
+.rv-item:focus-visible { outline-offset: -3px; }
+.rv-item .rv-solid { width: 2.9rem; height: 2.9rem; }
+.rv-item b { display: block; color: var(--head); line-height: 1.25; }
+.rv-item small { display: block; opacity: 1; }
+.rv-off { margin-top: .8rem; }
+.rv-off > summary { padding: .7rem 1.4rem; color: var(--mute); cursor: pointer; }
+.rv-off > summary:hover { color: var(--head); }
+.rv-off .rv-solid { opacity: .55; }
+
+/* What one decides on. */
+.rv-pane { grid-area: 1 / 2 / 3; min-width: 0; padding-bottom: 2.5rem; font-family: var(--font-body); }
+.rv-pane:has(> .rv-none) { padding-bottom: 0; }
+.rv-pad { display: grid; gap: 1.1rem; padding: 1.5rem 1.9rem 0; }
+.rv-pad > .rv-mute:first-child { margin-bottom: -1rem; }
+.rv-acts { display: flex; flex-wrap: wrap; gap: .65rem; }
+.rv-acts .btn, .rv-form > .btn { min-height: 2.9rem; padding-inline: 1.3rem; font-weight: 650; }
+.rv-last { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; padding: .65rem .9rem .65rem 1.9rem; background: var(--s5); color: var(--head); }
+.rv-last span { flex: 1 1 14rem; overflow-wrap: anywhere; }
+.rv-form { display: grid; gap: .7rem; justify-items: start; max-width: 46rem; }
+.rv-form textarea, .rv-form label { width: 100%; }
+.rv-form label { display: grid; gap: .4rem; }
+.rv textarea { max-width: none; resize: vertical; line-height: 1.45; padding: .6rem .8rem; font-family: var(--font-body); field-sizing: content; min-height: 4.6rem; max-height: 22rem; }
+.rv-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: 1.4rem 2.2rem; }
+.rv-cols h3 { margin-bottom: .4rem; }
+.rv-cols li { position: relative; padding: .25rem 0 .25rem 1.6rem; }
+.rv-cols li::before { position: absolute; left: 0; content: "·"; font-weight: 800; }
+.rv-ok li::before { content: "✓"; color: var(--done, var(--accent-l)); }
+.rv-un li::before { content: "○"; color: var(--broke, var(--ex-t)); }
+.rv-next { padding-top: .2rem; }
+.rv-nopic, .rv-none { background: var(--plane); }
+.rv-nopic { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1.4rem; align-items: center; min-height: 14rem; padding: 1.4rem 1.9rem; }
+.rv-nopic .rv-solid { width: 10rem; height: 10rem; }
+.rv-nopic > div { display: grid; gap: .6rem; justify-items: start; }
+.rv-none { display: grid; justify-items: center; align-content: center; gap: .5rem; min-height: 100%; padding: 4rem 1.9rem; text-align: center; }
+.rv-last + .rv-none { min-height: calc(100% - 4rem); }
+.rv-none .rv-solid { width: 14rem; height: 14rem; }
+.rv-options { display: grid; gap: .65rem; max-width: 40rem; }
+.rv-options .btn { justify-content: flex-start; min-height: 3.8rem; padding: .7rem 1.2rem; text-align: left; }
+.rv-options small { display: block; font-weight: 400; }
+
+/* The remarks of the round before. */
+.rv-before { padding: 1rem 1.2rem 1.1rem; background: var(--surface); }
+.rv-before > header { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .65rem; margin-bottom: .4rem; }
+.rv-before > header h3 { flex: 1 1 10rem; }
+.rv-before li { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .8rem; padding: .45rem 0; }
+.rv-before label { display: flex; flex: 1 1 16rem; gap: .8rem; align-items: center; color: var(--fg); font: inherit; cursor: pointer; }
+.rv-before label > span { white-space: pre-wrap; overflow-wrap: anywhere; }
+.rv-before label .rv-num { margin-right: .7rem; }
+.rv-before li:has(:checked) label > span { color: var(--mute); text-decoration: line-through; }
+
+/* The picture: a stage, a bar under it, the marked places beside it where there is room. */
+.rv-home { container: rv-home / inline-size; }
+.rv-bench { display: grid; grid-template-columns: minmax(0, 1fr); background: var(--s1); }
+.rv-stage { position: relative; height: clamp(17rem, 52vh, 60rem); overflow: hidden; background: var(--s1); user-select: none; -webkit-user-select: none; }
+.rv-stage:focus-visible { outline-offset: -3px; z-index: 1; }
+.rv-layer { position: absolute; }
+.rv-layer canvas { display: block; width: 100%; height: 100%; }
+.rv-pins { position: absolute; inset: 0; }
+.rv-slider { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; max-width: none; margin: 0; padding: 0; appearance: none; background: none; border: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+.rv-slider::-webkit-slider-thumb { appearance: none; width: 2px; height: 100%; }
+.rv-slider::-moz-range-thumb { width: 2px; height: 100%; border: 0; }
+.rv-line { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--head); box-shadow: 0 0 0 1px color-mix(in srgb, var(--bg) 60%, transparent); pointer-events: none; }
+.rv-line::after { content: "‹ ›"; position: absolute; top: 50%; left: 50%; translate: -50% -50%; padding: .1rem .45rem .25rem; background: var(--head); color: var(--bg); font: 800 1.05rem/1.2 var(--font-body); white-space: nowrap; }
+.rv-slider:focus-visible ~ .rv-line { width: 6px; margin-left: -3px; }
+.rv-tag { position: absolute; bottom: .8rem; padding: .15rem .7rem; background: color-mix(in srgb, var(--bg) 82%, transparent); color: var(--head); font-weight: 650; font-size: .9rem; pointer-events: none; }
+.rv-tag-before { left: .9rem; }
+.rv-tag-after { right: .9rem; }
+.rv-wait { position: absolute; inset: 0; display: grid; place-content: center; color: var(--mute); pointer-events: none; }
+.rv-marking .rv-stage { cursor: crosshair; touch-action: none; }
+.rv-full .rv-stage { touch-action: none; }
+.rv-hand .rv-stage { cursor: grab; }
+.rv-hand .rv-slider { pointer-events: none; }
+.rv-hand .rv-stage:active { cursor: grabbing; }
+
+.rv-bar { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .65rem; min-height: 3.6rem; padding: .55rem .9rem .55rem 1.9rem; background: var(--surface); }
+.rv-bar .btn { min-height: 2.4rem; }
+.rv-hint { flex: 1 1 12rem; color: var(--mute); font-size: .9rem; }
+.rv-pick, .rv-zooms { display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
+.rv-bar .btn[aria-pressed=true] { background: var(--mark); border-color: var(--mark); color: var(--on-mark); }
+.rv-zoom { min-width: 3.6rem; text-align: center; font-variant-numeric: tabular-nums; }
+
+/* A mark: a numbered square whose corner stands on the point, or on the corner of its frame. */
+.rv-pin { position: absolute; pointer-events: none; }
+.rv-pin > b { position: absolute; left: 0; bottom: 100%; margin: 0 0 7px 7px; display: grid; place-items: center; min-width: 28px; height: 28px; padding: 0 4px; background: var(--mark); color: var(--on-mark); font: 800 15px/1 var(--font-body); font-variant-numeric: tabular-nums; box-shadow: 0 0 0 2px var(--on-mark); pointer-events: auto; cursor: grab; }
+.rv-frame > b { margin: 0; }
+.rv-pin.rv-low > b { bottom: auto; top: 0; margin-top: 7px; }
+.rv-pin.rv-back > b { left: auto; right: 100%; margin-right: 7px; }
+.rv-frame.rv-low > b { margin-top: 0; }
+.rv-frame.rv-back > b { right: auto; left: -28px; margin-right: 0; }
+.rv-pin:not(.rv-frame)::before { content: ""; position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; background: var(--mark); box-shadow: 0 0 0 2px var(--on-mark); }
+.rv-frame::before { content: ""; position: absolute; inset: 0; border: 2px solid var(--mark); outline: 2px solid var(--on-mark); box-shadow: inset 0 0 0 2px var(--on-mark); }
+.rv-active, .rv-lit { z-index: 1; }
+.rv-pin:is(.rv-active, .rv-lit) > b { background: var(--head); box-shadow: 0 0 0 2px var(--on-mark), 0 0 0 5px var(--head); }
+.rv-pin:is(.rv-active, .rv-lit)::before { border-color: var(--head); }
+.rv-pin:is(.rv-active, .rv-lit):not(.rv-frame)::before { background: var(--head); }
+.rv-ghost > b { background: var(--on-mark); color: var(--mark); box-shadow: 0 0 0 2px var(--mark); }
+.rv-ghost::before { border-style: dashed; }
+.rv-cross { position: absolute; width: 0; height: 0; }
+.rv-cross::before, .rv-cross::after { content: ""; position: absolute; background: var(--mark); box-shadow: 0 0 0 1.5px var(--on-mark); }
+.rv-cross::before { left: -1px; top: -18px; width: 2px; height: 36px; }
+.rv-cross::after { left: -18px; top: -1px; width: 36px; height: 2px; }
+
+.rv-side { background: var(--surface); padding: 1.1rem 1.9rem 1.3rem; min-width: 0; }
+.rv-side > h3 { margin-bottom: .7rem; }
+.rv-places { display: grid; gap: 2px; }
+.rv-place { padding: .7rem .8rem .8rem; background: var(--s3); border-left: 4px solid transparent; transition: background-color .16s; }
+.rv-place.rv-lit { background: var(--s5); }
+.rv-place.rv-active { background: var(--s5); border-left-color: var(--mark); }
+.rv-place.rv-drop { outline: 2px dashed var(--mark); outline-offset: -4px; }
+.rv-place > header { display: flex; align-items: center; gap: .7rem; margin-bottom: .5rem; color: var(--sec); font-size: .95rem; }
+.rv-place > header span { flex: 1; min-width: 0; }
+.rv-place > header .btn { min-height: 2rem; padding: .1rem .6rem; }
+.rv-num { flex: none; display: inline-grid; place-items: center; min-width: 28px; height: 28px; padding: 0 4px; background: var(--mark); color: var(--on-mark); font: 800 15px/1 var(--font-body); border: 0; }
+button.rv-num { cursor: pointer; }
+.rv-place textarea { display: block; width: 100%; min-height: 3.6rem; }
+.rv-refs { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; margin-top: .55rem; }
+.rv-ref { position: relative; display: inline-flex; }
+.rv-thumb { display: grid; place-items: center; min-width: 64px; height: 64px; padding: 0; background: var(--s1); border: 1px solid var(--line-3); color: var(--mute); font-size: .8rem; cursor: zoom-in; }
+.rv-thumb:hover { border-color: var(--head); }
+.rv-x { position: absolute; top: -8px; right: -8px; width: 24px; height: 24px; padding: 0; display: grid; place-items: center; background: var(--on-mark); color: var(--mark); border: 1px solid var(--mark); font: 700 15px/1 var(--font-body); cursor: pointer; }
+.rv-x:hover { background: var(--mark); color: var(--on-mark); }
+.rv-addref { min-height: 2.2rem; }
+.rv-empty { margin-top: .5rem; color: var(--mute); font-size: .9rem; }
+.rv-sending { color: var(--mute); }
+.rv-done { display: none !important; }
+@container rv-home (min-width: 60rem) {
+  .rv-has { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr) minmax(19rem, 25rem); }
+  .rv-has .rv-bar { grid-area: 2 / 1 / 3 / 3; }
+  .rv-has .rv-side { grid-area: 1 / 2; height: 0; min-height: 100%; overflow: auto; padding-inline: 1rem; }
+}
+
+/* The same bench over the whole window. The unused #rv only lifts these rules over a theme's own for dialogs. */
+:is(.rv-full, .rv-glass):is(dialog, #rv) { max-width: none; max-height: none; border: 0; border-radius: 0; }
+.rv-full:is(dialog, #rv) { width: 100vw; height: 100dvh; margin: 0; padding: 0; overflow: hidden; }
+.rv-full .rv-bench { height: 100%; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); }
+.rv-full .rv-stage { height: 100%; }
+.rv-full .rv-side { padding: 1.1rem 1rem; overflow: auto; }
+.rv-full .rv-done { display: inline-flex !important; width: 100%; justify-content: center; min-height: 2.8rem; margin-top: .9rem; }
+.rv-full .rv-has { grid-template-columns: minmax(0, 1fr) minmax(19rem, 25rem); }
+.rv-full .rv-has .rv-bar { grid-area: 2 / 1 / 3 / 3; }
+.rv-full .rv-has .rv-side { grid-area: 1 / 2; height: auto; }
+.rv-glass:is(dialog, #rv) { padding: 1rem; background: var(--bg); overflow: hidden; cursor: zoom-out; }
+.rv-glass[open] { display: grid; justify-items: center; gap: .8rem; }
+.rv-glass canvas { display: block; }
+
+@media (max-width: 899px) {
+  main > div:has(> div > .rv) { grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr); }
+  main:has(.rv) > div > .head:has(+ div > .rv) { padding: 1.2rem 1.1rem .8rem; }
+  .rv-list { max-height: 17rem; overflow: auto; padding-bottom: .5rem; border-bottom: 1px solid var(--line); }
+  .rv-pane { grid-area: 3 / 1; scroll-margin-top: 1rem; }
+  .rv-item, .rv-off > summary { padding-inline: 1.1rem; }
+  .rv-pad, .rv-nopic, .rv-side { padding-inline: 1.1rem; }
+  .rv-bar, .rv-last { padding-inline: 1.1rem; }
+  .rv-stage { height: clamp(15rem, 48vh, 34rem); }
+  .rv-full .rv-has { grid-template: minmax(0, 1fr) auto minmax(0, 38dvh) / minmax(0, 1fr); }
+  .rv-full .rv-has .rv-bar { grid-area: 2 / 1; }
+  .rv-full .rv-has .rv-side { grid-area: 3 / 1; }
+}
+@media (max-width: 560px) {
+  .rv-nopic { grid-template-columns: minmax(0, 1fr); }
+  .rv-nopic .rv-solid { width: 7rem; height: 7rem; }
+}
+@media (prefers-reduced-motion: reduce) { .rv-item, .rv-place { transition: none; } }

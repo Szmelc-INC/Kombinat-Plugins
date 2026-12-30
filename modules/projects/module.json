@@ -1,0 +1,47 @@
+{
+  "name": "projects",
+  "display_name": "Projects",
+  "version": "0.1.0",
+  "description": "One card per project: its folders, what agents may and must not do there, closed folders, where the knowledge is and the next step. Agents propose, the human confirms; only the confirmed card is in force and comes back as rules for an order.",
+  "depends": [],
+  "provides": {
+    "api": [
+      "projects.list",
+      "projects.show",
+      "projects.set",
+      "projects.next",
+      "projects.confirm",
+      "projects.reject",
+      "projects.remove",
+      "projects.match",
+      "projects.rules",
+      "projects.config"
+    ],
+    "events": [
+      "projects.proposed",
+      "projects.confirmed",
+      "projects.rejected",
+      "projects.removed",
+      "projects.next"
+    ],
+    "capabilities": [],
+    "config": [
+      "enabled",
+      "limits.projects",
+      "review.hint",
+      "gates.human_actors"
+    ]
+  },
+  "entrypoints": {
+    "api": true,
+    "cli": true,
+    "ui": false,
+    "worker": false
+  },
+  "locales": [
+    "en",
+    "pl"
+  ],
+  "grants": [],
+  "log_stdout": false
+}

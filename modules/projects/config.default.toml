@@ -1,0 +1,15 @@
+# Projects — exhaustive defaults.
+# Every key the code reads appears here; runtime values come from the core config store.
+enabled = false
+
+[limits]
+# integer 1-200 — projects kept, proposals included.
+projects = 60
+
+[review]
+# boolean — the rules for an order also tell the agent to hand its work in through the review module; false without that module.
+hint = true
+
+[gates]
+# array of actor names — the actors that may confirm, reject and remove; a run by hand without the core counts as the human.
+human_actors = ["cli", "web", "tui"]

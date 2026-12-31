@@ -21,10 +21,14 @@ const OPEN_MS = 9000; // time for the sentence after the wake word alone
 const WARM_MS = 600000; // how often a listening page keeps the recogniser and the voice loaded
 const LISTEN = 'kombinat.voice.listen'; // this browser's choices
 const NOTICES = 'kombinat.voice.notices'; // also the lock of the one window that reads them
+const DONE = NOTICES + '.done'; // say what is finished
+const NEED = NOTICES + '.need'; // say what needs the human
+const NIGHT = NOTICES + '.night'; // also in the silent hours
 const SPEAKING = 'kombinat.voice.speaking'; // the lock of the one window that speaks
 const TURN_WAIT = 20; // seconds the module may wait for an answer
 const GATHER = 3; // seconds without another notice end a series
 const GATHER_MS = 15000; // and a series that goes on is read after this
+const ROOM_MS = 10000; // other sound in the room holds a notice back no longer than this
 const STALE_MS = 300000; // a notice this old is not news any more
 
 // What outlives a visit to the page while the panel is open: the talks, the voice, the ear and the watch for notices.
@@ -209,7 +213,7 @@ async function read(text, notice = false) {
   await alone(SPEAKING, live.cut.signal, async () => {
     const { cfg, ctx } = live;
     const v = cfg.speaker === 'browser' ? await voice(cfg.language === 'auto' ? ctx.lang : cfg.language) : null;
-    if (mine !== live.speech || (notice ? occupied() : !alive() || live.page?.busy())) return;
+    if (mine !== live.speech || (notice ? engaged() : !alive() || live.page?.busy())) return;
     began = true;
     if (cfg.speaker === 'browser' && !v) { ctx.toast(ctx.t('ui.novoice'), true); return; }
     others?.postMessage('');
@@ -312,7 +316,7 @@ function aloudText(turn) {
 // nowhere else, neither to the assistant nor into the talks.
 
 const LEVELS = ['attention', 'elevated', 'error', 'done', 'info']; // the order in which a series names them
-const WHOLE = ['module:sessions', 'module:notifications']; // their titles say what happened by themselves
+const WHOLE = ['module:sessions', 'module:notifications', 'module:voice']; // their titles say what happened by themselves
 
 // quietAt says whether the silent hours FROM to TO hold at a time of this computer; equal ends mean none.
 export function quietAt(from, to, at = new Date()) {
@@ -331,11 +335,43 @@ export function noticeText(list, t) {
   return t('ui.notice.many', { list: counts.map(([level, count]) => t('ui.notice.count.' + level, { count })).join(', '), title });
 }
 
-const wanted = (e) => live.cfg.notices.levels.includes(e.payload?.level) && Date.now() - Date.parse(e.ts) < STALE_MS
-  && !quietAt(live.cfg.notices.quiet_from, live.cfg.notices.quiet_to);
+// says is what this browser was told to say; the one switch of older versions counts until these are touched.
+export function says(cfg) {
+  const on = (key) => (kept(key) ?? kept(NOTICES) ?? (cfg.notices.enabled ? '1' : '0')) === '1';
+  return { done: on(DONE), need: on(NEED), night: kept(NIGHT) === '1' };
+}
 
-// occupied: the human speaks, may go on speaking, waits for an answer or hears one.
-const occupied = () => deaf() || Boolean(live.ear && (live.ear.now || live.ear.queue > 0 || Date.now() < live.ear.openUntil));
+function wanted(e) {
+  const { levels, quiet_from: from, quiet_to: to } = live.cfg.notices;
+  const { done, need, night } = says(live.cfg);
+  const level = e.payload?.level;
+  return levels.includes(level) && (level === 'done' || level === 'info' ? done : need)
+    && Date.now() - Date.parse(e.ts) < STALE_MS && (night || !quietAt(from, to));
+}
+
+// What waits for the human without a notification: the event and the text for it. These events hold no title.
+const MORE = {
+  'review.submitted': (e) => (e.payload?.kind === 'question' ? 'ask' : e.payload?.round > 1 ? 'again' : 'look'),
+  'projects.proposed': (e) => (e.actor === 'web' ? '' : 'card'),
+};
+
+// more reads those events after its marks, and moves the marks. A module that is not there has none.
+async function more(marks) {
+  const out = [];
+  for (const [action, kind] of Object.entries(MORE)) {
+    const got = (await live.ctx.events({ action, after: marks[action], limit: 100 }).catch(() => [])).filter((e) => e.id > marks[action]);
+    marks[action] = got.at(-1)?.id ?? marks[action];
+    for (const e of got) {
+      if (kind(e)) out.push({ ...e, actor: 'module:voice', summary: live.ctx.t('ui.notice.' + kind(e)), payload: { level: 'attention' } });
+    }
+  }
+  return out;
+}
+
+// engaged: the human speaks to Kombinat, may go on speaking, waits for an answer or hears one.
+const engaged = () => deaf() || Boolean(live.ear && (live.ear.own || live.ear.now?.free || live.ear.now?.woken || Date.now() < live.ear.openUntil));
+// noisy: something else is heard in the room. Music or a game never ends, so this only delays a notice.
+const noisy = () => Boolean(live.ear && (live.ear.now || live.ear.queue > 0));
 
 // A browser lets a page make sound only after the first click or key in it, unless its owner allowed it before.
 async function audible(signal) {
@@ -372,13 +408,17 @@ function stopWatch() {
 async function tell(mine) {
   const over = mine.stop.signal;
   let last = null;
+  let marks = null;
   let since = 0;
   let pause = 2000;
   while (!over.aborted) {
     let got;
+    let extra;
     try {
       last ??= (await live.ctx.events({ limit: 1 })).at(-1)?.id ?? 0;
       got = await live.ctx.events({ action: 'notifications.sent', after: last, limit: 1000, wait: mine.queue.length ? GATHER : 25 });
+      marks ??= Object.fromEntries(Object.keys(MORE).map((action) => [action, last]));
+      extra = await more(marks);
       pause = 2000;
     } catch (err) {
       if (!Number.isInteger(err.status) || err.status === 401 || err.status === 403) return; // no grant, no session
@@ -387,12 +427,14 @@ async function tell(mine) {
       continue;
     }
     if (over.aborted) return;
-    const fresh = got.filter((e) => e.id > last);
-    last = fresh.at(-1)?.id ?? last;
+    const told = got.filter((e) => e.id > last);
+    last = told.at(-1)?.id ?? last;
+    const fresh = [...told, ...extra].sort((a, b) => a.id - b.id);
     if (mine.queue.length === 0) since = Date.now();
     mine.queue.push(...fresh);
     mine.queue = mine.queue.filter(wanted);
-    if (mine.queue.length === 0 || (fresh.length > 0 && Date.now() - since < GATHER_MS) || occupied()) continue;
+    if (mine.queue.length === 0 || (fresh.length > 0 && Date.now() - since < GATHER_MS) || engaged()
+      || (noisy() && Date.now() - since < ROOM_MS)) continue;
     const count = mine.queue.length;
     live.notice = true;
     try {
@@ -481,6 +523,7 @@ class Ear {
     this.quick = live.cfg.engine === 'card';
     this.warmed = 0;
     this.queue = 0;
+    this.own = false; // a sentence for Kombinat is being recognised
     this.last = Promise.resolve();
     this.openUntil = 0; // until then a sentence needs no wake word
     this.state = 'waiting';
@@ -573,7 +616,8 @@ class Ear {
 
   next(said, now) {
     this.queue++;
-    this.last = this.last.then(() => (this.quick ? this.hearQuick(said, now) : this.hear(said))).catch((err) => { if (!this.over) live.ctx.toast(err.message, true); }).finally(() => { this.queue--; });
+    if (said.free || now?.woken) this.own = true;
+    this.last = this.last.then(() => (this.quick ? this.hearQuick(said, now) : this.hear(said))).catch((err) => { if (!this.over) live.ctx.toast(err.message, true); }).finally(() => { this.queue--; if (this.queue === 0) this.own = false; });
   }
 
   // hearQuick is hear for the recogniser on the card: the wake word was found meanwhile, or is looked for once more
@@ -585,6 +629,7 @@ class Ear {
     const chunks = said.chunks.slice(Math.max(0, start));
     if (!said.free && !now.woken) {
       if (now.looked >= LOOKS.length || !(await this.look(chunks)).woken || this.over) return;
+      this.own = true;
       this.beep(880, 1320);
     }
     if (!said.free && said.loud < NAMED) { this.openUntil = Date.now() + OPEN_MS; return; }
@@ -605,6 +650,7 @@ class Ear {
       this.is('checking');
       const got = await (said.check ?? this.look(said.chunks));
       if (this.over || !got.woken) return;
+      this.own = true;
       text = got.text;
       this.beep(880, 1320);
     }
@@ -748,7 +794,7 @@ function know(cfg, ctx) {
 }
 
 const listens = (cfg) => kept(LISTEN) === '1' && cfg.ready && cfg.assistant.state === 'ok';
-const tells = (cfg) => (kept(NOTICES) ?? (cfg.notices.enabled ? '1' : '0')) === '1';
+const tells = (cfg) => says(cfg).done || says(cfg).need;
 
 // resume is for the panel, at its start: what this browser was told to do goes on without a visit to the page. ctx is
 // a page's context. The microphone opens only where the browser allows it already, so nothing asks.
@@ -794,19 +840,33 @@ export default async function mount(root, ctx) {
   const aloud = h('input', { type: 'checkbox', checked: live.aloud, onchange: () => { live.aloud = aloud.checked; if (!live.aloud) quiet(); } });
   const listen = h('input', { type: 'checkbox', onchange: () => { choose(listen.checked); } });
   const heard = h('span.mute', { role: 'status' });
-  const notices = h('input', { type: 'checkbox', checked: tells(cfg), onchange: guarded(async () => {
-    keep(NOTICES, notices.checked);
-    if (!notices.checked) { stopWatch(); return; }
-    try {
-      await ctx.events({ limit: 1 }); // says what is missing when the module may not read the log
-    } catch (err) {
-      notices.checked = false;
-      keep(NOTICES, false);
-      throw err;
-    }
-    if (notices.checked) startWatch().catch(() => {});
-  }) });
+  const say = (key, checked) => {
+    const box = h('input', { type: 'checkbox', checked, onchange: guarded(async () => {
+      keep(key, box.checked);
+      if (!tells(cfg)) { stopWatch(); return; }
+      if (!box.checked) return;
+      try {
+        await ctx.events({ limit: 1 }); // says what is missing when the module may not read the log
+      } catch (err) {
+        box.checked = false;
+        keep(key, false);
+        throw err;
+      }
+      if (tells(cfg)) startWatch().catch(() => {});
+    }) });
+    return box;
+  };
   const { quiet_from: from, quiet_to: to } = cfg.notices;
+  const told = says(cfg);
+  const night = h('input', { type: 'checkbox', checked: told.night, onchange: () => keep(NIGHT, night.checked) });
+  const sample = h('button.btn', { type: 'button', onclick: guarded(async () => {
+    live.notice = true;
+    try {
+      if (!(await read(t('ui.notices.sample'), true))) toast(t('ui.notices.busy'), true);
+    } finally {
+      live.notice = false;
+    }
+  }) }, t('ui.notices.try'));
   const list = h('ul.vo-list');
   const notes = [];
   if (!cfg.ready) notes.push(t('ui.missing.' + cfg.missing, { path: cfg[cfg.missing] }));
@@ -819,7 +879,11 @@ export default async function mount(root, ctx) {
     text,
     h('div.vo-row', {}, send, save, stop, fresh),
     (canAsk || canSave) && h('div.vo-row', {}, canAsk && h('label', {}, once, t('ui.once')), h('label', {}, aloud, t('ui.aloud'))),
-    h('div.vo-row', {}, h('label', {}, notices, t('ui.notices')), from !== to && h('span.mute', {}, t('ui.notices.quiet', { from, to }))),
+    h('fieldset.vo-tell', {}, h('legend', {}, t('ui.notices')),
+      h('label', {}, say(DONE, told.done), t('ui.notices.done')),
+      h('label', {}, say(NEED, told.need), t('ui.notices.need')),
+      from !== to && h('label', {}, night, t('ui.notices.night', { from, to })),
+      h('div.vo-row', {}, sample)),
     list));
 
   async function choose(on) {

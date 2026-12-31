@@ -16,10 +16,11 @@ globalThis.speechSynthesis = {
   speak(u) { spoken.push(u.text); speaking = u; }, cancel: finish,
 };
 globalThis.document = Object.assign(new EventTarget(), { body: { append() {} } });
-globalThis.localStorage = { getItem: () => null, setItem() {} };
+const store = {};
+globalThis.localStorage = { getItem: (k) => store[k] ?? null, setItem(k, v) { store[k] = v; } };
 Object.defineProperty(globalThis, 'navigator', { value: {} });
 
-const { quietAt, noticeText, resume } = await import('./page.mjs');
+const { quietAt, noticeText, resume, says } = await import('./page.mjs');
 
 const at = (time) => new Date('2030-01-01T' + time + ':00');
 assert.deepEqual(['21:59', '22:00', '03:00', '07:00'].map((x) => quietAt('22:00', '07:00', at(x))), [false, true, true, false]);
@@ -41,14 +42,14 @@ const ctx = {
     asked.push(q);
     return { ready: true, assistant: { name: 'assistant', state: 'ok' }, talk: { speak: false, voice: 'Paulina', rate: 1 }, listen: { name: 'Claude' }, speaker: 'browser', language: 'pl', notices };
   },
-  events: async ({ after, wait, limit }) => {
+  events: async ({ action, after, wait = 0, limit }) => {
     if (after === undefined) return log.slice(-limit);
     for (let i = 0; i < wait * 4; i++) { // a second of the log is 40 ms here
-      const got = log.filter((e) => e.id > after);
+      const got = log.filter((e) => e.id > after && e.action === action);
       if (got.length) return got;
       await sleep(10);
     }
-    return [];
+    return log.filter((e) => e.id > after && e.action === action);
   },
 };
 const heard = async (n) => { for (let i = 0; i < 200 && spoken.length < n; i++) await sleep(10); await sleep(50); assert.equal(spoken.length, n, spoken.join(' | ')); return spoken.at(-1); };
@@ -84,11 +85,43 @@ notices.quiet_to = '00:00';
 await sleep(300);
 assert.equal(spoken.length, 2, spoken.join(' | '));
 
+// Each kind has its switch, and the night has one: the one switch of older versions counts until they are touched.
+store['kombinat.voice.notices.done'] = '0';
+log.push(event('done', 'cicho'));
+await sleep(300);
+assert.equal(spoken.length, 2, 'a switched-off kind was said');
+delete store['kombinat.voice.notices.done'];
+store['kombinat.voice.notices'] = '0';
+assert.deepEqual(says({ notices }), { done: false, need: false, night: false });
+delete store['kombinat.voice.notices'];
+notices.quiet_to = '23:59';
+store['kombinat.voice.notices.night'] = '1';
+log.push(event('done', 'Noc: skończone'));
+assert.equal(await heard(3), 'Noc: skończone');
+finish();
+notices.quiet_to = '00:00';
+await sleep(100);
+
+// Work, questions and cards that wait without a notification; the human's own card is no news.
+const waits = async (n, action, payload, text) => {
+  log.push(event('', '', { action, payload, actor: 'cli' }));
+  assert.equal(await heard(n), text);
+  finish();
+  await sleep(100);
+};
+await waits(4, 'review.submitted', { kind: 'work', round: 1 }, 'Nowa praca czeka, żeby ją obejrzeć');
+await waits(5, 'review.submitted', { kind: 'work', round: 2 }, 'Poprawiona praca czeka, żeby ją obejrzeć');
+await waits(6, 'review.submitted', { kind: 'question', round: 1 }, 'Agent ma do Ciebie pytanie');
+await waits(7, 'projects.proposed', {}, 'Nowa propozycja karty projektu czeka na Twoją decyzję');
+log.push(event('', '', { action: 'projects.proposed', payload: {}, actor: 'web' }));
+await sleep(300);
+assert.equal(spoken.length, 7);
+
 // A second call is no second voice.
 await resume(ctx);
 await sleep(100);
 log.push(event('done', 'Raz: skończone'));
-assert.equal(await heard(3), 'Raz: skończone');
+assert.equal(await heard(8), 'Raz: skończone');
 finish();
 await sleep(100);
 
@@ -99,7 +132,7 @@ await sleep(100);
 await resume(ctx);
 await sleep(300);
 log.push(event('done', 'Koniec: skończone'));
-assert.equal(await heard(4), 'Koniec: skończone');
+assert.equal(await heard(9), 'Koniec: skończone');
 finish();
 
 assert.deepEqual([...new Set(asked.map((q) => q.op))], ['status'], 'a title left the page');

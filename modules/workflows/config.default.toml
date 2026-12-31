@@ -50,3 +50,6 @@ locale = "en"
 [gates]
 # array of actor names — the actors that count as the human; a run by hand without the core does too.
 human_actors = ["cli", "web", "tui"]
+# boolean — ask the human once for a whole run instead of before each of its jobs. The worker shows every step in that one
+# approval and holds each job to it; it needs `gate.run_minutes` in the worker's config. false = every job asks.
+run_stamp = false

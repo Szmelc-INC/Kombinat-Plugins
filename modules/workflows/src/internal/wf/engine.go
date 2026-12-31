@@ -29,6 +29,7 @@ type engine struct {
 	polled map[string]time.Time // token → last look
 	fresh  map[string]bool      // tokens written down in this turn
 	quiet  map[int64]time.Time  // ended runs and drafts, by the time of their file
+	off    map[int64]bool       // runs to which the worker gave no approval since this engine started
 	events []event
 
 	mu      sync.Mutex
@@ -40,7 +41,7 @@ const maxProbes = 4 // checks of the world on their way at once
 
 func newEngine(c Config, s Store, b *bus, log func(string, ...any)) *engine {
 	b.dispatcher = c.Modules.Dispatcher
-	return &engine{c: c, store: s, bus: b, log: log, t: texts(c.Output.Locale), polled: map[string]time.Time{}, fresh: map[string]bool{}, quiet: map[int64]time.Time{}, probing: map[string]bool{}}
+	return &engine{c: c, store: s, bus: b, log: log, t: texts(c.Output.Locale), polled: map[string]time.Time{}, fresh: map[string]bool{}, quiet: map[int64]time.Time{}, off: map[int64]bool{}, probing: map[string]bool{}}
 }
 
 // ---- deciding ---------------------------------------------------------------------------
@@ -69,6 +70,7 @@ func (e *engine) advance(r *Run) {
 	if r.Coord != nil {
 		r.Coord.Queue = nil
 	}
+	r.unstamp()
 	ev := newEvent(r, "done", "", "Workflow finished: "+r.Title)
 	ev.level, ev.text = "done", e.t("notify.done")
 	e.events = append(e.events, ev)
@@ -215,9 +217,13 @@ func (e *engine) end(r *Run, why string) {
 	e.events = append(e.events, ev)
 }
 
-// halt ends a run and takes back its open jobs.
+// halt ends a run and takes back its open jobs. A failed one keeps the approval
+// the human gave it, for their retry; anything else gives it up.
 func (r *Run) halt(status, why string) {
 	r.Status, r.Error, r.Finished = status, why, now()
+	if status != runFailed || r.Stamp == nil || r.Stamp.State != stampActive {
+		r.unstamp()
+	}
 	drop := func(st *StepState) {
 		if st.Job != nil {
 			r.Cancels = append(r.Cancels, st.Job)
@@ -431,6 +437,9 @@ func (e *engine) order(r *Run, s *Step, job *Job, title string) []string {
 	} else if s.Keep {
 		args = append(args, "--keep-session")
 	}
+	if job.Stamp != 0 {
+		args = append(args, "--run-stamp", strconv.FormatInt(job.Stamp, 10), "--run", strconv.FormatInt(r.ID, 10), "--step", s.ID)
+	}
 	return args
 }
 
@@ -469,13 +478,17 @@ func (e *engine) sends(r *Run) []send {
 			}
 			again(coordPath, turn, s, title, build)
 		case turn.Job == nil && r.Status == runRunning && len(r.Coord.Queue) > 0 && !r.Coord.Held && due(turn) && e.allowed(r):
+			stamp, hold := e.under(r, s)
+			if hold {
+				break
+			}
 			r.Coord.Told, r.Coord.Queue = r.Coord.Queue, nil
 			prompt, err := build()
 			if err != nil {
 				turn.Error, r.Coord.Held = err.Error(), true
 				break
 			}
-			out = append(out, e.begin(r, turn, s, coordPath, title, prompt))
+			out = append(out, e.begin(r, turn, s, coordPath, title, prompt, stamp))
 		}
 	}
 	each(func(p string, st *StepState) {
@@ -491,6 +504,10 @@ func (e *engine) sends(r *Run) []send {
 			return
 		}
 		s := r.Definition.find(p)
+		stamp, hold := e.under(r, s)
+		if hold {
+			return
+		}
 		prompt, err := r.prompt(e.c, s, p)
 		if err != nil {
 			e.failed(r, s, st, p, err.Error())
@@ -501,7 +518,7 @@ func (e *engine) sends(r *Run) []send {
 			return
 		}
 		open++
-		out = append(out, e.begin(r, st, s, p, r.Title+": "+s.title(), prompt))
+		out = append(out, e.begin(r, st, s, p, r.Title+": "+s.title(), prompt, stamp))
 	})
 	return out
 }
@@ -515,8 +532,8 @@ func due(st *StepState) bool {
 	return err != nil || !time.Now().Before(at)
 }
 
-func (e *engine) begin(r *Run, st *StepState, s *Step, p, title, prompt string) send {
-	st.Job = &Job{Token: token(r.ID), State: "asked"}
+func (e *engine) begin(r *Run, st *StepState, s *Step, p, title, prompt string, stamp int64) send {
+	st.Job = &Job{Token: token(r.ID), State: "asked", Stamp: stamp}
 	if st.Talk != nil {
 		st.Job.From = st.Talk.ID
 	}
@@ -592,11 +609,15 @@ func (e *engine) turn(ctx context.Context, hot map[int64]bool) (bool, error) {
 	var drops []taken
 	var paper []papers
 	var checks []probe
+	var stamps []stampCall
 	err := e.each(func(r *Run) {
 		e.advance(r)
 		checks = append(checks, e.probes(r)...)
 		s := e.sends(r)
 		asks = append(asks, s...)
+		if q, ok := e.settle(r, hot); ok {
+			stamps = append(stamps, q)
+		}
 		look := func(p string, st *StepState) {
 			j := st.Job
 			if j == nil || j.ID == 0 {
@@ -658,13 +679,21 @@ func (e *engine) turn(ctx context.Context, hot map[int64]bool) (bool, error) {
 			e.log("run %d, %s: %v", l.run, l.step, l.err)
 		}
 	}
+	var said []stampSaid
+	for _, q := range stamps {
+		if ctx.Err() != nil {
+			break
+		}
+		e.polled[q.key()] = time.Now()
+		said = append(said, e.bus.stamp(ctx, e.c.Modules.Worker, q))
+	}
 	var gone []string
 	for _, d := range drops {
 		if e.bus.cancel(ctx, d.job) {
 			gone = append(gone, d.job.Token)
 		}
 	}
-	if len(got)+len(gone)+len(paper) == 0 {
+	if len(got)+len(gone)+len(paper)+len(said) == 0 {
 		return false, nil
 	}
 	err = e.each(func(r *Run) {
@@ -689,6 +718,12 @@ func (e *engine) turn(ctx context.Context, hot map[int64]bool) (bool, error) {
 				touched = e.checked(r, o) || touched
 			} else if o.send == nil && o.run == r.ID {
 				touched = e.looked(r, o) || touched
+			}
+		}
+		for i := range said {
+			if said[i].call.run == r.ID {
+				e.stamped(r, &said[i])
+				touched = true
 			}
 		}
 		for i := len(r.Cancels) - 1; i >= 0; i-- {
@@ -730,7 +765,8 @@ func (e *engine) each(fn func(*Run)) error {
 			e.log("%v", err)
 			continue
 		}
-		if r.Status == runDraft || (r.ended() && len(r.Cancels) == 0 && r.Papers == "") {
+		idle := func() bool { return r.ended() && len(r.Cancels) == 0 && r.Unstamp == 0 }
+		if r.Status == runDraft || (idle() && r.Papers == "") {
 			e.hush(id, info.ModTime())
 			continue
 		}
@@ -740,7 +776,7 @@ func (e *engine) each(fn func(*Run)) error {
 			if err := e.store.save(r); err != nil {
 				return err
 			}
-		} else if r.ended() && len(r.Cancels) == 0 {
+		} else if idle() {
 			e.hush(id, info.ModTime())
 		}
 	}
@@ -812,6 +848,10 @@ func (e *engine) sent(r *Run, o *outcome) {
 			st.NotUntil = soon(15)
 		}
 		e.log("run %d, %s: %v", r.ID, o.send.step, o.err)
+	case codeOf(o.err) == "uncovered":
+		// Nothing was queued. What became of the approval decides how it goes on.
+		e.doubt(r, st.Job.Stamp, o.err.Error())
+		r.back(st, coord)
 	case o.refuse:
 		r.Jobs--
 		if coord {
@@ -825,12 +865,8 @@ func (e *engine) sent(r *Run, o *outcome) {
 		}
 		e.failed(r, s, st, o.send.step, o.err.Error())
 	default:
-		r.Jobs--
-		st.Job, st.Status = nil, stReady
+		r.back(st, coord)
 		st.Error, st.NotUntil = line(o.err.Error(), 500), soon(30)
-		if coord {
-			r.Coord.Queue, r.Coord.Told = append(r.Coord.Told, r.Coord.Queue...), nil
-		}
 		e.log("run %d, %s: %v", r.ID, o.send.step, o.err)
 	}
 }
@@ -856,6 +892,12 @@ func (e *engine) looked(r *Run, o *outcome) bool {
 	st := r.state(o.step, o.token)
 	if st == nil {
 		return false
+	}
+	if o.err == nil && o.job.State == "cancelled" && o.job.Unstamp && st.Job.Stamp != 0 {
+		// It never ran: the approval of the run ended first.
+		e.doubt(r, st.Job.Stamp, o.job.Error)
+		r.back(st, o.step == coordPath)
+		return true
 	}
 	why := ""
 	switch {

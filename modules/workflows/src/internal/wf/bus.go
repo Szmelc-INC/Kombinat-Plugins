@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -143,6 +144,7 @@ type jobView struct {
 	Job      int64  `json:"job"` // the worker's job behind a dispatch
 	Approval int64  `json:"approval"`
 	Error    string `json:"error"`
+	Unstamp  bool   `json:"stamp_ended"` // cancelled before it started: the approval of its run ended
 }
 
 func readJob(module, raw string) (jobView, error) {
@@ -165,6 +167,9 @@ func (b *bus) enqueue(ctx context.Context, module string, args []string, prompt 
 	res, err := b.run(ctx, module, args, prompt)
 	if err != nil {
 		return v, false, err
+	}
+	if res.ExitCode == 6 && slices.Contains(args, "--run-stamp") {
+		return v, false, fail("uncovered", "%v", res.refusal(module))
 	}
 	if res.ExitCode != 0 {
 		// A full queue is the one refusal that passes by itself.
@@ -324,7 +329,8 @@ func (b *bus) notify(ctx context.Context, module string, ev event) error {
 }
 
 // follow names every worker job that moved, as the log tells it (grant
-// events.read). Without the grant the engine looks every recheck_seconds.
+// events.read), and the approval of a run as its number below zero. Without the
+// grant the engine looks every recheck_seconds.
 func (b *bus) follow(ctx context.Context, names chan<- int64) {
 	after := int64(-1)
 	for ctx.Err() == nil {
@@ -335,7 +341,8 @@ func (b *bus) follow(ctx context.Context, names chan<- int64) {
 		var list []struct {
 			ID      int64 `json:"id"`
 			Payload struct {
-				Job int64 `json:"job"`
+				Job      int64 `json:"job"`
+				Approval int64 `json:"approval"`
 			} `json:"payload"`
 		}
 		code, err := b.do(ctx, http.MethodGet, "/events?"+q.Encode(), nil, &list)
@@ -354,9 +361,13 @@ func (b *bus) follow(ctx context.Context, names chan<- int64) {
 		after = max(after, 0)
 		for _, ev := range list {
 			after = max(after, ev.ID)
-			if !start && ev.Payload.Job > 0 {
+			name := ev.Payload.Job
+			if name == 0 {
+				name = -ev.Payload.Approval
+			}
+			if !start && name != 0 {
 				select {
-				case names <- ev.Payload.Job:
+				case names <- name:
 				case <-ctx.Done():
 				}
 			}

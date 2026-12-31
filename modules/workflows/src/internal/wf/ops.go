@@ -55,7 +55,7 @@ func handle(q request) (any, error) {
 		return map[string]any{"name": d.Name, "steps": len(d.Steps)}, nil
 	}
 	if !slices.Contains(openOps, q.Op) {
-		if !slices.Contains([]string{"save", "forget", "update", "start", "begin", "approve", "reject", "reopen", "retry", "note", "pause", "resume", "stop", "remove", "text", "handoff", "tick"}, q.Op) {
+		if !slices.Contains([]string{"save", "forget", "update", "start", "begin", "approve", "reject", "reopen", "retry", "note", "pause", "resume", "revoke", "stop", "remove", "text", "handoff", "tick"}, q.Op) {
 			return nil, fail("invalid", "unknown op %q; see MODULE.md", q.Op)
 		}
 		if !c.human() {
@@ -107,6 +107,9 @@ func handle(q request) (any, error) {
 		}
 		return r.view(true), nil
 	case "remove":
+		if err := s.orphan(c, q.ID); err != nil {
+			return nil, err
+		}
 		unlock, err := s.lock("lock", true)
 		if err != nil {
 			return nil, err
@@ -116,7 +119,7 @@ func handle(q request) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		if r.active() || len(r.Cancels) > 0 {
+		if r.active() || len(r.Cancels) > 0 || r.Unstamp != 0 {
 			return nil, fail("conflict", "run %d still runs: stop it first", q.ID)
 		}
 		_ = os.RemoveAll(s.path("papers", strconv.FormatInt(q.ID, 10)))
@@ -381,6 +384,11 @@ func (s Store) decide(c Config, q request) (any, error) {
 		return nil, err
 	}
 	s.record(r, what, q.Step, summary+": "+r.Title)
+	if r.Unstamp != 0 { // at once, and by the engine when this gets no answer
+		if x, err := s.release(c, r); err == nil {
+			r = x
+		}
+	}
 	return r.view(true), nil
 }
 
@@ -419,6 +427,7 @@ func (r *Run) waitingStep(q *request, states ...string) (*Step, *StepState, erro
 }
 
 func (r *Run) decision(c Config, s Store, q *request) (what, summary string, err error) {
+	r.askAnew()
 	switch q.Op {
 	case "start":
 		if r.Status != runDraft {
@@ -498,6 +507,15 @@ func (r *Run) decision(c Config, s Store, q *request) (what, summary string, err
 		}
 		r.Status, r.Error = runRunning, ""
 		return "resumed", "Workflow resumed", nil
+	case "revoke":
+		if !r.Stamp.live() {
+			return "", "", fail("conflict", "run %d has no approval of its own to take back", r.ID)
+		}
+		r.unstamp()
+		if r.Status == runRunning { // a job that runs already ends as usual
+			r.Status, r.Error = runPaused, texts(c.Output.Locale)("stamp.taken", "{why}", "")
+		}
+		return "revoked", "Approval of the run taken back", nil
 	case "stop":
 		if !r.active() {
 			return "", "", fail("conflict", "run %d is %s", r.ID, r.Status)
@@ -594,7 +612,7 @@ func (r *Run) retry(q *request) error {
 		}
 		n++
 		if s.kind() == "agent" {
-			st.Status, st.Attempt, st.NotUntil, st.Finished = stReady, 0, "", ""
+			st.Status, st.Attempt, st.Error, st.NotUntil, st.Finished = stReady, 0, "", "", ""
 			if q.Note != "" && (q.Step == "" || p == q.Step) {
 				st.Remarks = strings.TrimSpace(st.Remarks + "\nThe human adds, word for word: " + q.Note)
 			}
@@ -637,6 +655,9 @@ func (r *Run) waits() []Wait {
 	}
 	if r.Status == runPaused && r.Jobs >= r.Budget {
 		out = append(out, Wait{What: "budget"})
+	}
+	if r.Stamp != nil && r.Stamp.State == stampPending { // of the whole run, so it names no step
+		out = append(out, Wait{What: "stamp", Stamp: r.Stamp.ID})
 	}
 	for _, p := range r.paths() {
 		st, s := r.Steps[p], r.Definition.find(p)
@@ -735,6 +756,7 @@ type stepView struct {
 type runView struct {
 	runHead
 	Steps       []stepView        `json:"steps"`
+	Stamp       *RunStamp         `json:"stamp,omitempty"`
 	Papers      string            `json:"papers,omitempty"`
 	PapersError string            `json:"papers_error,omitempty"`
 	Inputs      map[string]string `json:"inputs,omitempty"`
@@ -758,7 +780,7 @@ type coordView struct {
 // view shows a run. What agents reported and the human said is for the human
 // only; anyone else sees the states.
 func (r *Run) view(words bool) runView {
-	v := runView{runHead: r.head(words), Steps: []stepView{}, Papers: r.Papers, PapersError: r.PapersErr}
+	v := runView{runHead: r.head(words), Steps: []stepView{}, Stamp: r.Stamp, Papers: r.Papers, PapersError: r.PapersErr}
 	if words {
 		v.Inputs, v.Agents, v.Output, v.Decisions = r.Inputs, r.Agents, r.Output, r.Decisions
 		if r.Status == runDraft {

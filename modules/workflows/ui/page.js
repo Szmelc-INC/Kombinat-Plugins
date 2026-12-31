@@ -169,6 +169,7 @@ export default async function mount(root, ctx) {
             alive && sure(t('ui.stop'), () => act('stop')),
             !alive && sure(t('ui.remove'), async () => { await api({ op: 'remove', id: run.id }); leave(); await load(false); }))),
         run.error && h('p.wf-warn', {}, run.error),
+        stampLine(run),
         run.papers_error && h('p.wf-warn', {}, t('ui.paperserror', { error: run.papers_error })),
         h('div.tabs', { role: 'tablist' }, tabs.map(([v, name]) => h('button', { type: 'button', role: 'tab', 'aria-selected': String(v === view), onclick: guarded(async () => { view = v; seen = ''; await reload(); }) }, t(name))))),
       h('div.wf-body', {}, view === 'handoff' && handoff ? handoffView(handoff) : view === 'details' ? details(run) : stages(run, alive)));
@@ -178,6 +179,14 @@ export default async function mount(root, ctx) {
       again?.focus({ preventScroll: true });
       if (again && at !== undefined && at !== null) again.setSelectionRange?.(at, at);
     }
+  }
+
+  // The one approval of the whole run: where it waits, how long it holds, and the way to end it.
+  function stampLine(run) {
+    const s = run.stamp;
+    if (s?.state === 'pending') return h('p.wf-warn', {}, t('ui.runstamp.pending', { id: s.approval }), ' ', h('a.btn', { href: '#/m/approvals' }, t('ui.stamps')));
+    if (s?.state === 'active') return h('div.wf-row', {}, h('span.small.mute', {}, t('ui.runstamp.active', { id: s.approval, until: when(s.until), jobs: s.max_jobs })), sure(t('ui.revoke'), () => act('revoke')));
+    return s?.error && h('p.small.mute', {}, t(s.state === 'off' ? 'ui.runstamp.off' : 'ui.runstamp.asking', { why: s.error }));
   }
 
   function stages(run, alive) {
@@ -212,10 +221,11 @@ export default async function mount(root, ctx) {
     return text;
   }
 
-  const jobLine = (j) => j && h('span.small.mute', {}, [j.agent, j.id && `${j.module} #${j.id}`, t('job.' + j.state), j.continues && t('ui.continues', { id: j.continues }), j.why].filter(Boolean).join(' · '));
+  const jobLine = (j) => j && h('span.small.mute', {}, [j.agent, j.id && `${j.module} #${j.id}`, t('job.' + j.state), j.covered_by && t('ui.covered', { id: j.covered_by }), j.continues && t('ui.continues', { id: j.continues }), j.why].filter(Boolean).join(' · '));
 
   function step(run, s, alive) {
     const key = `${run.id}:${s.path}`;
+    const held = s.status === 'ready' && run.stamp?.state === 'pending';
     const words = () => (typed.get(key) ?? '').trim();
     const ask = (op, needed) => () => act(op, { step: s.path, round: ['approve', 'reject', 'begin'].includes(op) ? s.round ?? 0 : 0, note: needed ? said(key) : words() }, key);
     const acts = !alive ? [] : {
@@ -230,7 +240,7 @@ export default async function mount(root, ctx) {
     if (s.report) fill(s.report);
     const report = s.report && [box, s.cut && button(t('ui.whole'), async () => fill((await api({ op: 'text', id: run.id, step: s.path })).report), '.ghost')];
     return h('section.wf-step' + (waits ? '.wf-waits' : ''), { 'data-depth': String(s.depth ?? 0) },
-      h('header', {}, h('b', {}, s.title), s.kind !== 'agent' && h('span.badge', {}, s.kind), s.tools && h('span.badge', {}, t('ui.tools', { set: s.tools })), status(STEP_MARKS[s.status] ?? 'idle', t('step.' + s.status)),
+      h('header', {}, h('b', {}, s.title), s.kind !== 'agent' && h('span.badge', {}, s.kind), s.tools && h('span.badge', {}, t('ui.tools', { set: s.tools })), held ? status('needs', t('wait.stamp')) : status(STEP_MARKS[s.status] ?? 'idle', t('step.' + s.status)),
         s.round > 1 && h('span.small.mute', {}, t('ui.round', { n: s.round })), jobLine(s.job), h('time.small.mute', {}, when(s.finished_at || s.started_at || '').slice(5, 16))),
       s.waits_for?.length > 0 && h('p.small.mute', {}, t('ui.waitsfor', { steps: s.waits_for.join(', ') })),
       s.job?.state === 'pending_approval' && h('p.wf-warn', {}, t('ui.stamp', { id: s.job.approval ?? '' }), ' ', h('a.btn', { href: '#/m/approvals' }, t('ui.stamps'))),

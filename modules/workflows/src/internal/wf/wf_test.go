@@ -25,7 +25,9 @@ type fakeWorker struct {
 	answer  func(n int, title, prompt string) (state, text string)
 	lose    bool // carry the next enqueue out, but lose the answer
 	down    bool
-	refuse  func(args []string) string // why the next enqueue is refused, "" = it is not
+	refuse  func(args []string) string                                          // why the next enqueue is refused, "" = it is not
+	refusal int                                                                 // the exit code of that, 0 = 4
+	stamps  func(args []string, stdin string) (exit int, stdout, stderr string) // approvals of whole runs, nil = it knows none
 	cancels int
 	notices []string
 
@@ -86,7 +88,7 @@ func (f *fakeWorker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "enqueue":
 		if f.refuse != nil {
 			if why := f.refuse(q.Args); why != "" {
-				res["status"], res["exit_code"], res["stderr"] = "failed", 4, "worker: "+why
+				res["status"], res["exit_code"], res["stderr"] = "failed", max(4, f.refusal), "worker: "+why
 				break
 			}
 		}
@@ -94,10 +96,22 @@ func (f *fakeWorker) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		f.prompts, f.args = append(f.prompts, q.Stdin), append(f.args, q.Args)
 		state, text := f.answer(len(f.jobs)+1, title, q.Stdin)
 		f.jobs = append(f.jobs, map[string]any{"id": len(f.jobs) + 1, "title": title, "state": state, "agent": q.Args[2], "text": text, "error": text, "approval": 7})
+		if q.Args[2] == "auto" { // a dispatch, with a job of the same number behind it
+			f.jobs[len(f.jobs)-1]["job"] = len(f.jobs)
+		}
 		give(f.jobs[len(f.jobs)-1])
 		if f.lose {
 			f.lose = false
 			res["status"], res["exit_code"], res["stdout"] = "timeout", -1, ""
+		}
+	case "runstamp":
+		exit, stdout, stderr := 2, "", "worker: unknown command runstamp"
+		if f.stamps != nil {
+			exit, stdout, stderr = f.stamps(q.Args[2:], q.Stdin)
+		}
+		res["exit_code"], res["stdout"], res["stderr"] = exit, stdout, stderr
+		if exit != 0 {
+			res["status"] = "failed"
 		}
 	case "show":
 		give(job())

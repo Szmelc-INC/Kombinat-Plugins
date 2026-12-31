@@ -36,6 +36,9 @@ type Run struct {
 	Cancels    []*Job                `json:"cancels,omitempty"` // jobs to take back
 	PapersSum  string                `json:"papers_sum,omitempty"`
 	PapersErr  string                `json:"papers_error,omitempty"`
+	Stamp      *RunStamp             `json:"stamp,omitempty"`   // the one approval of its jobs, nil = not asked for
+	Asking     bool                  `json:"asking,omitempty"`  // a question about it is on its way
+	Unstamp    int                   `json:"unstamp,omitempty"` // not 0: the worker has yet to hear that it is over
 }
 
 // Run states. draft waits for the human; paused starts nothing new.
@@ -86,8 +89,9 @@ type Job struct {
 	Agent    string `json:"agent,omitempty"`
 	Worker   int64  `json:"worker_job,omitempty"`
 	Approval int64  `json:"approval,omitempty"`
-	From     int64  `json:"continues,omitempty"` // the job whose conversation it goes on with
-	Why      string `json:"why,omitempty"`       // why it still waits, in the module's words
+	Stamp    int64  `json:"covered_by,omitempty"` // the approval of the whole run it is sent under
+	From     int64  `json:"continues,omitempty"`  // the job whose conversation it goes on with
+	Why      string `json:"why,omitempty"`        // why it still waits, in the module's words
 }
 
 // Decision is something the human said, kept word for word.

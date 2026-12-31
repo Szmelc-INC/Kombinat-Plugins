@@ -40,16 +40,22 @@ assert.equal(await s.piece(3), null);
 assert.equal(await new Script('').piece(0), null);
 
 // --- The ear. The recogniser of this test hears the wake word where the first loud sample is 0.5.
+const notices = { enabled: false, levels: ['done'], quiet_from: '00:00', quiet_to: '00:00' };
+const log = [];
 const asked = [];
 const spoken = [];
 let turns = [];
 const wavOf = (q) => new Int16Array(Uint8Array.from(atob(q.audio), (c) => c.charCodeAt(0)).slice(44).buffer);
 const wakes = (pcm) => Math.abs(pcm.find((x) => Math.abs(x) > 3000) ?? 0) > 13000;
 const ctx = {
-  t: (k) => k, lang: 'pl', toast: (x) => assert.fail(x), h: () => ({ style: {}, remove() {} }), events: async () => { throw new Error('no'); },
+  t: (k) => k, lang: 'pl', toast: (x) => assert.fail(x), h: () => ({ style: {}, remove() {} }), events: async ({ action, after }) => {
+    if (after === undefined) return log.slice(-1);
+    await sleep(10);
+    return log.filter((e) => e.id > after && e.action === action);
+  },
   api: async (q) => {
     if (q.op === 'status') {
-      return { ready: true, engine: 'card', assistant: { name: 'assistant', state: 'ok' }, talk: { speak: true, read: 'all', do_at_once: false, rate: 1 }, listen: { name: 'Claude', pause_ms: 640, follow_seconds: 0 }, record: { max_seconds: 24 }, speaker: 'reverb', language: 'pl', notices: { enabled: false, levels: [], quiet_from: '00:00', quiet_to: '00:00' } };
+      return { ready: true, engine: 'card', assistant: { name: 'assistant', state: 'ok' }, talk: { speak: true, read: 'all', do_at_once: false, rate: 1 }, listen: { name: 'Claude', pause_ms: 640, follow_seconds: 0 }, record: { max_seconds: 24 }, speaker: 'reverb', language: 'pl', notices };
     }
     if (q.op === 'speak') { spoken.push(q.text); return { rate: 24000, pcm: 'AAAAAAAA' }; }
     if (q.op === 'say') return { turn: 't', state: 'pending', answer: '', speech: '', size: 0 };
@@ -129,6 +135,35 @@ await say(0, 1);
 await sleep(150);
 assert.deepEqual(calls(), ['strip,hear']);
 assert.deepEqual(spoken.splice(0), ['Tak.']);
+
+// Music that never ends delays a notice, and does not stop it; a sentence for Kombinat does.
+const clock = Date.now;
+let ahead = 0;
+Date.now = () => clock() + ahead;
+log.push({ id: 1, ts: new Date().toISOString(), action: 'x' });
+notices.enabled = true;
+await resume(ctx);
+await sleep(50);
+await say(0.2, 1);
+log.push({ id: 2, ts: new Date(Date.now()).toISOString(), actor: 'module:sessions', action: 'notifications.sent', summary: 'Port: skończone', payload: { level: 'done' } });
+await say(0.2, 2);
+assert.deepEqual(spoken, [], 'a notice did not wait for the talk in the room');
+ahead = 16000;
+await say(0.2, 2);
+await sleep(100);
+assert.deepEqual(spoken.splice(0), ['Port: skończone']);
+await sleep(400);
+turns = [done('Tak.')];
+await say(0, 1);
+await say(0.5, 2);
+log.push({ id: 3, ts: new Date(Date.now()).toISOString(), actor: 'module:sessions', action: 'notifications.sent', summary: 'Drugi: skończone', payload: { level: 'done' } });
+await sleep(50);
+ahead = 40000;
+await say(0.4, 1);
+assert.deepEqual(spoken, [], 'a notice broke into a sentence for Kombinat');
+await say(0, 1);
+for (let i = 0; i < 100 && spoken.length < 2; i++) await say(0, 0.1);
+assert.deepEqual(spoken.splice(0), ['Tak.', 'Drugi: skończone']);
 
 // The longest sentence counts from the wake word on.
 const cut = new Cutter(640, 2);

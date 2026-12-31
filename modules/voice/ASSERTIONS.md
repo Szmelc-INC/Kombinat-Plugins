@@ -14,7 +14,7 @@
 - Invariant: answers are read aloud only on this computer: by an installed voice, or by the program of `speaker.*`, which runs offline and gets the text through a pipe. Neither text nor sound is written to a file, an event or an error.
 - Invariant: the programs on the graphics card leave it after `speaker.idle_seconds` and `recognition.idle_seconds` and end with the worker.
 - Invariant: a notification's title is only read aloud: it never reaches the assistant, a task, the talks on the page or an event, and while a window reads, neither it nor another window of the same browser listens.
-- Invariant: notices are off until the human switches them on; nothing older than the watch, or than 5 minutes, and nothing from the silent hours is said.
+- Invariant: notices are off until the human switches them on; nothing older than the watch, or than 5 minutes, and nothing from the silent hours is said, unless the human switched the night on.
 - Invariant: `resume` never makes the browser ask for the microphone, and opens it only when the human's switch for listening is on.
 - Invariant: answers and actions are data: the page shows them as text nodes only.
 - Fallback: without `assistant` a text can be saved as a task; without `tasks` it stays in the field; without the recogniser the page says what is missing and takes typed text.

@@ -9,6 +9,9 @@
 .vo textarea { width: 100%; min-height: 5rem; padding: .7rem .8rem; resize: vertical; font-family: var(--font-body); font-size: 1rem; line-height: 1.5; }
 .vo label { display: inline-flex; gap: .5rem; align-items: center; cursor: pointer; }
 .vo label input { min-height: 0; margin: 0; accent-color: var(--fill); }
+/* The switches for what is said without being asked: one group, one switch a line. */
+.vo-tell { display: grid; justify-items: start; gap: .6rem; margin: 0; min-width: 0; padding: .9rem 1rem 1rem; border: 1px solid var(--line-3); }
+.vo-tell legend { padding: 0 .4rem; font-weight: 700; }
 .vo-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 .vo-list > li { max-width: none; padding: .8rem 1rem; background: var(--surface); border: 1px solid var(--line); overflow-wrap: anywhere; }
 .vo-said { margin: 0 0 .6rem; max-width: none; padding-left: .7rem; border-left: 3px solid var(--edge); white-space: pre-wrap; color: var(--sec); }

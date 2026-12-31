@@ -9,7 +9,7 @@ keys() { jq -r 'keys[]' "$here/locales/$1.json"; }
 diff <(keys en) <(keys pl) >/dev/null || fail "en.json and pl.json hold different keys"
 want=$(
   { grep -oE "\bt\('ui\.[a-z_.]*[a-z]'" "$page" || true; } | cut -d"'" -f2
-  printf 'ui.%s\n' notice.{,count.}{info,attention,done,error,elevated} ear.{waiting,open,checking,hearing,thinking,asleep}
+  printf 'ui.%s\n' notice.{,count.}{info,attention,done,error,elevated} notice.{look,again,ask,card} ear.{waiting,open,checking,hearing,thinking,asleep}
 )
 [[ $(wc -l <<<"$want") -gt 40 ]] || fail "no texts found in the page"
 while read -r k; do

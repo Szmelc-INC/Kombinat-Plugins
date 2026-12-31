@@ -95,6 +95,7 @@
   "module.workflows.ui.projectnote": "Uwaga do całego projektu; trafi dosłownie do pliku przekazania.",
   "module.workflows.ui.addnote": "Dodaj uwagę",
   "module.workflows.ui.neednote": "Napisz, co ma się zmienić.",
+  "module.workflows.ui.space": "Pokaż wizualizację",
   "module.workflows.ui.pause": "Wstrzymaj",
   "module.workflows.ui.resume": "Wznów",
   "module.workflows.ui.stop": "Zatrzymaj",

@@ -95,6 +95,7 @@
   "module.workflows.ui.projectnote": "A note for the whole project; it goes into the handoff word for word.",
   "module.workflows.ui.addnote": "Add the note",
   "module.workflows.ui.neednote": "Write what should change.",
+  "module.workflows.ui.space": "Show the visualisation",
   "module.workflows.ui.pause": "Pause",
   "module.workflows.ui.resume": "Resume",
   "module.workflows.ui.stop": "Stop",

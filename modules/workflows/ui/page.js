@@ -162,6 +162,8 @@ export default async function mount(root, ctx) {
         h('div.wf-row', {}, status(RUN_MARKS[run.status] ?? 'idle', t('run.' + run.status)), h('span.small.mute', {}, t('ui.progress', { done: run.done, total: run.total })),
           run.budget > 0 && h('span.small.mute', {}, t('ui.jobs', { jobs: run.jobs, budget: run.budget })),
           h('div.wf-acts', {},
+            // The theme "studio" of the panel draws what goes on as a space, at an address of its own.
+            alive && document.documentElement.dataset.theme === 'studio' && h('a.btn', { href: '#/work/' + encodeURIComponent('run:' + run.id) }, t('ui.space')),
             run.status === 'draft' && [button(t('ui.start'), () => act('start'), '.primary'), button(t('ui.edit'), () => form(run.workflow, run))],
             run.status === 'running' && button(t('ui.pause'), () => act('pause')),
             run.status === 'paused' && button(t('ui.resume'), () => act('resume'), '.primary'),

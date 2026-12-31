@@ -116,6 +116,8 @@ main:has(.ses) .head { position: absolute; width: 1px; height: 1px; overflow: hi
 .ses-lock b { color: var(--head); }
 .ses-lock .btn { margin-left: .6rem; }
 .ses-lock p { margin: .4rem 0 0; max-width: none; }
+.ses-lock p .btn { margin-left: 0; }
+.ses-lock + .ses-compose { margin-top: .7rem; }
 
 .ses-note { align-self: center; margin: 0; color: var(--mute); font: 12px/1.5 var(--font); }
 .ses-summary { align-self: stretch; }

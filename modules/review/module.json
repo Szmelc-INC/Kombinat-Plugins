@@ -1,7 +1,7 @@
 {
   "name": "review",
   "display_name": "Review",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "What agents hand over for the human to look at: finished work with a picture before and after, and questions with ready answers; the human accepts, puts off or sends back with places marked on the picture, remarks and reference pictures.",
   "depends": [],
   "provides": {

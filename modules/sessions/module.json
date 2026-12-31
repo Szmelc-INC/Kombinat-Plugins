@@ -1,7 +1,7 @@
 {
   "name": "sessions",
   "display_name": "Sessions",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Coding-agent sessions on this machine, live and past: a list with what waits for the human and what was open before the computer stopped, a conversation page for the human alone with pictures in place and a box that writes on through the worker, and state changes as events and notifications; reads the agent's own files and never writes them.",
   "depends": [],
   "provides": {

@@ -52,6 +52,8 @@ type Config struct {
 	} `json:"output"`
 	Gates struct {
 		HumanActors []string `json:"human_actors"`
+		// RunStamp: the human approves a whole run once, not each of its jobs (stamp.go).
+		RunStamp bool `json:"run_stamp"`
 	} `json:"gates"`
 }
 

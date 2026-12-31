@@ -88,6 +88,15 @@ case $1 in
   show)
     if [ -n "$(jq -r .dir "$2.job")" ] && [ ! -e stamped ]; then jq -c '.state = "pending_approval" | .approval = 5' "$2.job"; else jq -c '.state = "done"' "$2.job"; fi ;;
   output) jq -nc --arg id "$2" '{output: ("For the human: fine\n\nreport \($id)")}' ;;
+  runstamp) # one approval, number 9, that waits until the file run-stamped is there
+    state=pending
+    [ ! -e run-stamped ] || state=active
+    stamp=$(jq -nc --arg state "$state" '{approval: 9, state: $state, until: "2099-01-01T00:00:00Z", max_jobs: 30}')
+    case $2 in
+      ask) cat >plan; jq -c --argjson stamp "$stamp" '{stamp: $stamp, steps: [.steps[] | {id, cover: "run"}]}' plan ;;
+      show) printf '%s\n' "$stamp" ;;
+      end) printf '%s ' "$@" >run-ended; echo '{"ended": []}' ;;
+    esac ;;
   list) cat ./*.job | jq -sc . ;;
 esac
 SH
@@ -156,4 +165,30 @@ wait_for step2 'failed 3'
 expect 0 run retry 2
 wait_for step2 'review 3'
 [[ $(last) == *"--tools cad --keep-session "* ]] || fail "after the retry: $(last)"
-printf '✓ workflows: standalone, gates, restart, project, tools and conversation tests passed\n'
+expect 0 run stop 2
+if [[ -e $hands/plan || -e $hands/run-ended ]]; then fail "an approval of a whole run without the setting"; fi
+
+# One approval for the whole run: asked for once, every job names it, and stop ends it at once.
+printf '[gates]\nrun_stamp = true\n' >"$root/config/workflows.local.toml"
+kill "$pid"; wait "$pid" 2>/dev/null || true
+serve
+wait_for alive
+rm "$hands/lost"
+step3() { [[ $(run get 3 | jq -r "$1") == "$2" ]]; }
+jobs_before=$(find "$hands" -name '*.job' | wc -l)
+expect 0 run create --file "$root/draw.json"
+expect 0 run start 3
+wait_for step3 '.data.waits[0] | "\(.what) \(.approval)"' 'stamp 9'
+[[ $(find "$hands" -name '*.job' | wc -l) == "$jobs_before" ]] || fail "a job before the approval"
+[[ $(jq -c '[.run, .title, .max_jobs, .steps]' "$hands/plan") == '["3","Draw",30,[{"id":"model","title":"model","agent":"thinker","model":"","effort":"","dir":"","tools":"cad"}]]' ]] || fail "what the human is asked: $(cat "$hands/plan")"
+touch "$hands/run-stamped"
+wait_for step3 '.data.steps[0].status' review
+[[ $(last) == *"--tools cad --keep-session --run-stamp 9 --run 3 --step model "* ]] || fail "under the approval: $(last)"
+expect 0 run reject 3 --note 'A green door'
+wait_for step3 '.data.steps[0] | "\(.status) \(.round)"' 'review 2'
+[[ $(last) == *" --run-stamp 9 --run 3 --step model "* ]] || fail "a repeat under the approval: $(last)"
+expect 0 run get 3
+is '.data.stamp | "\(.state) \(.approval)"' 'active 9'
+expect 0 run stop 3
+[[ $(cat "$hands/run-ended") == "runstamp end --run 3 "* ]] || fail "stop must end the approval at once"
+printf '✓ workflows: standalone, gates, restart, project, tools, conversation and run approval tests passed\n'

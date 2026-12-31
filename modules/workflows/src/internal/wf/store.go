@@ -162,7 +162,7 @@ func (s Store) prune(keep int) {
 	}
 	ended := 0
 	for _, r := range runs {
-		if r.ended() && len(r.Cancels) == 0 {
+		if r.ended() && len(r.Cancels) == 0 && r.Unstamp == 0 && !r.Stamp.live() {
 			if ended++; ended > keep {
 				_ = os.Remove(s.runFile(r.ID))
 				_ = os.RemoveAll(s.path("papers", strconv.FormatInt(r.ID, 10)))

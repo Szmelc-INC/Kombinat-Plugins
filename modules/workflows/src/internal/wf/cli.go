@@ -194,6 +194,10 @@ func show(out io.Writer, q request, data any) {
 				fmt.Fprintf(out, "  approval %d covers the whole run until %s, at most %d jobs\n", x.ID, x.Until, x.MaxJobs)
 			case stampOff:
 				fmt.Fprintln(out, "  no approval for the whole run, each job asks: "+x.Error)
+			default:
+				if x.Error != "" {
+					fmt.Fprintln(out, "  the approval of the whole run could not be asked for yet: "+x.Error)
+				}
 			}
 		}
 		for _, s := range d.Steps {

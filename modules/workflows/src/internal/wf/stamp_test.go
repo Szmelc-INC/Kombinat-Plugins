@@ -241,6 +241,11 @@ func TestARefusedApprovalPausesTheRun(t *testing.T) {
 	if !slices.ContainsFunc(g.f.notices, func(n string) bool { return strings.HasPrefix(n, "send|attention|Garden|Przepływ nie ma zgody") }) {
 		t.Fatalf("no notice: %v", g.f.notices)
 	}
+	t.Setenv("KOMBINAT_ACTOR", "module:other")
+	if list, err := handle(request{Op: "list"}); err != nil || strings.Contains(quote(list)+quote(g.ask(`{"op":"get","id":1}`)), "za dużo") {
+		t.Fatalf("an agent reads the human's reason: %v", err)
+	}
+	t.Setenv("KOMBINAT_ACTOR", "")
 	g.ask(`{"op":"resume","id":1}`)
 	g.turns(2)
 	if g.want(id, "running", "plan=ready"); len(s.plans) != 2 || s.last().ID != 42 {
@@ -334,6 +339,38 @@ func TestAWorkerThatGivesNone(t *testing.T) {
 	g.turns(4)
 	g.want(id, "running", "plan=review")
 	g.under(1)
+}
+
+// A worker that does not answer holds a run for two minutes. Then its jobs go as without the setting, and say themselves what is wrong.
+func TestAWorkerThatDoesNotAnswer(t *testing.T) {
+	g, s := stampRig(t, fine)
+	s.down = true
+	id := g.ask(stages(t.TempDir())).ID
+	later := func(n int) { // turns with the pause between two questions
+		for range n {
+			clear(g.e.polled)
+			g.turns(1)
+		}
+	}
+	later(stampTries - 1)
+	var out strings.Builder
+	show(&out, request{Op: "get"}, g.want(id, "running", "plan=ready"))
+	if len(g.f.jobs) != 0 || !strings.Contains(out.String(), "could not be asked for yet: worker: the store is locked") {
+		t.Fatalf("%d jobs, and the human reads\n%s", len(g.f.jobs), out.String())
+	}
+	later(4)
+	v := g.want(id, "running", "plan=review")
+	g.under(1)
+	if v.Stamp == nil || v.Stamp.State != stampOff || !strings.Contains(v.Stamp.Error, "the store is locked") {
+		t.Fatalf("the human is not told why: %+v", v.Stamp)
+	}
+	// It answers again, and what the human does next is a reason to ask.
+	s.down = false
+	g.ask(`{"op":"approve","id":1}`)
+	later(3)
+	if g.want(id, "running", "dig/1/hole=ready"); len(s.plans) != 1 || s.ends != 1 {
+		t.Fatalf("%d requests, ended %d times", len(s.plans), s.ends)
+	}
 }
 
 // A step the worker cannot run now is asked about again before it starts, and else goes its own way.
@@ -459,6 +496,23 @@ func TestTheHumanEndsIt(t *testing.T) {
 			t.Fatalf("%+v, %+v", v.Stamp, s.last())
 		}
 	})
+}
+
+// Turning the setting off also ends the approval that a failed run keeps for its retry.
+func TestTurnedOffAfterAFailure(t *testing.T) {
+	g, s := stampRig(t, func(int, string, string) (string, string) { return "failed", "no luck" })
+	g.ask(`{"op":"create","start":true,"definition":{"name":"w","title":"W","steps":[{"id":"a","prompt":"p"}]}}`)
+	g.turns(2)
+	s.approve()
+	g.turns(5)
+	if g.want(1, "failed"); s.last().State != stampActive {
+		t.Fatalf("a failed run keeps it: %+v", s.last())
+	}
+	g.setting(false)
+	g.turns(2)
+	if v := g.want(1, "failed"); v.Stamp != nil || s.last().State != "ended" {
+		t.Fatalf("%+v, at the worker %+v", v.Stamp, s.last())
+	}
 }
 
 // The answer to a question comes after the human stopped the run: what it brought is taken back.

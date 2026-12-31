@@ -765,7 +765,9 @@ func (e *engine) each(fn func(*Run)) error {
 			e.log("%v", err)
 			continue
 		}
-		idle := func() bool { return r.ended() && len(r.Cancels) == 0 && r.Unstamp == 0 }
+		idle := func() bool {
+			return r.ended() && len(r.Cancels) == 0 && r.Unstamp == 0 && (e.c.Gates.RunStamp || !r.Stamp.live()) // turned off: settle gives it up
+		}
 		if r.Status == runDraft || (idle() && r.Papers == "") {
 			e.hush(id, info.ModTime())
 			continue

@@ -24,6 +24,7 @@ type RunStamp struct {
 	Until   string            `json:"until,omitempty"`
 	MaxJobs int               `json:"max_jobs,omitempty"`
 	Asked   string            `json:"asked_at,omitempty"`
+	Tries   int               `json:"tries,omitempty"` // questions in a row that found no answer
 	Doubt   string            `json:"doubt,omitempty"` // why the worker refused a job under it: look before the next one
 	Error   string            `json:"error,omitempty"`
 }
@@ -34,6 +35,11 @@ const (
 	stampNone    = "none"    // no job of this run waits for a stamp
 	stampOff     = "off"     // the worker gives none, so every job asks for itself
 )
+
+// stampTries is how often, 15 seconds apart, the engine asks a worker that does
+// not answer. Then jobs ask for themselves, and one that cannot says why, as
+// without the setting.
+const stampTries = 8
 
 // live reports whether the worker may still hold it.
 func (x *RunStamp) live() bool {
@@ -294,6 +300,11 @@ func (e *engine) stamped(r *Run, o *stampSaid) {
 		off(o.err.Error())
 	case o.err != nil:
 		x.Error = line(o.err.Error(), 500) // the steps wait, and it is asked again in a moment
+		if q.plan != "" {
+			if x.Tries++; x.Tries >= stampTries {
+				off(x.Error)
+			}
+		}
 	case o.stamp == nil:
 		if x.ID != 0 {
 			r.unstamp()
@@ -312,7 +323,7 @@ func (e *engine) stamped(r *Run, o *stampSaid) {
 	default:
 		x.ID, x.State, x.Until, x.MaxJobs, x.Error = o.stamp.ID, o.stamp.State, o.stamp.Until, o.stamp.MaxJobs, ""
 		if q.plan != "" { // a mere look answers no doubt
-			x.Cover, x.Asked, x.Doubt = o.cover, now(), ""
+			x.Cover, x.Asked, x.Doubt, x.Tries = o.cover, now(), "", 0
 		}
 	}
 }

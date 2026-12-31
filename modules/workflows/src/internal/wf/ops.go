@@ -697,8 +697,8 @@ type runHead struct {
 func (r *Run) head(words bool) runHead {
 	h := runHead{r.ID, r.Title, r.Definition.Name, r.Definition.Project != nil, r.Status, r.Error, r.Dir, r.CreatedBy, r.Created, r.Started, r.Finished, r.Changed,
 		0, len(r.Definition.Steps), r.Jobs, r.Budget, r.waits()}
-	if !words && r.Status == runStopped {
-		h.Error = "" // why it was stopped is the human's note
+	if !words && (r.Status == runStopped || (r.Status == runPaused && r.Jobs < r.Budget)) {
+		h.Error = "" // why it was stopped, or its approval refused, is the human's note
 	}
 	for _, s := range r.Definition.Steps {
 		if r.Steps[s.ID].final() {
@@ -781,6 +781,11 @@ type coordView struct {
 // only; anyone else sees the states.
 func (r *Run) view(words bool) runView {
 	v := runView{runHead: r.head(words), Steps: []stepView{}, Stamp: r.Stamp, Papers: r.Papers, PapersError: r.PapersErr}
+	if !words && r.Stamp != nil { // the human's reason may stand in what the worker said
+		x := *r.Stamp
+		x.Error, x.Doubt = "", ""
+		v.Stamp = &x
+	}
 	if words {
 		v.Inputs, v.Agents, v.Output, v.Decisions = r.Inputs, r.Agents, r.Output, r.Decisions
 		if r.Status == runDraft {

@@ -926,6 +926,10 @@ func (e *engine) looked(r *Run, o *outcome) bool {
 		return true
 	}
 	s := r.Definition.find(o.step)
+	if o.err == nil && o.job.State == "failed" && o.job.Limit && st.Limited < e.c.Limits.UsageTries {
+		e.limited(r, s, st, o)
+		return true
+	}
 	if why != "" && st.Job.From != 0 && o.job.State != "cancelled" {
 		e.lost(r, s, st, o.step, why)
 		return true
@@ -958,7 +962,7 @@ func (e *engine) looked(r *Run, o *outcome) bool {
 	}
 	st.Value, st.Report = v, cut(strings.TrimSpace(o.answer), e.c.Limits.ValueMaxBytes)
 	st.Job.State = "done"
-	st.Error, st.Remarks, st.Whole, st.Finished = "", "", false, now()
+	st.Error, st.Remarks, st.Whole, st.Limited, st.Finished = "", "", false, 0, now()
 	last := *st.Job
 	st.Job = nil
 	if last.Agent != "" {
@@ -976,6 +980,30 @@ func (e *engine) looked(r *Run, o *outcome) bool {
 		}
 	}
 	return true
+}
+
+// usageWait is the wait after a usage limit that names no time to come.
+const usageWait = 30 * time.Minute
+
+// limited puts a step that a usage limit stopped back in its place: that is no
+// fault of the work, so it starts again by itself once the limit resets, under
+// the same approval of the run, or asks for its own stamp like any job.
+func (e *engine) limited(r *Run, s *Step, st *StepState, o *outcome) {
+	at, err := time.Parse(time.RFC3339, o.job.Until)
+	if err != nil || time.Until(at) < -15*time.Minute {
+		at = time.Now().Add(usageWait)
+	}
+	at = at.Add(time.Minute) // the reset is given to the minute
+	if st.Job.From != 0 {
+		st.Talk = &Talk{st.Job.Module, st.Job.ID} // the stopped job is the latest turn of it
+	}
+	st.Job, st.Status = nil, stReady
+	st.Limited++
+	st.NotUntil = at.UTC().Format(time.RFC3339)
+	st.Error = line(e.t("limited", "{time}", at.Local().Format("2006-01-02 15:04"), "{why}", o.job.Error), 1000)
+	ev := newEvent(r, "limited", o.step, "Waits for a usage limit: "+r.Title+", "+s.title())
+	ev.Payload["until"] = st.NotUntil
+	e.events = append(e.events, ev)
 }
 
 // flush records the events and tells the human, outside of the lock.

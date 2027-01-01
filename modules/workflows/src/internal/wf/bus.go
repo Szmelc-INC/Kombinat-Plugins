@@ -144,6 +144,8 @@ type jobView struct {
 	Job      int64  `json:"job"` // the worker's job behind a dispatch
 	Approval int64  `json:"approval"`
 	Error    string `json:"error"`
+	Limit    bool   `json:"limit"`       // a usage limit of the agent's service stopped it
+	Until    string `json:"limit_until"` // when that resets, "" = not said
 	Unstamp  bool   `json:"stamp_ended"` // cancelled before it started: the approval of its run ended
 }
 

@@ -34,6 +34,9 @@ prompt_max_bytes = 12000
 value_max_bytes = 16000
 # integer 1-1000 — drafts made by agents that may wait for the human at once.
 max_drafts = 50
+# integer 0-50 — how often in a row a step that a usage limit stopped starts again by itself, a minute after the reset (or
+# half an hour later when none was named). Each start counts as a job of the run. 0 = it waits for the human as failed.
+usage_tries = 20
 
 [project]
 # string, one folder name — where a project keeps its papers, inside its directory.

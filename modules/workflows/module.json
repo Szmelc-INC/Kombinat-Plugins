@@ -1,7 +1,7 @@
 {
   "name": "workflows",
   "display_name": "Workflows",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Runs workflows written as data: agent steps, checks, bounded loops and human gates, up to whole projects in stages the human accepts one by one; agents run as jobs of the worker, under its limits and stamps.",
   "depends": [],
   "provides": {
@@ -37,6 +37,7 @@
       "workflows.started",
       "workflows.job",
       "workflows.step",
+      "workflows.limited",
       "workflows.waiting",
       "workflows.begun",
       "workflows.approved",
@@ -66,6 +67,7 @@
       "limits.prompt_max_bytes",
       "limits.value_max_bytes",
       "limits.max_drafts",
+      "limits.usage_tries",
       "project.folder",
       "keep.runs",
       "output.locale",

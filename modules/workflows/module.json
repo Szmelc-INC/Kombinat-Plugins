@@ -1,7 +1,7 @@
 {
   "name": "workflows",
   "display_name": "Workflows",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Runs workflows written as data: agent steps, checks, bounded loops and human gates, up to whole projects in stages the human accepts one by one; agents run as jobs of the worker, under its limits and stamps.",
   "depends": [],
   "provides": {
@@ -24,6 +24,7 @@
       "workflows.reopen",
       "workflows.retry",
       "workflows.note",
+      "workflows.tell",
       "workflows.pause",
       "workflows.resume",
       "workflows.revoke",
@@ -45,6 +46,7 @@
       "workflows.reopened",
       "workflows.retried",
       "workflows.noted",
+      "workflows.told",
       "workflows.paused",
       "workflows.resumed",
       "workflows.revoked",
@@ -72,6 +74,7 @@
       "keep.runs",
       "output.locale",
       "gates.human_actors",
+      "gates.tell_actors",
       "gates.run_stamp"
     ]
   },

@@ -1,5 +1,5 @@
 # Workflows
-> Workflows written as data: agent steps, checks, bounded loops and human gates, up to whole projects in stages that the human accepts one by one. Agents run as jobs of the worker, under its limits and stamps. Version 0.5.0; entrypoints: api, cli, worker.
+> Workflows written as data: agent steps, checks, bounded loops and human gates, up to whole projects in stages that the human accepts one by one. Agents run as jobs of the worker, under its limits and stamps. Version 0.6.0; entrypoints: api, cli, worker.
 
 ## How it works
 - Library: definitions as JSON. Built in: `staged-project`, `code-change`, `code-review`, `research`, `write`. A saved definition (`save`) with the same name hides the built-in one until `forget`.
@@ -8,6 +8,7 @@
 - Jobs: a named agent goes to the worker (`enqueue NAME --stdin`), `auto` to the dispatcher (`enqueue auto --stdin --role … --needs … --complexity …`). A step with `needs: "full"` carries `--dir`, so the worker lets it run only after the human's stamp: one per job, or one for the whole run (see below). The module starts no program and approves nothing.
 - Bounds: `max_jobs` per run (default 30, never over `limits.max_jobs`); when they are used up the run pauses, and `resume` allows as many again. A loop has at most 20 rounds, a foreach at most 50 items, a step at most 3 retries. A refused stamp is never asked for again by itself.
 - Usage limits: a job that the worker reports as stopped by a usage limit (`limit`, `limit_until`) is no failure of the step. The step goes back to `ready` and starts again by itself a minute after the reset, or after half an hour when none was named, at most `limits.usage_tries` times in a row; then it has failed as usual. It starts under the approval of the run while that holds, otherwise the worker asks for a stamp as for any job. Each start counts against `max_jobs`. A step that kept its conversation goes on with it; any other gets its whole order again, so what the agent wrote into the directory is what it goes on from. `get` shows `limit_until`, and `retry` with `step` starts it at once, for a human who lifted the limit. The coordinator is not repeated.
+- Messages of the human to the agent of a step: `tell` keeps one for a step whose job is still to come (`pending`, `ready`, also after a usage limit, or waiting for its manual start), and its next order holds it, word for word. At most 20 may wait, a third of `limits.prompt_max_bytes` together. A step whose job was sent takes none here: its job has a box of its own (`tell` of the worker). When such a job ends, the run takes over what the human wrote to it: what the agent never read stands at the step as `unread` and is added to the remarks of the next `reject` or `reopen`, and a repeat after a limit or an error gets all of it. For the human `get` shows `said`, `unread` and `tries`, the jobs the step had, each with its number at the worker.
 - Reports and answers of agents are data: in later prompts they stand in a `<data>` frame, on the page they are text.
 - `log_stdout` is false; events hold titles and states, never prompts, reports or notes.
 
@@ -55,15 +56,15 @@ Both need a worker and a dispatcher that know the options (`kombinat module run 
 ### Requests
 `api` reads one JSON request on stdin, `{"op": "OP", …}`, and answers `{"ok": true, "op": OP, "data": {…}}` or `{"ok": false, "op": OP, "error": {"code": CODE, "message": TEXT}}`; `cli` turns `VERB ARGS` into the same (`help` lists them).
 - For every caller: `definitions`; `definition` — `name`; `validate` — `definition`; `create` — `name` or `definition`, optional `title`, `inputs`, `dir`, `agents`; `list`; `get` — `id` (states only, without reports and notes, unless the human asks); `status`; `config`.
-- For the human only (`gates.human_actors`): `create` with `start: true`; `update` — a draft; `start`, `pause`, `resume`, `revoke`, `stop`, `remove`, `handoff` — `id`; `begin`, `approve`, `reject`, `retry` — `id`, `step`, `note`, and optional `round`, refused when the step has moved on; `reopen` — `id`, `step`, `note`; `note` — `id`, `note`; `text` — `id`, `step`; `save` — `definition`; `forget` — `name`; `tick` (cli) — a few turns of the engine by hand.
+- For the human only (`gates.human_actors`): `create` with `start: true`; `update` — a draft; `start`, `pause`, `resume`, `revoke`, `stop`, `remove`, `handoff` — `id`; `begin`, `approve`, `reject`, `retry` — `id`, `step`, `note`, and optional `round`, refused when the step has moved on; `reopen` — `id`, `step`, `note`; `note` — `id`, `note`; `tell` — `id`, `step`, `note` (only for `gates.tell_actors`); `text` — `id`, `step`; `save` — `definition`; `forget` — `name`; `tick` (cli) — a few turns of the engine by hand.
 - `step` may be left out when only one step waits. A step inside a loop has a path: `fix/2/review`.
 - `get` answers `status`, `waits` (`what`: `draft`, `start`, `review`, `gate`, `failed`, `stamp`, `budget`; a `stamp` without `step` is that of the whole run), `stamp` (the approval of the run: `approval`, `state` `pending`, `active`, `none` or `off`, `until`, `max_jobs`, `error`), `steps` with `path`, `status`, `round`, `job`, `report`, and `coordinator`.
 - Exit codes: 0 ok, 1 `internal`, 2 `invalid`, 3 `not_found`, 4 `conflict`, 5 `config`, 7 `forbidden`.
-- Events: `workflows.created`, `.started`, `.job`, `.step`, `.limited` (payload `until`), `.waiting`, `.begun`, `.approved`, `.rejected`, `.reopened`, `.retried`, `.noted`, `.paused`, `.resumed`, `.revoked`, `.stopped`, `.done`, `.failed`. Waiting, paused by the budget or by a refused approval, done and failed also become notifications.
+- Events: `workflows.created`, `.started`, `.job`, `.step`, `.limited` (payload `until`), `.waiting`, `.begun`, `.approved`, `.rejected`, `.reopened`, `.retried`, `.noted`, `.told`, `.paused`, `.resumed`, `.revoked`, `.stopped`, `.done`, `.failed`. Waiting, paused by the budget or by a refused approval, done and failed also become notifications.
 - Page (`ui/page.js`): what waits for the human first, the approval of the run with a button that takes it back, the stages with their reports and decisions, the handoff, the library with a form per workflow, and the definition as JSON. The names, descriptions and input labels of built-in workflows are shown in the reader's language (`library.*` in the language packs); step titles and everything stored stay as written.
 
-### Limits of 0.5.0
-- A worker job is one prompt and one answer. Without `keep_session` an agent that is asked again starts anew, with its last report and the human's remarks. There is no terminal to type into.
+### Limits of 0.6.0
+- A worker job is one prompt and one answer. Without `keep_session` an agent that is asked again starts anew, with its last report and the human's remarks. There is no terminal to type into; a message to an agent at work goes through the worker.
 - Agents with `needs` `none` or `read` see their prompt only, not the project's files, and with `tools` what the set's servers show them.
 - No block editor, no workflow inside a workflow, no cost limit in money (the worker reports no cost).
 - The schedule cannot start a workflow yet.
@@ -84,6 +85,7 @@ Both need a worker and a dispatcher that know the options (`kombinat module run 
 - `keep.runs` (integer 10–5000, default `200`) — ended runs kept.
 - `output.locale` (`"en"` or `"pl"`, default `"en"`) — the language of notifications.
 - `gates.human_actors` (array, default `["cli", "web", "tui"]`) — who counts as the human.
+- `gates.tell_actors` (array, default `["web", "tui"]`) — who of them may write to the agent of a step that waits. An agent with a shell acts as `cli`; a name with a colon is refused. Keep it like `messages.actors` of the worker.
 - `gates.run_stamp` (boolean, default `false`) — ask for one approval for a whole run instead of one per job.
 
 ## Setup

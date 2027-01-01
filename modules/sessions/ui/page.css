@@ -104,6 +104,9 @@ main:has(.ses) .head { position: absolute; width: 1px; height: 1px; overflow: hi
 /* Writing: the box at the bottom, or why this conversation is only to be read. */
 .ses-sending { display: flex; flex-direction: column; gap: .4rem; margin-top: 1rem; }
 .ses-state { align-self: flex-end; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: 0; font: 12px/1.6 var(--font); color: var(--sec); }
+.ses-letter { align-self: flex-end; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .3rem .8rem; max-width: min(48rem, 86%); padding: .45rem .8rem; font: 12px/1.6 var(--font); color: var(--sec); border: 1px dashed var(--line-3); border-radius: 10px; }
+.ses-letter p { flex: 1 1 100%; margin: 0; max-width: none; max-height: 9rem; overflow: auto; font: .95rem/1.5 var(--font-body); color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ses-letter[data-state=unread] { border-color: var(--ex-t); }
 .ses-compose-box:empty { display: none; }
 .ses-compose-box { border-top: 1px solid var(--line); background: var(--surface); padding: .7rem max(1.5rem, calc((100% - 60rem) / 2)) .9rem; }
 .ses-compose { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: .4rem .7rem; }

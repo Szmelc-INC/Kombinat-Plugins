@@ -53,24 +53,27 @@ const (
 
 // StepState is one execution of one step.
 type StepState struct {
-	Status   string `json:"status"`
-	Round    int    `json:"round,omitempty"`   // times the agent was asked, or the round of a loop
-	Attempt  int    `json:"attempt,omitempty"` // technical retries in this round
-	Items    []any  `json:"items,omitempty"`   // of a foreach
-	Job      *Job   `json:"job,omitempty"`
-	Probe    string `json:"probe,omitempty"`   // of a checking step: tells its answer from one that came too late
-	Value    any    `json:"value,omitempty"`   // the answer as later steps read it
-	Report   string `json:"report,omitempty"`  // the answer, or a gate's message, as text
-	Note     string `json:"note,omitempty"`    // the human's words on the last decision
-	Remarks  string `json:"remarks,omitempty"` // what the next round is told
-	Error    string `json:"error,omitempty"`
-	NotUntil string `json:"not_until,omitempty"` // a refused start is tried again then
-	Limited  int    `json:"limited,omitempty"`   // usage limits in a row that stopped it
-	Started  string `json:"started_at,omitempty"`
-	Finished string `json:"finished_at,omitempty"`
-	By       string `json:"agent,omitempty"` // who answered last
-	Talk     *Talk  `json:"talk,omitempty"`  // the conversation the next round goes on with
-	Whole    bool   `json:"whole,omitempty"` // what the step reads has changed: tell all of it again
+	Status   string   `json:"status"`
+	Round    int      `json:"round,omitempty"`   // times the agent was asked, or the round of a loop
+	Attempt  int      `json:"attempt,omitempty"` // technical retries in this round
+	Items    []any    `json:"items,omitempty"`   // of a foreach
+	Job      *Job     `json:"job,omitempty"`
+	Probe    string   `json:"probe,omitempty"`   // of a checking step: tells its answer from one that came too late
+	Value    any      `json:"value,omitempty"`   // the answer as later steps read it
+	Report   string   `json:"report,omitempty"`  // the answer, or a gate's message, as text
+	Note     string   `json:"note,omitempty"`    // the human's words on the last decision
+	Remarks  string   `json:"remarks,omitempty"` // what the next round is told
+	Error    string   `json:"error,omitempty"`
+	NotUntil string   `json:"not_until,omitempty"` // a refused start is tried again then
+	Limited  int      `json:"limited,omitempty"`   // usage limits in a row that stopped it
+	Started  string   `json:"started_at,omitempty"`
+	Finished string   `json:"finished_at,omitempty"`
+	By       string   `json:"agent,omitempty"`  // who answered last
+	Said     []Said   `json:"said,omitempty"`   // what the human wrote while it waited
+	Unread   []string `json:"unread,omitempty"` // what they wrote to its last job and the agent never read
+	Tries    []Try    `json:"tries,omitempty"`  // its jobs that ended, oldest first
+	Talk     *Talk    `json:"talk,omitempty"`   // the conversation the next round goes on with
+	Whole    bool     `json:"whole,omitempty"`  // what the step reads has changed: tell all of it again
 }
 
 func (s *StepState) final() bool { return s != nil && (s.Status == stDone || s.Status == stSkipped) }

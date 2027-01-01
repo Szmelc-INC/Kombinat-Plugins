@@ -1,6 +1,7 @@
 package ses
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -284,6 +285,23 @@ func TestLocalDir(t *testing.T) {
 	} {
 		if got := localDir(c.host, c.dir, mnt); got != c.want {
 			t.Errorf("localDir(%q, %q) = %q, want %q", c.host, c.dir, got, c.want)
+		}
+	}
+}
+
+func TestHandedOverMessage(t *testing.T) {
+	line := func(text string) []byte {
+		b, _ := json.Marshal(map[string]any{"type": "attachment", "timestamp": "2027-01-01T10:00:00Z",
+			"attachment": map[string]any{"type": "hook_additional_context", "content": []string{text}}})
+		return b
+	}
+	es := entries(line("--- message from the human, ab12 ---\nUse larch.\n\n<b>not pine</b>\n\n--- end of the message, ab12 ---"), 7)
+	if len(es) != 1 || es[0].Kind != "user" || es[0].Text != "Use larch.\n\n<b>not pine</b>" || es[0].Offset != 7 {
+		t.Fatalf("a message handed over while the agent worked: %+v", es)
+	}
+	for _, other := range []string{"a note of the human's own hook", "--- message from the human, ab12 ---\nx\n--- end of the message, ffff ---"} {
+		if es := entries(line(other), 0); len(es) != 0 {
+			t.Fatalf("shown as the human's: %+v", es)
 		}
 	}
 }

@@ -3,9 +3,10 @@
 import assert from 'node:assert/strict';
 import { context, settle, timers, toasts, h } from './dom.mjs';
 
-const { default: mount, turnsOf } = await import(process.argv[2]);
+const { default: mount, reader, turnsOf } = await import(process.argv[2]);
 let jobs = [];
 let enqueue = null; // answers the next message
+let tell = null; // answers the next message to a job that is not over
 const calls = [];
 const past = ['s1', 's2'].map((id) => ({ id, title: 'Talk ' + id, status: 'history', project: 'p', dir: '/p', kind: 'history', live: false }));
 const api = async ({ op }) => ({ list: { sessions: [], lost: [] }, history: { sessions: past }, page: { entries: [], start: 0, end: 0, more: false } })[op];
@@ -13,6 +14,7 @@ const fine = (doc) => ({ status: 'ok', exit_code: 0, stdout: JSON.stringify(doc)
 const call = async (module, _json, cmd, ...args) => {
   assert.equal(module, 'worker');
   if (cmd === 'enqueue') { calls.push(args); return enqueue(); }
+  if (cmd === 'tell') { calls.push(args); return tell(); }
   return fine(cmd === 'list' ? jobs : cmd === 'show' ? jobs.find((j) => j.id === Number(args[0])) : { agents: [], workdir: {} });
 };
 const root = h('div');
@@ -134,6 +136,59 @@ assert.equal(box().querySelector('textarea'), kept, 'a refresh leaves the text a
 jobs = [job(1, 'cli', ok)];
 await refresh();
 assert.equal(form().querySelector('textarea').value, 'Still here', 'and gives it back when the box opens again');
+
+// ---- a job that is not over: the same box reaches its agent, also one of a workflow, when the worker says so
+const lines = () => root.querySelectorAll('div.ses-letter').map((x) => `${x.dataset.state}:${x.querySelector('p').textContent}`);
+const busy = (state, takes, more = {}) => job(9, 'module:workflows', no('requester'), { state, takes, messages: [], ...more });
+const now = { ok: true, when: 'now', max_bytes: 20 };
+await show(busy('queued', { ok: true, when: 'start', max_bytes: 20 }, { started_at: undefined }));
+assert.match(box().textContent, /ui\.tell\.start/, 'it waits: with its prompt');
+type('Typed while it waited');
+jobs = [busy('running', now)];
+await refresh();
+assert.match(box().textContent, /ui\.tell\.now/, 'it works: into the work');
+assert.equal(form().querySelector('textarea').value, 'Typed while it waited', 'the text lives through the change');
+type('Use larch');
+const count = calls.length;
+tell = async () => fine({ job: 9, message: { id: 1, state: 'sent', text: 'Use larch' }, when: 'now' });
+await form().fire('submit');
+assert.equal(calls.length, count + 1);
+assert.deepEqual(calls.at(-1), ['9', '--stdin', { stdin: 'Use larch' }], 'to that job, and no new one');
+assert.deepEqual([lines(), form().querySelector('textarea').value], [['sent:Use larch'], '']);
+jobs = [busy('running', now, { messages: [{ id: 1, state: 'read', text: 'Use larch' }, { id: 2, state: 'sent', text: 'And <b>oil</b> it' }] })];
+await refresh();
+assert.deepEqual(lines(), ['read:Use larch', 'sent:And <b>oil</b> it']);
+type('x'.repeat(21));
+await form().fire('submit');
+assert.match(toasts.pop(), /^ui\.tell\.long\{"max":20\}$/);
+// it ended first: nothing is lost, neither what is typed nor what the agent never got
+type('Too late');
+tell = async () => { jobs = [job(9, 'web', ok, { messages: jobs[0].messages.map((m) => ({ ...m, state: m.id === 1 ? 'read' : 'unread' })) })]; return { status: 'error', exit_code: 4, stdout: '', stderr: 'worker: job 9 takes no message: it has ended' }; };
+await form().fire('submit');
+assert.equal(toasts.pop(), 'ui.tell.late');
+await refresh();
+assert.deepEqual(lines(), ['unread:And <b>oil</b> it'], 'only what the agent never got stays');
+assert.match(box().textContent, /ui\.send\.how/, 'the box now goes on with the conversation');
+await root.querySelector('div.ses-letter').querySelector('button').fire('click');
+assert.equal(form().querySelector('textarea').value, 'Too late\n\nAnd <b>oil</b> it');
+// where the worker takes none, the page says why
+for (const why of ['actor', 'off', 'full', 'stopping', 'starting', 'settings', 'agent']) {
+  await show(busy('running', no(why), { requested_by: 'web' }));
+  assert.equal(form(), null);
+  assert.match(box().textContent, new RegExp('ui\\.tell\\.no\\.' + why));
+}
+
+// ---- the reader alone, as the web panel takes it for a step: orders bear no human's name, what was told does
+const shelf = h('div');
+const book = reader(context({ api: async (q) => (q.after === undefined ? { entries: [{ kind: 'user', text: 'Order' }, { kind: 'agent', text: '<i>x</i>' }], start: 0, end: 5, more: false }
+  : { entries: [{ kind: 'user', text: 'Mine', told: true }], start: 5, end: 9, more: false }) }), shelf, { orders: true });
+await book.open('s9');
+assert.match(shelf.textContent, /who\.order.*Order.*<i>x<\/i>/);
+assert.equal(await book.follow(), true);
+assert.match(shelf.textContent, /who\.user.*Mine/);
+assert.equal(book.end(), 9);
+book.stop();
+assert.equal(await book.follow(), false, 'closed, it asks no more');
 
 assert.equal(turnsOf(jobs, 'another'), null);
 process.exit(0);

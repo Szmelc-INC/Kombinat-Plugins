@@ -497,7 +497,7 @@ func (e *engine) sends(r *Run) []send {
 		}
 		// The next stage reads what the coordinator wrote about the last one; a
 		// repeat the human asked for does not wait.
-		if r.Coord.busy() && st.Remarks == "" {
+		if r.Coord.busy() && st.fresh() {
 			return
 		}
 		if !e.allowed(r) {
@@ -537,6 +537,7 @@ func (e *engine) begin(r *Run, st *StepState, s *Step, p, title, prompt string, 
 	if st.Talk != nil {
 		st.Job.From = st.Talk.ID
 	}
+	st.told(st.Job.Token)
 	st.Status = stSending
 	r.Jobs++
 	e.fresh[st.Job.Token] = true
@@ -838,6 +839,9 @@ func (e *engine) sent(r *Run, o *outcome) {
 		return
 	}
 	s, coord := r.Definition.find(o.send.step), o.send.step == coordPath
+	if o.err != nil && !unknown {
+		st.untold()
+	}
 	switch {
 	case o.err == nil:
 		st.Error, st.NotUntil = "", ""
@@ -898,6 +902,8 @@ func (e *engine) looked(r *Run, o *outcome) bool {
 	if o.err == nil && o.job.State == "cancelled" && o.job.Unstamp && st.Job.Stamp != 0 {
 		// It never ran: the approval of the run ended first.
 		e.doubt(r, st.Job.Stamp, o.job.Error)
+		st.carry(e.c, o.job.Messages, false) // none was read: it never ran
+		st.untold()
 		r.back(st, o.step == coordPath)
 		return true
 	}
@@ -926,11 +932,16 @@ func (e *engine) looked(r *Run, o *outcome) bool {
 		return true
 	}
 	s := r.Definition.find(o.step)
+	if o.err == nil {
+		r.note(o.step, st, o.job)
+	}
 	if o.err == nil && o.job.State == "failed" && o.job.Limit && st.Limited < e.c.Limits.UsageTries {
+		st.carry(e.c, o.job.Messages, st.Job.From != 0)
 		e.limited(r, s, st, o)
 		return true
 	}
 	if why != "" && st.Job.From != 0 && o.job.State != "cancelled" {
+		st.carry(e.c, o.job.Messages, false)
 		e.lost(r, s, st, o.step, why)
 		return true
 	}
@@ -946,6 +957,7 @@ func (e *engine) looked(r *Run, o *outcome) bool {
 		}
 	}
 	if why != "" {
+		st.carry(e.c, o.job.Messages, st.Talk != nil)
 		// A refused stamp is the human's no: it is never tried again by itself.
 		if o.job.State != "cancelled" && st.Attempt < s.Retries {
 			st.Attempt++
@@ -963,6 +975,7 @@ func (e *engine) looked(r *Run, o *outcome) bool {
 	st.Value, st.Report = v, cut(strings.TrimSpace(o.answer), e.c.Limits.ValueMaxBytes)
 	st.Job.State = "done"
 	st.Error, st.Remarks, st.Whole, st.Limited, st.Finished = "", "", false, 0, now()
+	st.Unread = unread(o.job.Messages)
 	last := *st.Job
 	st.Job = nil
 	if last.Agent != "" {

@@ -136,17 +136,18 @@ func (r result) refusal(module string) error {
 
 // jobView is what the worker and the dispatcher say about a job.
 type jobView struct {
-	Module   string `json:"-"`
-	ID       int64  `json:"id"`
-	Title    string `json:"title"`
-	State    string `json:"state"`
-	Agent    string `json:"agent"`
-	Job      int64  `json:"job"` // the worker's job behind a dispatch
-	Approval int64  `json:"approval"`
-	Error    string `json:"error"`
-	Limit    bool   `json:"limit"`       // a usage limit of the agent's service stopped it
-	Until    string `json:"limit_until"` // when that resets, "" = not said
-	Unstamp  bool   `json:"stamp_ended"` // cancelled before it started: the approval of its run ended
+	Module   string    `json:"-"`
+	ID       int64     `json:"id"`
+	Title    string    `json:"title"`
+	State    string    `json:"state"`
+	Agent    string    `json:"agent"`
+	Job      int64     `json:"job"` // the worker's job behind a dispatch
+	Approval int64     `json:"approval"`
+	Error    string    `json:"error"`
+	Limit    bool      `json:"limit"`       // a usage limit of the agent's service stopped it
+	Until    string    `json:"limit_until"` // when that resets, "" = not said
+	Messages []message `json:"messages"`
+	Unstamp  bool      `json:"stamp_ended"` // cancelled before it started: the approval of its run ended
 }
 
 func readJob(module, raw string) (jobView, error) {
@@ -261,6 +262,14 @@ func (b *bus) look(ctx context.Context, c Config, j jobView) (jobView, string, e
 	v, err := readJob(j.Module, res.Stdout)
 	if err != nil {
 		return j, "", err
+	}
+	if j.Module != c.Modules.Worker && v.Job != 0 && slices.Contains([]string{"done", "failed", "cancelled"}, v.State) {
+		// The messages lie with the worker's job behind the dispatch; one without them is no error.
+		if res, err := b.run(ctx, c.Modules.Worker, []string{"--json", "messages", strconv.FormatInt(v.Job, 10)}, ""); err == nil && res.ExitCode == 0 {
+			_ = json.Unmarshal([]byte(res.Stdout), &struct {
+				Messages *[]message `json:"messages"`
+			}{&v.Messages})
+		}
 	}
 	if v.State != "done" {
 		return v, "", nil

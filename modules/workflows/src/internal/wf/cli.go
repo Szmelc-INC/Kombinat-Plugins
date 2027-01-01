@@ -26,6 +26,7 @@ const help = `workflows — agent steps, loops, checks and human gates as defini
   reopen RUN STEP --note T       send an accepted stage back; later ones are done again
   retry RUN [STEP] [--note T]    try what failed again
   note RUN --note T              a note for the whole project, kept word for word
+  tell RUN STEP --note T         write to the agent of a step that has not started yet (gates.tell_actors)
   pause | resume | stop | remove RUN
   revoke RUN                     take back the one approval of the whole run, and pause it
   handoff RUN | text RUN STEP    the project's handoff; a whole report
@@ -162,7 +163,7 @@ func parse(args []string, in io.Reader) (request, error) {
 		}
 		q.Definition = source
 		return q, take(0, 0)
-	case "get", "start", "begin", "approve", "reject", "reopen", "retry", "note", "pause", "resume", "revoke", "stop", "remove", "handoff", "text":
+	case "get", "start", "begin", "approve", "reject", "reopen", "retry", "tell", "note", "pause", "resume", "revoke", "stop", "remove", "handoff", "text":
 		if err := take(1, 2); err != nil {
 			return q, err
 		}

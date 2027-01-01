@@ -14,6 +14,8 @@
 - Invariant: `stop`, `remove`, `revoke` and the end of a run take its approval back, and only a failed run keeps it, for its `retry`; until the worker has confirmed it, the engine repeats it, and `remove` refuses. A refused approval, or one that somebody took back, is asked for again only after the human's `resume`; check: `go test`.
 - Invariant: a step's `tools` is only the name of a set; the worker holds the sets, decides who may name one and asks for a stamp, for the job or for the whole run. No definition can carry a command or an address.
 - Invariant: only a step with `keep_session` keeps its conversation, and only that step goes on with it, in the same place of the same run.
+- Precondition: `tell` is refused with exit 7 for an actor outside `gates.tell_actors`, exit 4 for a step whose job was sent or that is over, and exit 2 for an empty message or too many of them.
+- Invariant: a message goes into the order of the step it was written to and of no other; what the agent of a job never read is kept until a next order holds it; check: `go test`.
 - Invariant: a round that cannot go on with its conversation waits for the human with the reason, whatever `on_fail` and `retries` say; only their `retry` starts a new one.
 - Invariant: a check with `assert` passes only on the verdict `true` of the assertions module; no answer, no module and an empty value count as `unknown`, which fails the step. No definition can carry a command there either.
 - Invariant: papers are written only inside the run's directory, in a folder made for that run, also when a link leads out.

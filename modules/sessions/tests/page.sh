@@ -13,7 +13,8 @@ want=$(
   grep -oE "'(ui|who|status|fact)\.[a-z_.]*[a-z]'" "$page" | tr -d "'" | grep -vxE 'ui\.(ops|opsbad)'
   printf 'ui.%s\n' talk files facts ops.{one,few,many,other} opsbad.{one,few,many,other} \
     job.{pending_approval,queued,running,"done",failed,cancelled}
-  printf 'who.%s\n' user agent
+  printf 'ui.tell.%s\n' now start sent "read" unread no.{actor,off,full,stopping,starting,settings,agent}
+  printf 'who.%s\n' user agent order
   printf 'status.%s\n' waiting failed working ready "done" history
   printf 'fact.%s\n' dir host id pid version started since prompt reason
 )

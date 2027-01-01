@@ -39,6 +39,7 @@ type Entry struct {
 	Detail   string    `json:"detail,omitempty"`
 	Command  bool      `json:"command,omitempty"`
 	Failed   bool      `json:"failed,omitempty"`
+	Told     bool      `json:"told,omitempty"` // the human wrote it while the agent worked
 	Pictures []Picture `json:"pictures,omitempty"`
 }
 
@@ -117,6 +118,32 @@ func humanText(s string) string {
 	return strings.TrimSpace(pasteTags.ReplaceAllString(s, ""))
 }
 
+// What the human writes to a job of the worker while it works reaches the agent through a hook of
+// the fleet's claude adapter, between two lines with a mark of that run (claude-inbox.sh).
+const (
+	handoverHead = "--- message from the human, "
+	handoverTail = "--- end of the message, "
+)
+
+// handedOver is what the human wrote in a hook's answer, or "" when the hook is another one.
+func handedOver(raw json.RawMessage) string {
+	var parts []string
+	if json.Unmarshal(raw, &parts) != nil {
+		return ""
+	}
+	var said []string
+	for _, p := range parts {
+		head, rest, ok := strings.Cut(strings.TrimSpace(p), "\n")
+		if !ok || !strings.HasPrefix(head, handoverHead) {
+			continue
+		}
+		if text, ok := strings.CutSuffix(rest, handoverTail+strings.TrimPrefix(head, handoverHead)); ok {
+			said = append(said, strings.TrimSpace(text))
+		}
+	}
+	return strings.Join(said, "\n\n")
+}
+
 type row struct {
 	Type      string `json:"type"`
 	Timestamp text   `json:"timestamp"`
@@ -130,6 +157,8 @@ type row struct {
 		Type   text            `json:"type"`
 		Human  json.RawMessage `json:"humanTurn"`
 		Prompt text            `json:"prompt"`
+		// Content of a hook's answer: a list of texts.
+		Content json.RawMessage `json:"content"`
 	} `json:"attachment"`
 }
 
@@ -145,7 +174,7 @@ func shorten(e *Entry, s string, max int) {
 // keeps that cheap: copies of whole requests are the bulk of a big file.
 func entries(raw []byte, at int64) []Entry {
 	if bytes.HasPrefix(raw, []byte(`{"type":"api-request`)) || !(bytes.Contains(raw, []byte(`"type":"user"`)) ||
-		bytes.Contains(raw, []byte(`"type":"assistant"`)) || bytes.Contains(raw, []byte(`"queued_command"`))) {
+		bytes.Contains(raw, []byte(`"type":"assistant"`)) || bytes.Contains(raw, []byte(`"queued_command"`)) || bytes.Contains(raw, []byte(handoverHead))) {
 		return nil
 	}
 	var r row
@@ -155,6 +184,14 @@ func entries(raw []byte, at int64) []Entry {
 	base := Entry{At: string(r.Timestamp), Offset: at}
 	switch r.Type {
 	case "attachment": // typed while the agent was working
+		if r.Attachment.Type == "hook_additional_context" {
+			if t := handedOver(r.Attachment.Content); t != "" {
+				base.Kind, base.Told = "user", true
+				shorten(&base, t, textRunes)
+				return []Entry{base}
+			}
+			return nil
+		}
 		if r.Attachment.Type == "queued_command" && len(r.Attachment.Human) > 0 && string(r.Attachment.Human) != "false" && string(r.Attachment.Human) != "null" {
 			if t := humanText(string(r.Attachment.Prompt)); t != "" {
 				base.Kind = "user"

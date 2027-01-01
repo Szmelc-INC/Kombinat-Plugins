@@ -8,6 +8,7 @@
 - Invariant: every loop, foreach and retry has an upper bound that `validate` enforces.
 - Invariant: a job is written down before it is asked for, and looked for by its token before it is asked for again.
 - Invariant: a refused or cancelled job is never sent again without the human.
+- Invariant: a step starts again after a usage limit only when the worker says that one stopped the job, not before the reset, at most `limits.usage_tries` times in a row and within the run's budget; check: `go test`.
 - Invariant: a step in a directory always carries `--dir`, so the worker asks for a stamp, unless the human approved the whole run.
 - Invariant: with `gates.run_stamp` a run has at most one approval of its own, asked for from the same definition its jobs are built from, and a job names it only for the step it belongs to. This module never decides that a job is covered: the worker does, and a refused job was never sent, so it is not counted. Without the setting the worker hears nothing of it.
 - Invariant: `stop`, `remove`, `revoke` and the end of a run take its approval back, and only a failed run keeps it, for its `retry`; until the worker has confirmed it, the engine repeats it, and `remove` refuses. A refused approval, or one that somebody took back, is asked for again only after the human's `resume`; check: `go test`.

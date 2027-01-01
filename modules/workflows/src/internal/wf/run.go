@@ -65,6 +65,7 @@ type StepState struct {
 	Remarks  string `json:"remarks,omitempty"` // what the next round is told
 	Error    string `json:"error,omitempty"`
 	NotUntil string `json:"not_until,omitempty"` // a refused start is tried again then
+	Limited  int    `json:"limited,omitempty"`   // usage limits in a row that stopped it
 	Started  string `json:"started_at,omitempty"`
 	Finished string `json:"finished_at,omitempty"`
 	By       string `json:"agent,omitempty"` // who answered last

@@ -40,6 +40,8 @@ type Config struct {
 		PromptMaxBytes int `json:"prompt_max_bytes"`
 		ValueMaxBytes  int `json:"value_max_bytes"`
 		MaxDrafts      int `json:"max_drafts"`
+		// UsageTries: how often in a row a step starts again by itself after a usage limit; 0 = never.
+		UsageTries int `json:"usage_tries"`
 	} `json:"limits"`
 	Project struct {
 		Folder string `json:"folder"`
@@ -89,6 +91,7 @@ func loadConfig() (Config, error) {
 	c.Engine.RecheckSeconds = 30
 	c.Limits.MaxJobs, c.Limits.Parallel = 200, 4
 	c.Limits.PromptMaxBytes, c.Limits.ValueMaxBytes, c.Limits.MaxDrafts = 12000, 16000, 50
+	c.Limits.UsageTries = 20
 	c.Project.Folder = "_kombinat"
 	c.Keep.Runs = 200
 	c.Output.Locale = "en"
@@ -108,6 +111,7 @@ func loadConfig() (Config, error) {
 		{"limits.prompt_max_bytes", c.Limits.PromptMaxBytes, 2000, 60000},
 		{"limits.value_max_bytes", c.Limits.ValueMaxBytes, 1000, 60000},
 		{"limits.max_drafts", c.Limits.MaxDrafts, 1, 1000},
+		{"limits.usage_tries", c.Limits.UsageTries, 0, 50},
 		{"keep.runs", c.Keep.Runs, 10, 5000},
 	} {
 		if r.v < r.min || r.v > r.max {

@@ -887,3 +887,120 @@ func TestLibraryTexts(t *testing.T) {
 		}
 	}
 }
+
+// limit makes the last job one that a usage limit stopped.
+func (g *rig) limit(until string) {
+	j := g.f.jobs[len(g.f.jobs)-1]
+	j["state"], j["error"], j["limit"], j["limit_until"] = "failed", "You've hit your 5-hour limit", true, until
+}
+
+// reset lets the time of the limit come.
+func (g *rig) reset(id int64) {
+	g.t.Helper()
+	if err := g.e.each(func(r *Run) {
+		for _, st := range r.Steps {
+			if r.ID == id && st.NotUntil != "" {
+				st.NotUntil = soon(-1)
+			}
+		}
+	}); err != nil {
+		g.t.Fatal(err)
+	}
+}
+
+func TestUsageLimitGoesOnByItself(t *testing.T) {
+	state := "running"
+	g := newRig(t, func(int, string, string) (string, string) { return state, "ok" })
+	id := g.ask(`{"op":"create","start":true,"definition":{"name":"w","title":"W","steps":[{"id":"a","prompt":"p"},{"id":"b","prompt":"p"}]}}`).ID
+	g.turns(2)
+	until := soon(7200)
+	g.limit(until)
+	g.restart()
+	g.turns(4)
+	v := g.want(id, "running", "a=ready", "b=pending")
+	at, _ := time.Parse(time.RFC3339, v.Steps[0].Until)
+	reset, _ := time.Parse(time.RFC3339, until)
+	if len(g.f.jobs) != 1 || at.Sub(reset) != time.Minute || len(v.Waits) != 0 || v.Steps[0].Error == "" {
+		t.Fatalf("%d jobs, starts %s, limit %s: %+v", len(g.f.jobs), v.Steps[0].Until, until, v.Steps[0])
+	}
+	g.restart() // a restart neither forgets the wait nor cuts it short
+	g.turns(3)
+	if len(g.f.jobs) != 1 {
+		t.Fatal("started before the reset")
+	}
+	state = "done"
+	g.reset(id)
+	g.turns(6)
+	if v = g.want(id, "done"); v.Steps[0].Error != "" || len(g.f.jobs) != 3 || v.Jobs != 3 {
+		t.Fatalf("%d jobs, %d counted, error %q", len(g.f.jobs), v.Jobs, v.Steps[0].Error)
+	}
+}
+
+func TestUsageLimitHasAnEnd(t *testing.T) {
+	g := newRig(t, func(int, string, string) (string, string) { return "running", "" })
+	g.c.Limits.UsageTries = 2
+	g.restart()
+	id := g.ask(`{"op":"create","start":true,"definition":{"name":"w","title":"W","steps":[{"id":"a","prompt":"p"}]}}`).ID
+	for n := range 3 {
+		g.turns(2)
+		if len(g.f.jobs) != n+1 {
+			t.Fatalf("%d jobs after %d limits", len(g.f.jobs), n)
+		}
+		g.limit("") // names no time
+		g.restart()
+		g.turns(2)
+		if n < 2 {
+			v := g.want(id, "running", "a=ready")
+			if at, err := time.Parse(time.RFC3339, v.Steps[0].Until); err != nil || time.Until(at) < 29*time.Minute || time.Until(at) > 32*time.Minute {
+				t.Fatalf("starts %q", v.Steps[0].Until)
+			}
+			g.reset(id)
+		}
+	}
+	g.want(id, "failed", "a=failed")
+}
+
+func TestUsageLimitRetryAndStop(t *testing.T) {
+	g := newRig(t, func(int, string, string) (string, string) { return "running", "" })
+	id := g.ask(`{"op":"create","start":true,"definition":{"name":"w","title":"W","steps":[{"id":"a","prompt":"p"}]}}`).ID
+	g.turns(2)
+	g.limit(soon(7200))
+	g.restart()
+	g.turns(2)
+	g.ask(fmt.Sprintf(`{"op":"retry","id":%d,"step":"a"}`, id)) // the human lifted the limit
+	g.turns(2)
+	g.want(id, "running", "a=running")
+	if _, err := g.try(fmt.Sprintf(`{"op":"retry","id":%d,"step":"a"}`, id)); err == nil {
+		t.Fatal("a working step was sent again")
+	}
+	g.limit(soon(7200))
+	g.restart()
+	g.turns(2)
+	g.ask(fmt.Sprintf(`{"op":"stop","id":%d}`, id))
+	g.turns(3)
+	if g.want(id, "stopped"); len(g.f.jobs) != 2 {
+		t.Fatalf("%d jobs: a stopped run went on", len(g.f.jobs))
+	}
+}
+
+func TestUsageLimitKeepsTheConversation(t *testing.T) {
+	state := "done"
+	g := newRig(t, func(int, string, string) (string, string) { return state, "an answer" })
+	id := g.ask(kept("")).ID
+	g.turns(3)
+	state = "running"
+	g.ask(`{"op":"reject","id":1,"note":"a red roof"}`)
+	g.turns(2)
+	g.limit(soon(7200))
+	g.restart()
+	g.turns(2)
+	g.want(id, "running", "model=ready")
+	state = "done"
+	g.reset(id)
+	g.turns(3)
+	g.want(id, "running", "model=review")
+	a := g.f.args[2]
+	if i := slices.Index(a, "--continue"); i < 0 || a[i+1] != "2" || !strings.Contains(g.f.prompts[2], "a red roof") {
+		t.Fatalf("%v: %s", a, g.f.prompts[2])
+	}
+}

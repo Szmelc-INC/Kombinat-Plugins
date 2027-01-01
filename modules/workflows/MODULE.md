@@ -1,5 +1,5 @@
 # Workflows
-> Workflows written as data: agent steps, checks, bounded loops and human gates, up to whole projects in stages that the human accepts one by one. Agents run as jobs of the worker, under its limits and stamps. Version 0.4.1; entrypoints: api, cli, worker.
+> Workflows written as data: agent steps, checks, bounded loops and human gates, up to whole projects in stages that the human accepts one by one. Agents run as jobs of the worker, under its limits and stamps. Version 0.5.0; entrypoints: api, cli, worker.
 
 ## How it works
 - Library: definitions as JSON. Built in: `staged-project`, `code-change`, `code-review`, `research`, `write`. A saved definition (`save`) with the same name hides the built-in one until `forget`.
@@ -7,6 +7,7 @@
 - Engine (`worker` entrypoint): every second it decides under a lock, writes down what it will ask for, talks to other modules without the lock, and writes down the result. A job carries a token in its title, so after a crash or a lost answer it is looked for before it is asked for again. It wakes on the worker's events and otherwise looks every `engine.recheck_seconds`.
 - Jobs: a named agent goes to the worker (`enqueue NAME --stdin`), `auto` to the dispatcher (`enqueue auto --stdin --role … --needs … --complexity …`). A step with `needs: "full"` carries `--dir`, so the worker lets it run only after the human's stamp: one per job, or one for the whole run (see below). The module starts no program and approves nothing.
 - Bounds: `max_jobs` per run (default 30, never over `limits.max_jobs`); when they are used up the run pauses, and `resume` allows as many again. A loop has at most 20 rounds, a foreach at most 50 items, a step at most 3 retries. A refused stamp is never asked for again by itself.
+- Usage limits: a job that the worker reports as stopped by a usage limit (`limit`, `limit_until`) is no failure of the step. The step goes back to `ready` and starts again by itself a minute after the reset, or after half an hour when none was named, at most `limits.usage_tries` times in a row; then it has failed as usual. It starts under the approval of the run while that holds, otherwise the worker asks for a stamp as for any job. Each start counts against `max_jobs`. A step that kept its conversation goes on with it; any other gets its whole order again, so what the agent wrote into the directory is what it goes on from. `get` shows `limit_until`, and `retry` with `step` starts it at once, for a human who lifted the limit. The coordinator is not repeated.
 - Reports and answers of agents are data: in later prompts they stand in a `<data>` frame, on the page they are text.
 - `log_stdout` is false; events hold titles and states, never prompts, reports or notes.
 
@@ -58,10 +59,10 @@ Both need a worker and a dispatcher that know the options (`kombinat module run 
 - `step` may be left out when only one step waits. A step inside a loop has a path: `fix/2/review`.
 - `get` answers `status`, `waits` (`what`: `draft`, `start`, `review`, `gate`, `failed`, `stamp`, `budget`; a `stamp` without `step` is that of the whole run), `stamp` (the approval of the run: `approval`, `state` `pending`, `active`, `none` or `off`, `until`, `max_jobs`, `error`), `steps` with `path`, `status`, `round`, `job`, `report`, and `coordinator`.
 - Exit codes: 0 ok, 1 `internal`, 2 `invalid`, 3 `not_found`, 4 `conflict`, 5 `config`, 7 `forbidden`.
-- Events: `workflows.created`, `.started`, `.job`, `.step`, `.waiting`, `.begun`, `.approved`, `.rejected`, `.reopened`, `.retried`, `.noted`, `.paused`, `.resumed`, `.revoked`, `.stopped`, `.done`, `.failed`. Waiting, paused by the budget or by a refused approval, done and failed also become notifications.
+- Events: `workflows.created`, `.started`, `.job`, `.step`, `.limited` (payload `until`), `.waiting`, `.begun`, `.approved`, `.rejected`, `.reopened`, `.retried`, `.noted`, `.paused`, `.resumed`, `.revoked`, `.stopped`, `.done`, `.failed`. Waiting, paused by the budget or by a refused approval, done and failed also become notifications.
 - Page (`ui/page.js`): what waits for the human first, the approval of the run with a button that takes it back, the stages with their reports and decisions, the handoff, the library with a form per workflow, and the definition as JSON. The names, descriptions and input labels of built-in workflows are shown in the reader's language (`library.*` in the language packs); step titles and everything stored stay as written.
 
-### Limits of 0.4.1
+### Limits of 0.5.0
 - A worker job is one prompt and one answer. Without `keep_session` an agent that is asked again starts anew, with its last report and the human's remarks. There is no terminal to type into.
 - Agents with `needs` `none` or `read` see their prompt only, not the project's files, and with `tools` what the set's servers show them.
 - No block editor, no workflow inside a workflow, no cost limit in money (the worker reports no cost).
@@ -73,6 +74,7 @@ Both need a worker and a dispatcher that know the options (`kombinat module run 
 - `agents.full` (string, default `"auto"`) — the agent of steps that work in the directory; a named one must have full access in the fleet.
 - `modules.worker` (string, default `"worker"`), `modules.dispatcher` (string, default `"dispatcher"`; `""` = none), `modules.notifications` (string, default `"notifications"`; `""` = none), `modules.assertions` (string, default `"assertions"`; `""` = none: checks with `assert` never hold).
 - `engine.recheck_seconds` (integer 5–3600, default `30`) — how often a job is looked at without an event.
+- `limits.usage_tries` (integer 0–50, default `20`) — how often in a row a step starts again by itself after a usage limit; `0` = it waits for the human as failed.
 - `limits.max_jobs` (integer 1–1000, default `200`) — the ceiling of a run's `max_jobs`.
 - `limits.parallel` (integer 1–16, default `4`) — jobs of one run open at once.
 - `limits.prompt_max_bytes` (integer 2000–60000, default `12000`) — the longest prompt; inserted texts are shortened to fit. Keep it at or under the worker's `queue.prompt_max_bytes`.

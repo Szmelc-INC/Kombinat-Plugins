@@ -528,7 +528,7 @@ func (r *Run) decision(c Config, s Store, q *request) (what, summary string, err
 
 // again sends a step back to its agent with something to say.
 func (st *StepState) again(remarks string) {
-	st.Status, st.Round, st.Attempt, st.Value = stReady, st.Round+1, 0, nil
+	st.Status, st.Round, st.Attempt, st.Limited, st.Value = stReady, st.Round+1, 0, 0, nil
 	st.Error, st.NotUntil, st.Note, st.Remarks, st.Finished = "", "", "", remarks, ""
 }
 
@@ -601,18 +601,20 @@ func (r *Run) retry(q *request) error {
 	if r.Status != runFailed && !r.active() {
 		return fail("conflict", "run %d is %s", r.ID, r.Status)
 	}
-	if q.Step != "" && (r.Steps[q.Step] == nil || r.Steps[q.Step].Status != stFailed) {
+	// The human need not wait for a usage limit that they lifted.
+	early := func(st *StepState) bool { return st.Status == stReady && st.Limited > 0 && !due(st) }
+	if q.Step != "" && (r.Steps[q.Step] == nil || r.Steps[q.Step].Status != stFailed && !early(r.Steps[q.Step])) {
 		return fail("conflict", "step %s has not failed", line(q.Step, 80))
 	}
 	n := 0
 	for _, p := range r.paths() {
 		st, s := r.Steps[p], r.Definition.find(p)
-		if st == nil || (st.Status != stFailed && st.Status != stCancelled) || (r.Status != runFailed && q.Step != "" && p != q.Step) {
+		if st == nil || (st.Status != stFailed && st.Status != stCancelled && !early(st)) || (r.Status != runFailed && q.Step != "" && p != q.Step) {
 			continue
 		}
 		n++
 		if s.kind() == "agent" {
-			st.Status, st.Attempt, st.Error, st.NotUntil, st.Finished = stReady, 0, "", "", ""
+			st.Status, st.Attempt, st.Limited, st.Error, st.NotUntil, st.Finished = stReady, 0, 0, "", "", ""
 			if q.Note != "" && (q.Step == "" || p == q.Step) {
 				st.Remarks = strings.TrimSpace(st.Remarks + "\nThe human adds, word for word: " + q.Note)
 			}
@@ -742,6 +744,7 @@ type stepView struct {
 	Assert   *Assert  `json:"assert,omitempty"`
 	Job      *Job     `json:"job,omitempty"`
 	Error    string   `json:"error,omitempty"`
+	Until    string   `json:"limit_until,omitempty"` // it starts again by itself then
 	Started  string   `json:"started_at,omitempty"`
 	Finished string   `json:"finished_at,omitempty"`
 	Reopens  bool     `json:"reopens,omitempty"`
@@ -798,6 +801,9 @@ func (r *Run) view(words bool) runView {
 		st := r.Steps[p]
 		if st != nil && st.Status != "" {
 			x.Status, x.Round, x.Job, x.Error, x.Started, x.Finished = st.Status, st.Round, st.Job, st.Error, st.Started, st.Finished
+			if st.Status == stReady && st.Limited > 0 && !due(st) {
+				x.Until = st.NotUntil
+			}
 			if st.By != "" {
 				x.Agent = st.By
 			}

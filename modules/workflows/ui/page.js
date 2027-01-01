@@ -237,6 +237,7 @@ export default async function mount(root, ctx) {
       failed: [button(t('ui.retry'), ask('retry'), '.primary')],
     }[s.status] ?? [];
     const waits = acts.length > 0;
+    const sooner = alive && s.limit_until && button(t('ui.sooner'), () => act('retry', { step: s.path, round: 0, note: '' }, key));
     const box = h('div.wf-report');
     const fill = (text) => box.replaceChildren(prose(text));
     if (s.report) fill(s.report);
@@ -246,7 +247,7 @@ export default async function mount(root, ctx) {
         s.round > 1 && h('span.small.mute', {}, t('ui.round', { n: s.round })), jobLine(s.job), h('time.small.mute', {}, when(s.finished_at || s.started_at || '').slice(5, 16))),
       s.waits_for?.length > 0 && h('p.small.mute', {}, t('ui.waitsfor', { steps: s.waits_for.join(', ') })),
       s.job?.state === 'pending_approval' && h('p.wf-warn', {}, t('ui.stamp', { id: s.job.approval ?? '' }), ' ', h('a.btn', { href: '#/m/approvals' }, t('ui.stamps'))),
-      s.error && h('p.wf-warn', {}, s.error),
+      s.error && h('p.wf-warn', {}, s.error, sooner && ' ', sooner),
       s.remarks && s.status !== 'pending' && h('p.small', {}, t('ui.remarks'), ': ', s.remarks),
       waits ? report : s.report && fold(key + ':report', t('ui.report'), report),
       s.note && h('p.small', {}, t('ui.yournote', { note: s.note })),

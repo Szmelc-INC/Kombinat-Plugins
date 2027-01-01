@@ -39,4 +39,11 @@ calls=$(grep -oE "ctx\.call\('[a-z-]+'" "$page" | sort -u)
 if grep -nE "'(approvals|approve|claim)'" "$page"; then fail "the page stamps"; fi
 # a conversation open in a terminal is never written to
 grep -q "if (s.live && !(s.entrypoint ?? '').startsWith('sdk')) return { why:" "$page" || fail "open conversations must be read only"
+# the page at work, when a JavaScript runtime is there: who gets a box, and what becomes of a message
+if command -v node >/dev/null; then
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' EXIT
+  cp "$page" "$tmp/page.mjs"
+  node "$here/tests/page.test.mjs" "$tmp/page.mjs" || fail "the page at work"
+fi
 echo "✓ sessions page"

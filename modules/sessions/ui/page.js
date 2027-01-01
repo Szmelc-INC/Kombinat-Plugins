@@ -10,18 +10,23 @@ const THUMB_H = 320;
 const ACTIVE = ['pending_approval', 'queued', 'running'];
 const MINE = ['cli', 'web', 'tui', 'api']; // for a worker before 0.10.0, which does not say who may write on (reply)
 // Refusals of the worker that have a plain text here; the others show its own reason.
-const REFUSED = [[/ was queued by /, 'place'], [/ went on with this conversation|continues job \d+ already| is not finished/, 'later'],
-  [/ is gone| changed|cannot be continued/, 'gone'], [/ is open right now/, 'open']];
+const REFUSED = [[/ was queued by /, 'ui.refused.old'], [/ went on with this conversation|continues job \d+ already| is not finished/, 'ui.refused.later'],
+  [/ is gone \(or was never saved\)$|the directory (?:of job \d+ changed|job \d+ ran in is gone)/, 'ui.refused.gone'], [/ is open right now/, 'ui.refused.open']];
+const PLACES = ['cli', 'web', 'tui']; // where the human works from; only these are worth a hint at the setting
 
 // turnsOf looks at the worker's jobs of one conversation: the last, the one a message would go on from, and
-// whether somebody else leads it (a module, an agent), so that the human may only read.
+// who leads it when the human may only read: a module, an agent, or a place that is not on the human's list.
 export function turnsOf(jobs, session) {
   const newest = (xs) => xs.reduce((a, b) => (b.id > a.id ? b : a));
   const turns = jobs.filter((j) => j.session === session);
   if (!turns.length) return null;
   const last = newest(turns);
   const ran = turns.filter((j) => j.started_at);
-  return { last, from: ran.length ? newest(ran) : null, theirs: last.reply ? last.reply.why === 'requester' : !MINE.includes(last.requested_by) };
+  const from = ran.length ? newest(ran) : null;
+  const theirs = (j) => (j.reply ? j.reply.why === 'requester' : !MINE.includes(j.requested_by));
+  // A last turn that never ran says nothing of the one the message goes on from.
+  const leader = theirs(last) ? last : !ACTIVE.includes(last.state) && from && theirs(from) ? from : null;
+  return { last, from, leader: leader?.requested_by ?? '' };
 }
 
 export default async function mount(root, ctx) {
@@ -40,6 +45,7 @@ export default async function mount(root, ctx) {
   let talking = false;
   let following = false; // an open conversation is read on only while its agent works
   let tracked = null; // the worker job of the last message sent here: {id, session, text}
+  const posting = new Set(); // conversations a message is on its way to
   const unfolded = new Set();
   const places = new WeakMap(); // picture element -> where its bytes are
 
@@ -87,7 +93,8 @@ export default async function mount(root, ctx) {
   // Who leads a conversation the human may not write in, and what to do instead.
   function theirs(who) {
     if (who === 'module:workflows') return { why: t('ui.send.workflows'), link: h('a.btn', { href: '#/m/workflows' }, t('ui.send.workflows.open')) };
-    return { why: who.startsWith('module:') ? t('ui.send.module', { who: who.slice(7) }) : t('ui.send.other', { who }) };
+    if (who.startsWith('module:')) return { why: t('ui.send.module', { who: who.slice(7) }) };
+    return { why: t(PLACES.includes(who) ? 'ui.send.place' : 'ui.send.other', { who }) };
   }
 
   // How the human may write on in conversation s, or why not. Whether they may is the worker's word.
@@ -95,10 +102,11 @@ export default async function mount(root, ctx) {
     if (workerWhy) return { why: workerWhy };
     const talk = turnsOf(jobs, s.id);
     if (talk) {
-      const { last, from } = talk;
-      if (ACTIVE.includes(last.state)) return { wait: last, ...(talk.theirs && theirs(last.requested_by)) };
-      if (talk.theirs) return theirs(last.requested_by);
+      const { last, from, leader } = talk;
+      if (ACTIVE.includes(last.state)) return { wait: last, ...(leader && theirs(leader)) };
+      if (leader) return theirs(leader);
       if (from) {
+        if (from.reply && !from.reply.ok) return { why: t(from.reply.why === 'settings' ? 'ui.send.settings' : 'ui.refused.later') };
         const old = !from.reply; // a worker before 0.10.0: guess from the job
         return { args: ['--continue', String(from.id)], agent: from.agent,
           gated: old ? from.tier === 'exec' || !!from.dir || !!from.tools || !!from.resumes : !!from.reply.gated,
@@ -530,21 +538,24 @@ export default async function mount(root, ctx) {
     await loadJobs();
     const now = how(s);
     if (!now.args) throw new Error(now.why ?? t('ui.send.busy'));
-    const why = REFUSED.find(([re]) => re.test(err.message))?.[1];
-    throw new Error(why ? t({ place: 'ui.refused.place', later: 'ui.refused.later', gone: 'ui.refused.gone', open: 'ui.refused.open' }[why])
-      : t('ui.refused', { why: err.message.replace(/^--[a-z-]+: /, '') }));
+    const plain = REFUSED.find(([re]) => re.test(err.message))?.[1];
+    throw new Error(plain ? t(plain) : t('ui.refused', { why: err.message.replace(/^--[a-z-]+: /, '') }));
   }
 
   function drawCompose() {
     if (!open || view !== 'talk') return compose.replaceChildren();
+    if (posting.has(open.id)) return; // its job may be on the list before the worker has answered
     const way = how(open);
     if (way.wait && (!tracked || tracked.id !== way.wait.id)) tracked = { id: way.wait.id, session: open.id, text: '', seen: true };
     const was = compose.querySelector('textarea');
     if (!way.args) {
       const mine = way.wait && !way.why;
+      const words = t(!mine ? 'ui.send.readonly' : way.wait.state === 'pending_approval' ? 'ui.send.stamp' : 'ui.send.waiting');
+      const why = way.why ?? t('ui.send.busy');
+      if (compose.firstChild?.dataset.lock === words + why) return; // a text being copied keeps its selection
       // What was typed and not sent stays, to be copied or sent when the box opens again.
       const kept = was?.value.trim() ? h('textarea', { rows: 3, readOnly: true, value: was.value, 'aria-label': t('ui.send.kept') }) : null;
-      compose.replaceChildren(h('div.ses-lock', { role: 'note' }, h('b', {}, t(!mine ? 'ui.send.readonly' : way.wait.state === 'pending_approval' ? 'ui.send.stamp' : 'ui.send.waiting')), ' ', way.why ?? t('ui.send.busy'), way.link && h('p', {}, way.link),
+      compose.replaceChildren(h('div.ses-lock', { role: 'note', 'data-lock': words + why }, h('b', {}, words), ' ', why, way.link && h('p', {}, way.link),
         way.setting && h('p.small.mute', {}, t('ui.send.roots.how')),
         way.terminal && open.resume && h('p.small.mute', {}, t('ui.send.terminal.how'))),
       ...(kept ? [h('div.ses-compose', {}, h('p.ses-how', {}, t('ui.send.kept')), kept)] : []));
@@ -554,11 +565,20 @@ export default async function mount(root, ctx) {
     const text = h('textarea', { rows: 3, placeholder: t('ui.send.placeholder'), 'aria-label': t('ui.send.placeholder'), value: was?.value ?? '' });
     const form = h('form.ses-compose', { 'data-how': way.args.join(' '), onsubmit: guarded(async () => {
       const said = text.value.trim();
-      if (!said) return;
-      const j = await wk('enqueue', way.agent, ...way.args, '--prompt', said).catch((err) => refused(open, err));
-      tracked = { id: j.id, session: open.id, text: said, seen: false };
+      const s = open;
+      if (!said || posting.has(s.id)) return;
+      let j = null;
+      posting.add(s.id);
+      try {
+        j = await wk('enqueue', way.agent, ...way.args, '--prompt', said).catch((err) => refused(s, err));
+        text.value = '';
+      } finally {
+        posting.delete(s.id);
+        if (!j) drawCompose();
+      }
       jobs = [j, ...jobs.filter((x) => x.id !== j.id)];
-      text.value = '';
+      if (open?.id !== s.id) return; // another conversation was opened meanwhile
+      tracked = { id: j.id, session: s.id, text: said, seen: false };
       following = true;
       drawSending();
       drawCompose();

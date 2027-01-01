@@ -39,37 +39,11 @@ calls=$(grep -oE "ctx\.call\('[a-z-]+'" "$page" | sort -u)
 if grep -nE "'(approvals|approve|claim)'" "$page"; then fail "the page stamps"; fi
 # a conversation open in a terminal is never written to
 grep -q "if (s.live && !(s.entrypoint ?? '').startsWith('sdk')) return { why:" "$page" || fail "open conversations must be read only"
-# a refusal of the worker never reaches the human as the worker's own flag
-grep -q "way.args, '--prompt', said).catch((err) => refused(open, err))" "$page" || fail "a refused message must be put in plain words"
-for lang in en pl; do
-  jq -e '.["module.sessions.ui.send.workflows"] | test("Workflows|Przepływy pracy")' "$here/locales/$lang.json" >/dev/null || fail "$lang: a stage must say where remarks go"
-done
-# who may write on, when a JavaScript runtime is there
+# the page at work, when a JavaScript runtime is there: who gets a box, and what becomes of a message
 if command -v node >/dev/null; then
   tmp=$(mktemp -d)
   trap 'rm -rf "$tmp"' EXIT
   cp "$page" "$tmp/page.mjs"
-  cat >"$tmp/test.mjs" <<'JS'
-import assert from 'node:assert/strict';
-import { turnsOf } from './page.mjs';
-const job = (id, by, reply, more = {}) => ({ id, session: 's', requested_by: by, started_at: 'x', state: 'done', reply, ...more });
-const other = { ok: false, why: 'requester' };
-assert.equal(turnsOf([job(1, 'web')], 'another'), null);
-// a job from the command line: the worker says that the panel may answer it
-let t = turnsOf([job(53, 'cli', { ok: true, gated: true })], 's');
-assert.deepEqual([t.from.id, t.theirs], [53, false]);
-// a stage of a workflow, also while it waits
-assert.equal(turnsOf([job(1, 'module:workflows', other)], 's').theirs, true);
-assert.equal(turnsOf([job(1, 'module:workflows', other, { state: 'pending_approval', started_at: undefined })], 's').theirs, true);
-// the worker's word counts, not a list of names here
-assert.equal(turnsOf([job(1, 'cli', other)], 's').theirs, true);
-// a turn that never ran: a message goes on from the one before it
-t = turnsOf([job(3, 'cli', { ok: false, why: 'unstarted' }, { state: 'cancelled', started_at: undefined }), job(2, 'web', { ok: true }), job(1, 'cli', { ok: false, why: 'later' })], 's');
-assert.deepEqual([t.last.id, t.from.id, t.theirs], [3, 2, false]);
-// a worker that does not say it: by the requester, as before
-assert.equal(turnsOf([job(1, 'cli')], 's').theirs, false);
-assert.equal(turnsOf([job(1, 'module:assistant')], 's').theirs, true);
-JS
-  node "$tmp/test.mjs" || fail "who may write on"
+  node "$here/tests/page.test.mjs" "$tmp/page.mjs" || fail "the page at work"
 fi
 echo "✓ sessions page"

@@ -55,7 +55,7 @@ func handle(q request) (any, error) {
 		return map[string]any{"name": d.Name, "steps": len(d.Steps)}, nil
 	}
 	if !slices.Contains(openOps, q.Op) {
-		if !slices.Contains([]string{"save", "forget", "update", "start", "begin", "approve", "reject", "reopen", "retry", "note", "pause", "resume", "revoke", "stop", "remove", "text", "handoff", "tick"}, q.Op) {
+		if !slices.Contains([]string{"save", "forget", "update", "start", "begin", "approve", "reject", "reopen", "retry", "tell", "note", "pause", "resume", "revoke", "stop", "remove", "text", "handoff", "tick"}, q.Op) {
 			return nil, fail("invalid", "unknown op %q; see MODULE.md", q.Op)
 		}
 		if !c.human() {
@@ -427,7 +427,9 @@ func (r *Run) waitingStep(q *request, states ...string) (*Step, *StepState, erro
 }
 
 func (r *Run) decision(c Config, s Store, q *request) (what, summary string, err error) {
-	r.askAnew()
+	if q.Op != "tell" {
+		r.askAnew()
+	}
 	switch q.Op {
 	case "start":
 		if r.Status != runDraft {
@@ -482,6 +484,8 @@ func (r *Run) decision(c Config, s Store, q *request) (what, summary string, err
 		return "reopened", "Step reopened", r.reopen(q)
 	case "retry":
 		return "retried", "Tried again", r.retry(q)
+	case "tell":
+		return "told", "The human wrote to the agent of a step", r.say(c, q)
 	case "note":
 		if r.Definition.Project == nil {
 			return "", "", fail("conflict", "run %d is no project: it has no handoff to put a note in", r.ID)
@@ -529,7 +533,8 @@ func (r *Run) decision(c Config, s Store, q *request) (what, summary string, err
 // again sends a step back to its agent with something to say.
 func (st *StepState) again(remarks string) {
 	st.Status, st.Round, st.Attempt, st.Limited, st.Value = stReady, st.Round+1, 0, 0, nil
-	st.Error, st.NotUntil, st.Note, st.Remarks, st.Finished = "", "", "", remarks, ""
+	st.Error, st.NotUntil, st.Note, st.Remarks, st.Finished = "", "", "", st.withUnread(remarks), ""
+	st.Unread = nil
 }
 
 // reopen sends an accepted top-level step back to work. Everything built on it
@@ -579,8 +584,8 @@ func (r *Run) reopen(q *request) error {
 			st.Status, st.Value = "", nil
 			st.Remarks = "An earlier stage has changed since: do this one again on the new result, and say what changed."
 			st.Whole = true
-		} else {
-			delete(r.Steps, id)
+		} else if delete(r.Steps, id); len(st.Said) > 0 && steps[i].kind() == "agent" {
+			r.Steps[id] = &StepState{Said: st.Said, Remarks: st.Remarks, Tries: st.Tries} // what the human wrote still waits for it
 		}
 	}
 	r.Steps[q.Step].again("The human accepted this and then reopened it, word for word: " + q.Note)
@@ -753,6 +758,9 @@ type stepView struct {
 	Note     string   `json:"note,omitempty"`
 	Remarks  string   `json:"remarks,omitempty"`
 	Report   string   `json:"report,omitempty"`
+	Said     []Said   `json:"said,omitempty"`
+	Unread   []string `json:"unread,omitempty"`
+	Tries    []Try    `json:"tries,omitempty"`
 	Cut      bool     `json:"cut,omitempty"` // the whole text comes from the op text
 }
 
@@ -825,6 +833,7 @@ func (r *Run) view(words bool) runView {
 			if st != nil {
 				x.Note, x.Remarks, x.Report = st.Note, cut(st.Remarks, 2000), cut(st.Report, most)
 				x.Cut = x.Cut || len(st.Report) > len(x.Report)
+				x.Said, x.Unread, x.Tries = st.Said, st.Unread, st.Tries
 			}
 			room -= len(x.Prompt) + len(x.Test) + len(x.Note) + len(x.Remarks) + len(x.Report)
 		}

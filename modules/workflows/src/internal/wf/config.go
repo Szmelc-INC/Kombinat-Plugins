@@ -54,6 +54,7 @@ type Config struct {
 	} `json:"output"`
 	Gates struct {
 		HumanActors []string `json:"human_actors"`
+		TellActors  []string `json:"tell_actors"`
 		// RunStamp: the human approves a whole run once, not each of its jobs (stamp.go).
 		RunStamp bool `json:"run_stamp"`
 	} `json:"gates"`
@@ -96,6 +97,7 @@ func loadConfig() (Config, error) {
 	c.Keep.Runs = 200
 	c.Output.Locale = "en"
 	c.Gates.HumanActors = []string{"cli", "web", "tui"}
+	c.Gates.TellActors = []string{"web", "tui"}
 	if raw := os.Getenv("KOMBINAT_CONFIG"); raw != "" {
 		if err := json.Unmarshal([]byte(raw), &c); err != nil {
 			return c, fail("config", "KOMBINAT_CONFIG: %v", err)
@@ -139,6 +141,11 @@ func loadConfig() (Config, error) {
 	}
 	if c.Output.Locale != "en" && c.Output.Locale != "pl" {
 		return c, fail("config", "output.locale must be en or pl")
+	}
+	for _, a := range c.Gates.TellActors {
+		if a == "" || strings.ContainsAny(a, " \t\n:") {
+			return c, fail("config", "gates.tell_actors: %q is not a place the human works from; a module never is", a)
+		}
 	}
 	return c, nil
 }

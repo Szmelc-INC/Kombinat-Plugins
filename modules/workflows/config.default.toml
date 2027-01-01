@@ -53,6 +53,9 @@ locale = "en"
 [gates]
 # array of actor names — the actors that count as the human; a run by hand without the core does too.
 human_actors = ["cli", "web", "tui"]
+# array of actor names — who of them may write to the agent of a step that waits (`tell`). An agent with a shell acts as
+# `cli`, so with cli here an agent could write to another one. Keep it like `messages.actors` of the worker.
+tell_actors = ["web", "tui"]
 # boolean — ask the human once for a whole run instead of before each of its jobs. The worker shows every step in that one
 # approval and holds each job to it; it needs `gate.run_minutes` in the worker's config. false = every job asks.
 run_stamp = false
